@@ -1,0 +1,196 @@
+#include "StreamingEngine.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <stdexcept>
+
+namespace dereverb
+{
+StreamingEngine::Queue::Queue (int count) : packets (capacity)
+{
+    for (auto& packet : packets) packet.audio.resize (static_cast<std::size_t> (count));
+}
+StreamingEngine::Packet* StreamingEngine::Queue::beginWrite() noexcept
+{
+    const auto w = write.load (std::memory_order_relaxed);
+    if (w - read.load (std::memory_order_acquire) >= capacity) return nullptr;
+    return &packets[w % capacity];
+}
+void StreamingEngine::Queue::endWrite() noexcept { write.fetch_add (1, std::memory_order_release); }
+StreamingEngine::Packet* StreamingEngine::Queue::beginRead() noexcept
+{
+    const auto r = read.load (std::memory_order_relaxed);
+    if (r == write.load (std::memory_order_acquire)) return nullptr;
+    return &packets[r % capacity];
+}
+void StreamingEngine::Queue::endRead() noexcept { read.fetch_add (1, std::memory_order_release); }
+
+StreamingEngine::StreamingEngine (Factory factory, int channels, bool startWorker)
+    : backends ([&]
+      {
+          if (channels < 1 || channels > 2) throw std::runtime_error ("Only mono/stereo layouts are supported");
+          std::vector<std::unique_ptr<EnhancementBackend>> result;
+          for (int i = 0; i < channels; ++i) result.push_back (factory());
+          return result;
+      }()),
+      channelCount (channels), hop (backends.front()->info().hopSize),
+      latency (((backends.front()->info().intrinsicLatency
+                 + backends.front()->info().schedulingAllowance + hop - 1) / hop) * hop),
+      paddingHops ((latency - backends.front()->info().intrinsicLatency) / hop),
+      inputQueue (channels * hop), outputQueue (channels * hop),
+      inputHop (static_cast<std::size_t> (channels * hop)),
+      outputHop (inputHop.size()), dryDelay (static_cast<std::size_t> (channels * latency))
+{
+    if (hop <= 0 || paddingHops < 1
+        || backends.front()->info().intrinsicLatency % hop != 0)
+        throw std::runtime_error ("Backend latency must be expressed in whole hops");
+    if (startWorker)
+        worker = std::thread ([this]
+        {
+            while (! stopping.load (std::memory_order_acquire))
+            {
+                processPending();
+                std::this_thread::sleep_for (std::chrono::milliseconds (1));
+            }
+        });
+}
+
+StreamingEngine::~StreamingEngine()
+{
+    stopping.store (true, std::memory_order_release);
+    if (worker.joinable()) worker.join();
+}
+
+std::string StreamingEngine::error() const
+{
+    const std::lock_guard lock (errorMutex);
+    return errorMessage;
+}
+
+void StreamingEngine::processPending()
+{
+    const std::lock_guard lock (processingMutex);
+    if (failed.load()) return;
+    try
+    {
+        while (! stopping.load())
+        {
+            auto* in = inputQueue.beginRead();
+            auto* out = outputQueue.beginWrite();
+            if (in == nullptr || out == nullptr) break;
+            if (in->epoch < resetRequests.load (std::memory_order_acquire))
+            {
+                inputQueue.endRead();
+                continue;
+            }
+            if (in->sequence != nextWorkerSequence || workerEpoch != in->epoch)
+                for (auto& backend : backends) backend->reset();
+            workerEpoch = in->epoch;
+            nextWorkerSequence = in->sequence + 1;
+            const auto begin = std::chrono::steady_clock::now();
+            for (int ch = 0; ch < channelCount; ++ch)
+                backends[static_cast<std::size_t> (ch)]->processHop (
+                    in->audio.data() + ch * hop, out->audio.data() + ch * hop);
+            const auto ms = std::chrono::duration<double, std::milli> (
+                std::chrono::steady_clock::now() - begin).count();
+            const auto budgetMs = 1000.0 * hop / backends.front()->info().sampleRate;
+            load.store (0.95 * load.load() + 0.05 * ms / budgetMs);
+            maxHopMs.store (std::max (maxHopMs.load(), ms));
+            out->sequence = in->sequence;
+            out->epoch = in->epoch;
+            outputQueue.endWrite();
+            inputQueue.endRead();
+        }
+    }
+    catch (const std::exception& e)
+    {
+        const std::lock_guard errorLock (errorMutex);
+        errorMessage = e.what();
+        failed.store (true);
+    }
+    catch (...)
+    {
+        const std::lock_guard errorLock (errorMutex);
+        errorMessage = "Unknown inference error";
+        failed.store (true);
+    }
+}
+
+void StreamingEngine::selectOutput() noexcept
+{
+    validOutput = false;
+    const auto wanted = timelineHop - paddingHops;
+    if (wanted < 0 || failed.load()) return;
+    while (auto* packet = outputQueue.beginRead())
+    {
+        if (packet->epoch < audioEpoch) { outputQueue.endRead(); continue; }
+        if (packet->epoch > audioEpoch) break;
+        if (packet->sequence > wanted) break;
+        if (packet->sequence == wanted)
+        {
+            std::copy (packet->audio.begin(), packet->audio.end(), outputHop.begin());
+            validOutput = true;
+        }
+        outputQueue.endRead();
+        if (validOutput) break;
+    }
+    // Deadlines use the original input sequence: late output is discarded,
+    // never played late. Fallback is always the latency-aligned dry signal.
+    if (! validOutput) misses.fetch_add (1, std::memory_order_relaxed);
+}
+
+void StreamingEngine::process (float* const* audio, int samples, float strength,
+                               float gain, bool offline) noexcept
+{
+    const auto requestedEpoch = resetRequests.load (std::memory_order_acquire);
+    if (audioEpoch != requestedEpoch)
+    {
+        audioEpoch = requestedEpoch;
+        std::fill (dryDelay.begin(), dryDelay.end(), 0.0f);
+        std::fill (inputHop.begin(), inputHop.end(), 0.0f);
+        std::fill (outputHop.begin(), outputHop.end(), 0.0f);
+        hopPosition = dryPosition = 0;
+        timelineHop = 0;
+        validOutput = false;
+    }
+    strength = std::clamp (strength, 0.0f, 1.0f);
+    for (int n = 0; n < samples; ++n)
+    {
+        if (hopPosition == 0) selectOutput();
+        smoothedStrength += std::clamp (strength - smoothedStrength, -1.0f / 480.0f, 1.0f / 480.0f);
+        smoothedGain += 0.002f * (gain - smoothedGain);
+        for (int ch = 0; ch < channelCount; ++ch)
+        {
+            const auto dryIndex = static_cast<std::size_t> (ch * latency + dryPosition);
+            const auto hopIndex = static_cast<std::size_t> (ch * hop + hopPosition);
+            const auto input = std::isfinite (audio[ch][n]) ? audio[ch][n] : 0.0f;
+            inputHop[hopIndex] = input;
+            const auto dry = dryDelay[dryIndex];
+            dryDelay[dryIndex] = input;
+            const auto wet = validOutput ? outputHop[hopIndex] : dry;
+            audio[ch][n] = (dry + smoothedStrength * (wet - dry)) * smoothedGain;
+        }
+        dryPosition = (dryPosition + 1) % latency;
+        if (++hopPosition == hop)
+        {
+            if (! failed.load())
+            {
+                if (auto* packet = inputQueue.beginWrite())
+                {
+                    packet->sequence = timelineHop;
+                    packet->epoch = audioEpoch;
+                    std::copy (inputHop.begin(), inputHop.end(), packet->audio.begin());
+                    inputQueue.endWrite();
+                }
+                else drops.fetch_add (1, std::memory_order_relaxed);
+                // Offline hosts need not run at wall-clock speed. Waiting here
+                // is allowed only in their explicitly non-realtime mode.
+                if (offline) processPending();
+            }
+            ++timelineHop;
+            hopPosition = 0;
+        }
+    }
+}
+}

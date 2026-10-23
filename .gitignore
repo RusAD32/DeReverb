@@ -1,0 +1,10 @@
+build*/
+Dependencies/
+Models/*.onnx
+.venv/
+validation-output/
+__pycache__/
+.DS_Store
+CMakeUserPresets.json
+.idea/
+.vscode/

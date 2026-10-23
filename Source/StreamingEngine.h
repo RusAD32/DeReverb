@@ -1,0 +1,80 @@
+#pragma once
+
+#include "EnhancementBackend.h"
+
+#include <atomic>
+#include <cstdint>
+#include <functional>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+namespace dereverb
+{
+static_assert (std::atomic<uint32_t>::is_always_lock_free);
+static_assert (std::atomic<uint64_t>::is_always_lock_free);
+static_assert (std::atomic<double>::is_always_lock_free);
+class StreamingEngine final
+{
+public:
+    using Factory = std::function<std::unique_ptr<EnhancementBackend>()>;
+    StreamingEngine (Factory factory, int channels, bool startWorker = true);
+    ~StreamingEngine();
+    StreamingEngine (const StreamingEngine&) = delete;
+    StreamingEngine& operator= (const StreamingEngine&) = delete;
+
+    void process (float* const* audio, int samples, float strength, float gain,
+                  bool offline) noexcept;
+    int latencySamples() const noexcept { return latency; }
+    int hopSize() const noexcept { return hop; }
+    const BackendInfo& backendInfo() const noexcept { return backends.front()->info(); }
+    double cpuLoad() const noexcept { return load.load(); }
+    double maxHopMilliseconds() const noexcept { return maxHopMs.load(); }
+    uint64_t missedDeadlines() const noexcept { return misses.load(); }
+    uint64_t droppedInputs() const noexcept { return drops.load(); }
+    bool hasFailed() const noexcept { return failed.load(); }
+    std::string error() const;
+    void requestReset() noexcept { resetRequests.fetch_add (1, std::memory_order_release); }
+
+private:
+    struct Packet
+    {
+        int64_t sequence = 0;
+        uint64_t epoch = 0;
+        std::vector<float> audio;
+    };
+    // One producer and consumer per queue. Worker and offline producer/consumer
+    // share a mutex, acquired only off the realtime audio thread.
+    struct Queue
+    {
+        explicit Queue (int valuesPerPacket);
+        Packet* beginWrite() noexcept;
+        void endWrite() noexcept;
+        Packet* beginRead() noexcept;
+        void endRead() noexcept;
+        static constexpr uint32_t capacity = 64;
+        std::vector<Packet> packets;
+        alignas (64) std::atomic<uint32_t> write { 0 };
+        alignas (64) std::atomic<uint32_t> read { 0 };
+    };
+
+    void processPending();
+    void selectOutput() noexcept;
+    std::vector<std::unique_ptr<EnhancementBackend>> backends;
+    int channelCount, hop, latency, paddingHops;
+    Queue inputQueue, outputQueue;
+    std::vector<float> inputHop, outputHop, dryDelay;
+    int hopPosition = 0, dryPosition = 0;
+    int64_t timelineHop = 0, nextWorkerSequence = 0;
+    uint64_t audioEpoch = 0, workerEpoch = 0;
+    std::atomic<uint64_t> resetRequests { 0 };
+    bool validOutput = false;
+    float smoothedStrength = 1.0f, smoothedGain = 1.0f;
+    std::atomic<bool> stopping { false }, failed { false };
+    std::atomic<uint64_t> misses { 0 }, drops { 0 };
+    std::atomic<double> load { 0.0 }, maxHopMs { 0.0 };
+    mutable std::mutex processingMutex, errorMutex;
+    std::string errorMessage;
+    std::thread worker;
+};
+}

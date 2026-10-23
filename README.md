@@ -1,0 +1,179 @@
+# DeReverb — CPU prototype
+
+Speech dereverberation and denoising using **DPDFNet-2 48 kHz HR**. Builds a VST3
+and standalone application. The model is embedded; opening the plugin does not
+download models or require Python. Only ONNX Runtime's CPU provider is enabled,
+with one inference thread per session. Runtime telemetry is disabled.
+
+## Try the prototype
+
+The verified build is **macOS 14+, Apple Silicon (arm64)**:
+
+`build/macos-release-arm64/DeReverb_artefacts/Release/VST3/DeReverb.vst3`
+
+Use a mono or stereo speech track at your DAW's sample rate. Scan that bundle
+with your host, or copy it to your user VST3 directory. The build does not install
+or overwrite plugins automatically. The standalone application is alongside it
+in `Standalone/DeReverb.app`.
+
+- **Strength:** 0% = delayed original, 100% = model output, with a smoothed mix.
+- **Output:** smoothed gain, −24 to +12 dB. There is no limiter; leave headroom.
+- **Sample rates:** standard rates from **8 to 384 kHz**, including 44.1, 48,
+  88.2, 96, 176.4 and 192 kHz. The model always runs at its native 48 kHz;
+  persistent r8brain streams convert into and out of that rate.
+- **Latency:** **5,760 samples / 120 ms at 48 kHz**. Other rates add resampler
+  buffering, reported exactly in host samples. Host bypass retains alignment.
+  Offline rendering uses the same model and timing.
+- **Stereo:** two independent model states, one per channel; this costs roughly
+  twice the mono inference work and may change the stereo image.
+- **Original audio:** 0% Strength and host bypass preserve the native-rate dry
+  signal, with delay compensation. A 48 kHz session bypasses r8brain entirely.
+- Unsupported rates pass through unchanged at zero plugin latency and show a
+  clear message. Accepted rates are integer Hz, multiples of 25, in the range
+  above; this covers standard audio rates. The 16 kHz checkpoint is never used.
+
+Measured host latency: **160 ms at 44.1 kHz**, **120 ms at 48 kHz**, and
+**150 ms at 88.2/96/192 kHz**. Lower rates can need more buffering (200 ms at
+22.05 kHz, 320 ms at 11.025 kHz).
+
+The CPU percentage is the measured inference time for all active channels,
+divided by the 10 ms hop budget; it is not total system CPU use. Late or dropped
+hops are shown in the editor. If a deadline is missed, that hop uses the aligned
+original at the model rate. Late results are discarded instead of being played
+out of time. At non-native host rates, this fallback still passes through the
+conversion path; 0% Strength and explicit bypass use the native original.
+
+This is a joint denoiser/dereverberator. Strength controls the whole enhancement;
+it cannot independently adjust noise reduction and dereverberation. Subjective
+quality on your actual recordings remains to be evaluated.
+
+## Build
+
+Requires CMake 3.22+, Ninja, a C++20 compiler, Python 3.11+ for dependency fetching,
+and JUCE 8.0.12. This workspace already provides JUCE at `../../JUCE-8.0.12`.
+On a fresh clone, CMake downloads JUCE 8.0.12 automatically when a local source
+tree has not been provided.
+
+```sh
+python3 scripts/fetch_dependencies.py
+cmake --preset macos-release-arm64
+cmake --build --preset macos-release-arm64 -j 6
+ctest --preset macos-release-arm64
+```
+
+Override JUCE with `-DJUCE_PATH=/path/to/JUCE-8.0.12`, or the runtime with
+`-DONNXRUNTIME_ROOT=/path/to/native/onnxruntime`. The fetch script supports macOS
+arm64, Windows x64, and Linux x64; CMake presets for Windows/Linux are provided
+but have **not been built or validated here**. There is no Intel/universal Mac
+build in this prototype.
+
+Pinned dependencies:
+
+| Dependency | Version / revision |
+|---|---|
+| ONNX Runtime CPU | 1.31.0; platform archive SHA256 verified |
+| DPDFNet model hub | `dd6818d00f50c836fed43a6243ebe49116de5964` |
+| Model file | `onnx/dpdfnet2_48khz_hr.onnx` (10,493,337 bytes) |
+| Model SHA256 | `7f0575a5cec0ba4ffd8f8bd657e06d007e4ccdd955d76faab922b9d3291dc14b` |
+| Upstream inference reference | `ceva-ip/DPDFNet@9bd9844a227bb6aa57e55588d8d0e961fcff1c46` |
+| KissFFT | 131.1.0 / `8f47a67f595a6641c566087bf5277034be64f24d` |
+| r8brain-free-src | 7.4 / `26f847bf05853fa9e69a90c088c51a2ee46f3c97`, matching PeakGuard |
+
+macOS bundles include the runtime dylib and third-party license texts, use a
+bundle-relative runtime path, and receive an ad-hoc signature for local testing.
+This is not a notarized public release.
+
+## Validation and rendering
+
+The CTest suite covers exact scheduler delay, mono/stereo, varying and empty
+blocks, transport reset epochs, starvation/overflow and inference failure,
+actual model loading, silence, parameter persistence, unsupported rates, editor
+rendering, and loading the built VST3 factory/controller/buses. Resampler tests
+also verify exact impulse/PDC alignment, block partition invariance, channel
+isolation, reset behavior, passband phase/gain, and rejection of frequencies
+above the model's Nyquist limit.
+
+For independent numerical comparison and a paced realtime smoke test:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r scripts/requirements-validation.txt
+.venv/bin/python scripts/validate_reference.py --realtime
+.venv/bin/python scripts/validate_sample_rates.py --realtime
+```
+
+This synthesizes a five-second stereo fixture, compares native output with a
+separate NumPy/ONNX Runtime reference at block sizes 1, 257, and 1024, checks dry
+alignment, and measures a worker-thread realtime render. Results and WAVs are
+written to `validation-output/`. It verifies the implementation, **not speech
+perceptual quality**. See [validation.md](validation.md) for the measured result.
+The second script runs the actual model at 44.1/96/192 kHz, verifies native-rate
+dry and half-strength mixes, compares different block sizes, and checks paced
+44.1/96 kHz realtime rendering against offline output.
+
+Render your own mono/stereo WAV at a supported rate (output retains the input
+sample rate and is trimmed for plugin latency):
+
+```sh
+build/macos-release-arm64/DeReverbRender input.wav enhanced.wav
+# Arguments: input output [block-size=257] [realtime=0] [strength=1]
+```
+
+## Architecture and future Quality/GPU mode
+
+`EnhancementBackend` owns model execution, transforms and recurrent state. It
+advertises its sample rate, hop size, intrinsic delay and scheduling allowance.
+`StreamingEngine` owns host buffering, timeline tags, dry alignment, parameter
+smoothing, and a bounded input/output queue. `PluginProcessor` owns host layout,
+parameters, state serialization and UI.
+
+`HostRateEngine` wraps `StreamingEngine` with two persistent linear-phase
+r8brain converters per channel (3% transition band, 90 dB stopband, PFFFT double,
+matching PeakGuard). Fixed internal quanta isolate converter packet sizes from
+host block partitioning. Its FIFOs are preallocated and their availability
+deficits are measured during preparation, not estimated from `getLatency()`
+(which r8brain compensates internally). Conversion runs in bounded audio-side
+chunks; neural inference remains on the existing worker.
+
+The native-rate dry path has an equal integer delay. Rounding the combined
+model/converter delay to whole conversion quanta avoids fractional host-sample
+PDC. Delay includes the host-side reblocking interval. 48 kHz takes the original
+direct path. Resets clear converter histories/FIFOs as well as invalidate model
+state, so a seek does not replay audio from the previous position.
+
+The CPU backend uses a 960-point Vorbis-window STFT with 480-sample hops and
+metadata-initialized recurrent state. The model's four-hop spectrum delay plus
+the analysis/synthesis convention gives 2,400 samples intrinsic delay. Another
+3,360 samples provide worker scheduling allowance, for 5,760 samples total.
+This is explicitly accounted for in the dry/wet path rather than inferred from
+when the first nonzero output happens.
+
+Realtime callbacks perform no inference, locks, model loading, or allocation.
+The worker polls at 1 ms intervals. Explicit offline processing may wait for
+inference and therefore renders correctly faster or slower than wall clock.
+Reset requests and host sample-position discontinuities invalidate queued audio
+using epoch tags; model reset runs on the worker.
+
+A future Quality/GPU backend can implement the same hop contract, including its
+own transform/context buffers. Backend replacement belongs in a suspended
+prepare/reconfigure phase, with host latency renegotiation. The worker boundary
+also allows asynchronous GPU completion without waiting in the audio callback.
+There is deliberately no nonfunctional Quality/GPU selector in this prototype.
+Long-context model adapters, GPU runtime distribution, and model-specific
+license checks remain work for that mode. Host sample-rate conversion is already
+separate from the model implementation and can wrap another backend.
+
+## Sources and licensing
+
+- [DPDFNet code](https://github.com/ceva-ip/DPDFNet) and
+  [official model weights](https://huggingface.co/Ceva-IP/DPDFNet): Apache-2.0.
+- [ONNX Runtime](https://github.com/microsoft/onnxruntime): MIT, with bundled
+  third-party notices.
+- [KissFFT](https://github.com/mborgerding/kissfft): BSD-3-Clause.
+- [r8brain-free-src](https://github.com/avaneev/r8brain-free-src): MIT, with the
+  PFFFT/FFTPACK notices included. Sample rate converter designed by Aleksey Vaneev
+  of Voxengo.
+- JUCE: AGPLv3 or a suitable commercial JUCE license, as supplied by JUCE 8.
+
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Model licensing and framework
+licensing are separate; a free binary does not by itself settle JUCE obligations.
