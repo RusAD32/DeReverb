@@ -1,3 +1,37 @@
+# CPU performance — UVR comparison 0.6
+
+The current plugin uses UVR-De-Reverb-aufr33-jarredou at 44.1 kHz. Both modes
+run the same 160-frame graph once per 32 frames / 417.96 ms of output.
+The complete float32 ONNX waveform graph on this M3 Pro measured about
+881 ms with one inference thread and 247 ms with four threads (one warmup,
+four timed calls). These include spectral analysis, the network and waveform
+reconstruction. Four threads are the UVR default; `DEREVERB_UVR_THREADS` changes
+that independently of the retained DPDF setting.
+
+This is an audio audition prototype, substantially heavier than the former
+DPDF modes. A 247 ms four-thread wall time is not 247 ms of total CPU time:
+it can occupy several cores. Sustaining five/eight instances, true stereo and
+Linux/13700KF performance are not established by this single-instance test.
+Threads stop spinning between calls. Mono and exact dual-mono use one call;
+independent stereo channels run sequentially and may exceed realtime capacity.
+
+The native scheduler uses 4-frame / 52.24 ms packets while the backend caches
+each 32-frame prediction. A complete standard-mode window is available at
+57,600 input samples. Its first output is due at 73,728 samples, leaving about
+366 ms of wall time for inference without increasing the shared PDC. Further
+packets read the cached output; they do not rerun the model. Mode switching and
+the residual output also add no network calls. ONNX scratch work is worker-side.
+
+For target measurements, use the renderer's `threads` argument (1/2/4), its
+paced realtime flag, and check late/dropped counters and output parity. The
+JSON distinguishes wall time, process CPU time and reported PDC. At 48 kHz the
+host boundary adds r8brain buffering. Numerical validation results live in
+`validation-output/uvr/validation.json` after running `scripts/validate_uvr.py`.
+
+The earlier DPDF measurements below are retained as historical context.
+
+---
+
 # CPU performance — prototype 0.5
 
 The user tests recorded dialogue on CachyOS, Intel i7-13700KF, with REAPER

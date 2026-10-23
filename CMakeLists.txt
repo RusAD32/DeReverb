@@ -1,15 +1,23 @@
 cmake_minimum_required(VERSION 3.22)
-project(DeReverb VERSION 0.5.0 LANGUAGES C CXX)
+project(DeReverb VERSION 0.6.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 option(DEREVERB_BUILD_TESTS "Build DSP, processor and inference validation tools" ON)
+option(DEREVERB_UVR_PROTOTYPE "Build the UVR context comparison prototype" ON)
+if(DEREVERB_UVR_PROTOTYPE AND NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Models/uvr_dereverb_44100_wave.onnx")
+    message(FATAL_ERROR "Run scripts/export_uvr_model.py in the development Python environment first")
+endif()
 set(DEREVERB_INFERENCE_THREADS "1" CACHE STRING "Threads per ONNX session: 1, 2 or 4")
 set_property(CACHE DEREVERB_INFERENCE_THREADS PROPERTY STRINGS 1 2 4)
 if(NOT DEREVERB_INFERENCE_THREADS MATCHES "^(1|2|4)$")
     message(FATAL_ERROR "DEREVERB_INFERENCE_THREADS must be 1, 2 or 4")
+endif()
+set(DEREVERB_UVR_THREADS "4" CACHE STRING "UVR threads per session: 1, 2 or 4")
+if(NOT DEREVERB_UVR_THREADS MATCHES "^(1|2|4)$")
+    message(FATAL_ERROR "DEREVERB_UVR_THREADS must be 1, 2 or 4")
 endif()
 set(JUCE_PATH "" CACHE PATH "Optional JUCE 8.0.12 source tree")
 if(NOT JUCE_PATH AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../JUCE-8.0.12/CMakeLists.txt")
@@ -63,11 +71,11 @@ else()
 endif()
 set_target_properties(onnxruntime PROPERTIES IMPORTED_LOCATION "${ORT_LIBRARY}")
 
-add_library(DeReverbDSP STATIC Source/DpdfNetBackend.cpp Source/SelectableBackend.cpp Source/StreamingEngine.cpp Source/HostRateEngine.cpp
+add_library(DeReverbDSP STATIC Source/DpdfNetBackend.cpp Source/UvrBackend.cpp Source/SelectableBackend.cpp Source/StreamingEngine.cpp Source/HostRateEngine.cpp
     Dependencies/kissfft/kiss_fft.c Dependencies/kissfft/kiss_fftr.c)
 target_include_directories(DeReverbDSP PUBLIC Source PRIVATE Dependencies/kissfft)
 target_link_libraries(DeReverbDSP PUBLIC onnxruntime DeReverbR8brain)
-target_compile_definitions(DeReverbDSP PRIVATE DEREVERB_INFERENCE_THREADS=${DEREVERB_INFERENCE_THREADS})
+target_compile_definitions(DeReverbDSP PRIVATE DEREVERB_INFERENCE_THREADS=${DEREVERB_INFERENCE_THREADS} DEREVERB_UVR_THREADS=${DEREVERB_UVR_THREADS})
 if(UNIX)
     find_package(Threads REQUIRED)
     target_link_libraries(DeReverbDSP PUBLIC Threads::Threads)
@@ -81,7 +89,7 @@ juce_add_plugin(DeReverb
     PLUGIN_CODE DrVb
     FORMATS VST3 Standalone
     PRODUCT_NAME "DeReverb"
-    DESCRIPTION "CPU speech dereverberation with DPDFNet"
+    DESCRIPTION "CPU speech dereverberation prototype"
     IS_SYNTH FALSE NEEDS_MIDI_INPUT FALSE NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE
@@ -90,6 +98,12 @@ juce_add_plugin(DeReverb
 juce_generate_juce_header(DeReverb)
 juce_add_binary_data(DeReverbModel NAMESPACE DeReverbModel HEADER_NAME DeReverbModel.h
     SOURCES Models/dpdfnet2_48khz_hr.onnx Models/dpdfnet8_48khz_hr.onnx)
+if(DEREVERB_UVR_PROTOTYPE)
+    juce_add_binary_data(DeReverbUvrModel NAMESPACE DeReverbUvrModel HEADER_NAME DeReverbUvrModel.h
+        SOURCES Models/uvr_dereverb_44100_wave.onnx)
+    target_link_libraries(DeReverb PRIVATE DeReverbUvrModel)
+    target_compile_definitions(DeReverb PUBLIC DEREVERB_UVR_PROTOTYPE=1)
+endif()
 target_sources(DeReverb PRIVATE Source/PluginProcessor.cpp Source/PluginProcessor.h)
 target_compile_definitions(DeReverb PUBLIC
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
@@ -141,13 +155,20 @@ if(DEREVERB_BUILD_TESTS)
     set_tests_properties(DeReverb.Resampling PROPERTIES TIMEOUT 180)
     add_executable(DeReverbRender Tests/Render.cpp)
     target_link_libraries(DeReverbRender PRIVATE DeReverbDSP DeReverbModel juce::juce_audio_formats)
+    if(DEREVERB_UVR_PROTOTYPE)
+        target_link_libraries(DeReverbRender PRIVATE DeReverbUvrModel)
+        target_compile_definitions(DeReverbRender PRIVATE DEREVERB_UVR_PROTOTYPE=1)
+    endif()
     target_compile_definitions(DeReverbRender PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
     add_executable(DeReverbProcessorTests Tests/ProcessorTests.cpp)
     target_include_directories(DeReverbProcessorTests PRIVATE
         "${CMAKE_BINARY_DIR}/DeReverb_artefacts/JuceLibraryCode" "${JUCE_MODULES_DIR}")
     target_link_libraries(DeReverbProcessorTests PRIVATE DeReverb DeReverbDSP DeReverbModel)
+    if(DEREVERB_UVR_PROTOTYPE)
+        target_link_libraries(DeReverbProcessorTests PRIVATE DeReverbUvrModel)
+    endif()
     add_test(NAME DeReverb.Processor COMMAND DeReverbProcessorTests)
-    set_tests_properties(DeReverb.Engine DeReverb.Processor PROPERTIES TIMEOUT 120)
+    set_tests_properties(DeReverb.Engine DeReverb.Processor PROPERTIES TIMEOUT 300)
     add_executable(DeReverbVST3FactoryTests Tests/VST3FactoryTests.cpp
         "${JUCE_MODULES_DIR}/juce_audio_processors_headless/format_types/VST3_SDK/pluginterfaces/base/coreiids.cpp"
         "${JUCE_MODULES_DIR}/juce_audio_processors_headless/format_types/VST3_SDK/public.sdk/source/vst/vstinitiids.cpp")
@@ -158,7 +179,10 @@ if(DEREVERB_BUILD_TESTS)
     elseif(UNIX)
         target_link_libraries(DeReverbVST3FactoryTests PRIVATE ${CMAKE_DL_LIBS})
     endif()
+    if(DEREVERB_UVR_PROTOTYPE)
+        target_compile_definitions(DeReverbVST3FactoryTests PRIVATE DEREVERB_UVR_PROTOTYPE=1)
+    endif()
     add_dependencies(DeReverbVST3FactoryTests DeReverb_VST3)
     add_test(NAME DeReverb.VST3Factory COMMAND DeReverbVST3FactoryTests "$<TARGET_FILE:DeReverb_VST3>")
-    set_tests_properties(DeReverb.VST3Factory PROPERTIES TIMEOUT 120)
+    set_tests_properties(DeReverb.VST3Factory PROPERTIES TIMEOUT 300)
 endif()

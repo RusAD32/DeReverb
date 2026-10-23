@@ -1,6 +1,10 @@
 #include "PluginProcessor.h"
 #include <DeReverbModel.h>
 #include "SelectableBackend.h"
+#if DEREVERB_UVR_PROTOTYPE
+#include <DeReverbUvrModel.h>
+#include "UvrBackend.h"
+#endif
 
 namespace
 {
@@ -13,7 +17,11 @@ public:
         title.setFont (juce::Font (juce::FontOptions (30.0f, juce::Font::bold)));
         subtitle.setText ("SPEECH CLEANUP  /  CPU PROTOTYPE", juce::dontSendNotification);
         subtitle.setColour (juce::Label::textColourId, juce::Colour (0xff9caebf));
-        description.setText ("Reduce room tails and background noise in speech.", juce::dontSendNotification);
+#if DEREVERB_UVR_PROTOTYPE
+        description.setText ("UVR De-Reverb  /  Context comparison  /  v0.6", juce::dontSendNotification);
+#else
+        description.setText ("DPDFNet / CPU prototype", juce::dontSendNotification);
+#endif
         strengthLabel.setText ("Strength", juce::dontSendNotification);
         cleanLabel.setText ("Clean level", juce::dontSendNotification);
         reverbLabel.setText ("Reverb level", juce::dontSendNotification);
@@ -25,8 +33,13 @@ public:
         reverb.setTooltip ("Original minus cleaned signal: everything being removed, including noise or voice. Minimum is mute.");
         outputLabel.setText ("Output", juce::dontSendNotification);
         modeLabel.setText ("Mode", juce::dontSendNotification);
+#if DEREVERB_UVR_PROTOTYPE
+        mode.addItem ("112 past + 32 output + 16 future", 1);
+        mode.addItem ("64 past + 32 output + 64 future", 2);
+#else
         mode.addItem ("Economy (DPDFNet-2)", 1);
         mode.addItem ("CPU (DPDFNet-8)", 2);
+#endif
         strength.setSliderStyle (juce::Slider::LinearHorizontal);
         output.setSliderStyle (juce::Slider::LinearHorizontal);
         strength.setTextBoxStyle (juce::Slider::TextBoxRight, false, 80, 26);
@@ -46,7 +59,7 @@ public:
         cleanAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.parameters, "cleanLevel", clean);
         reverbAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.parameters, "reverbLevel", reverb);
         modeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.parameters, "mode", mode);
-        footer.setText ("48 kHz models  /  Mono or independent L/R", juce::dontSendNotification);
+        footer.setText ("Mono / independent L-R  /  Equal PDC for both modes", juce::dontSendNotification);
         footer.setColour (juce::Label::textColourId, juce::Colour (0xff9caebf));
         setSize (640, 530);
         timerCallback();
@@ -113,7 +126,12 @@ auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::
     result.add (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { "output", 1 }, "Output", juce::NormalisableRange<float> (-24, 12, 0.1f), 0.0f));
     result.add (std::make_unique<juce::AudioParameterChoice> (
-        juce::ParameterID { "mode", 1 }, "Mode", juce::StringArray { "Economy", "CPU" }, 0));
+        juce::ParameterID { "mode", 1 }, "Mode",
+#if DEREVERB_UVR_PROTOTYPE
+        juce::StringArray { "112+32+16", "64+32+64" }, 0));
+#else
+        juce::StringArray { "Economy", "CPU" }, 0));
+#endif
     const auto levelAttributes = juce::AudioParameterFloatAttributes()
         .withStringFromValueFunction ([] (float value, int)
         {
@@ -164,12 +182,18 @@ void DeReverbProcessor::prepareToPlay (double rate, int blockSize)
     {
         engine = std::make_unique<dereverb::HostRateEngine> ([this]
         {
+#if DEREVERB_UVR_PROTOTYPE
+            return dereverb::makeUvr (DeReverbUvrModel::uvr_dereverb_44100_wave_onnx,
+                static_cast<std::size_t> (DeReverbUvrModel::uvr_dereverb_44100_wave_onnxSize),
+                [this] { return static_cast<int> (mode->load()); });
+#else
             return dereverb::makeSelectableBackend (
                 dereverb::makeDpdfNet2 (DeReverbModel::dpdfnet2_48khz_hr_onnx,
                     static_cast<std::size_t> (DeReverbModel::dpdfnet2_48khz_hr_onnxSize)),
                 dereverb::makeDpdfNet (DeReverbModel::dpdfnet8_48khz_hr_onnx,
                     static_cast<std::size_t> (DeReverbModel::dpdfnet8_48khz_hr_onnxSize), 8),
                 [this] { return static_cast<int> (mode->load()); });
+#endif
         }, getTotalNumInputChannels(), rate);
         setLatencySamples (engine->latencySamples());
         reportedTailSeconds.store (engine->tailSamples() / rate);
@@ -294,10 +318,11 @@ juce::String DeReverbProcessor::statusText() const
     if (preparationError.isNotEmpty()) return preparationError;
     if (! engine) return "Waiting for audio.";
     if (engine->hasFailed()) return "Inference stopped: " + juce::String (engine->error()) + ". Using aligned dry before level controls.";
+    const auto modelRateText = juce::String (engine->backendInfo().sampleRate / 1000.0, 1);
     const auto route = engine->isResampling()
         ? juce::String (engine->sampleRate() / 1000.0, 3).trimCharactersAtEnd ("0").trimCharactersAtEnd (".")
-            + " kHz host / 48 kHz model / r8brain"
-        : juce::String ("48 kHz host/model / direct");
+            + " kHz host / " + modelRateText + " kHz model / r8brain"
+        : modelRateText + " kHz host/model / direct";
     if (silenceSuspended.load())
         return route + "\nSleeping on digital silence  |  Latency "
             + juce::String (1000.0 * engine->latencySamples() / engine->sampleRate(), 1) + " ms";

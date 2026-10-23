@@ -1,6 +1,10 @@
 #include "PluginProcessor.h"
 #include <DeReverbModel.h>
 #include "SelectableBackend.h"
+#if DEREVERB_UVR_PROTOTYPE
+#include "UvrBackend.h"
+#include <DeReverbUvrModel.h>
+#endif
 #include <iostream>
 #include <stdexcept>
 
@@ -21,6 +25,101 @@ public:
     bool playing = true;
     juce::int64 cursor = 123456;
 };
+
+#if DEREVERB_UVR_PROTOTYPE
+void testUvrComparison()
+{
+    for (double rate : { 44100.0, 48000.0 })
+    {
+        std::vector<float> modeOutputs[2];
+        int sharedLatency = 0;
+        for (int mode : { 0, 1 })
+        {
+            DeReverbProcessor p;
+            p.setNonRealtime (true);
+            p.parameters.getParameter ("mode")->setValueNotifyingHost (static_cast<float> (mode));
+            p.prepareToPlay (rate, 4097);
+            require (p.isReady(), p.statusText().toRawUTF8());
+            if (mode == 0) sharedLatency = p.getLatencySamples();
+            require (p.getLatencySamples() == sharedLatency, "A/B modes changed PDC");
+            require (sharedLatency >= rate * 1.67 && sharedLatency < rate * 1.75, "Unexpected UVR PDC");
+            const auto source = [rate] (int i)
+            {
+                return i < rate * 0.6 ? static_cast<float> (0.08 * std::sin (i * .031) + .02 * std::sin (i * .213)) : 0.0f;
+            };
+            const int count = static_cast<int> (rate * 5.5);
+            const auto render = [&] (int block, bool sum)
+            {
+                p.reset();
+                auto* reverb = p.parameters.getParameter ("reverbLevel");
+                reverb->setValueNotifyingHost (reverb->convertTo0to1 (sum ? 0.0f : -60.0f));
+                // prepare restarts gain smoothing at the requested levels.
+                p.prepareToPlay (rate, 4097);
+                std::vector<float> result (static_cast<std::size_t> (count));
+                juce::MidiBuffer midi;
+                for (int pos = 0; pos < count; pos += block)
+                {
+                    int n = std::min (block, count - pos);
+                    juce::AudioBuffer<float> audio (2, n);
+                    for (int i = 0; i < n; ++i)
+                        for (int ch = 0; ch < 2; ++ch) audio.setSample (ch, i, source (pos+i));
+                    p.processBlock (audio, midi);
+                    for (int i = 0; i < n; ++i)
+                    {
+                        require (std::isfinite (audio.getSample (0,i)), "Non-finite UVR output");
+                        require (audio.getSample (0,i) == audio.getSample (1,i), "Dual mono diverged");
+                        result[static_cast<std::size_t> (pos+i)] = audio.getSample (0,i);
+                        if (sum)
+                        {
+                            float expected = pos+i < sharedLatency ? 0 : source (pos+i-sharedLatency);
+                            require (std::abs (audio.getSample (0,i)-expected) < 1e-7f, "UVR stems failed native dry reconstruction");
+                        }
+                    }
+                }
+                require (p.statusText().contains ("Sleeping"), "UVR silence tail never drained");
+                juce::AudioBuffer<float> quiet (2,257);quiet.clear();quiet.setSample (0,17,1e-12f);
+                p.processBlock (quiet,midi);
+                require (! p.statusText().contains ("Sleeping"), "Nonzero input did not wake UVR");
+                return result;
+            };
+            auto first = render (257, false);
+            auto replay = render (4097, false);
+            for (std::size_t i = 0; i < first.size(); ++i)
+                require (std::abs (first[i] - replay[i]) < 1e-7f, "UVR reset/block partition changed audio");
+            render (257, true);
+            modeOutputs[mode] = std::move (first);
+        }
+        double difference = 0, energy = 0;
+        for (std::size_t i = 0; i < modeOutputs[0].size(); ++i)
+        {
+            difference += std::abs (modeOutputs[0][i] - modeOutputs[1][i]);
+            energy += std::abs (modeOutputs[0][i]);
+        }
+        require (difference > 0.001 && energy > 0.1, "UVR modes produced identical or empty output");
+        std::cout << "UVR modes at " << rate << " Hz: shared latency " << sharedLatency << ", difference " << difference << '\n';
+    }
+    int mode = 0;
+    const auto make = [&] { return dereverb::makeUvr (DeReverbUvrModel::uvr_dereverb_44100_wave_onnx,
+        DeReverbUvrModel::uvr_dereverb_44100_wave_onnxSize, [&] { return mode; }); };
+    auto left = make(), reference = make(), fork = make();
+    const int hop = left->info().hopSize;
+    std::vector<float> input (hop), output (hop), expected (hop), actual (hop);
+    for (int block = 0; block < 56; ++block)
+    {
+        if (block == 37) { require (fork->copyStateFrom (*left), "UVR state fork failed"); mode = 1; }
+        for (int i = 0; i < hop; ++i) input[i] = static_cast<float> (.1 * std::sin (.03 * (block*hop+i)));
+        left->processHop (input.data(), output.data());
+        if (block >= 37) input[17] += .01f;
+        reference->processHop (input.data(), expected.data());
+        if (block >= 37)
+        {
+            fork->processHop (input.data(), actual.data());
+            for (int i = 0; i < hop; ++i)
+                require (std::abs (actual[i] - expected[i]) < 1e-7f, "UVR fork lost audio history or overlap tail");
+        }
+    }
+}
+#endif
 
 void testRealModelStateFork()
 {
@@ -260,15 +359,23 @@ int main()
     juce::ScopedJuceInitialiser_GUI gui;
     try
     {
+#if DEREVERB_UVR_PROTOTYPE
+        testUvrComparison();
+#else
         testRepeatPlayback();
         testStemControls();
         testRealModelStateFork();
         testDigitalSilence();
+#endif
         DeReverbProcessor processor;
         processor.setNonRealtime (true);
         processor.prepareToPlay (48000, 257);
         require (processor.isReady(), processor.statusText().toRawUTF8());
+        #if DEREVERB_UVR_PROTOTYPE
+        require (processor.getLatencySamples() > 80000, "Expected UVR latency plus SRC buffering");
+#else
         require (processor.getLatencySamples() == 5760, "Expected fixed 120 ms latency");
+#endif
         {
             std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
             require (editor && editor->getWidth() == 640, "Editor did not instantiate");
@@ -325,6 +432,9 @@ int main()
             require (processor.getLatencySamples() > rate * 0.120, "Resampling delay missing from PDC");
             require (processor.getTailLengthSeconds() > processor.getLatencySamples() / rate + 0.039,
                      "Tail duration did not include filter support beyond PDC");
+            #if DEREVERB_UVR_PROTOTYPE
+            if (rate != 44100)
+#endif
             require (processor.statusText().contains ("r8brain"), "Conversion route missing from editor status");
             for (int block = 0; block < 10; ++block)
             {

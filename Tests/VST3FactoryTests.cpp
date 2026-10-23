@@ -344,7 +344,7 @@ std::vector<float> renderMode (Steinberg::Vst::IComponent& component,
         || component.setActive (true) != kResultOk
         || processor.setProcessing (true) != kResultOk)
         throw std::runtime_error ("Could not activate mode comparison");
-    std::vector<float> result (profile ? 240000 : 48000);
+    std::vector<float> result (profile ? 240000 : static_cast<int> (processor.getLatencySamples()) + 48000);
     std::vector<float> left (257), right (257);
     float* channels[] { left.data(), right.data() };
     AudioBusBuffers bus {};
@@ -524,9 +524,16 @@ bool checkComponent (Steinberg::IPluginFactory& factory,
             }
             else
             {
+#if DEREVERB_UVR_PROTOTYPE
+                const auto latency = processor->getLatencySamples();
+                const auto processingContractOk = latency >= test.rate * 1.67 && latency < test.rate * 1.75
+                                               && processor->getTailSamples() >= latency + test.rate * 2.22
+                                               && processor->getTailSamples() < latency + test.rate * 2.3;
+#else
                 const auto processingContractOk = processor->getLatencySamples() == test.latency
                                                && processor->getTailSamples() >= test.latency + test.rate * 0.04
                                                && processor->getTailSamples() < test.latency + test.rate;
+#endif
                 if (! processingContractOk)
                     std::cerr << "Unexpected VST3 latency/tail at " << test.rate << " Hz\n";
                 ok = processingContractOk && ok;

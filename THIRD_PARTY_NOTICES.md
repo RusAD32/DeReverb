@@ -62,3 +62,26 @@ Sample rate converter designed by Aleksey Vaneev of Voxengo.
 Full license: `Licenses/r8brain-MIT.txt`. Copyright/redistribution terms for
 the bundled PFFFT/FFTPACK implementation are in
 `Licenses/r8brain-PFFFT-FFTPACK.txt`.
+
+## Ultimate Vocal Remover / UVR De-Reverb
+
+UVR-De-Reverb-aufr33-jarredou, by aufr33 and jarredou. Credit to UVR and all
+its developers, and tsurumeso for the original VR Architecture.
+<https://github.com/Anjok07/ultimatevocalremovergui>
+
+The author README declares the code MIT-licensed and explicitly requests MIT
+credit from third-party developers using their models. Its declaration and
+credits are preserved in `Licenses/UVR-upstream-README.md`; standard MIT terms
+and provenance are in `Licenses/UVR-MIT.txt`. The pinned repository contains no
+separate LICENSE file. Export uses unchanged checkpoint weights and the
+upstream network classes and crop helper, with a new multiband waveform graph.
+
+Source revision: `a5f88453bfb2b38b05a965bcf67727243e0cbf19`.
+Checkpoint mirror revision: `929e057b81aa49bc2e6490bef8671f47b2c120f6`.
+Checkpoint SHA256: `fff726b0adf09f2eadc2151645557db81e1a01fe15d91f9bbbfa9b50a007f1fd`.
+<https://huggingface.co/Politrees/UVR_resources/tree/main/models/VR_Arch>
+
+Model parameter mapping: python-audio-separator revision
+`465b60f0271e880a7289a2c9aaeb13817c3b2bed`, `4band_v4_ms_fullband`.
+Its checkpoint hash maps to the primary stem **Dry**, with nout=32/nout_lstm=128.
+<https://github.com/nomadkaraoke/python-audio-separator>

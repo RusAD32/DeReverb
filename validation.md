@@ -1,3 +1,51 @@
+# UVR comparison 0.6 validation — 2026-10-23
+
+Platform: M3 Pro, arm64 macOS. Float32 ONNX Runtime CPU, four inference threads.
+Both requested modes use unchanged UVR-De-Reverb-aufr33-jarredou weights.
+
+**All four CTest suites pass.** Both 48 kHz paced realtime mode tests have
+zero late/dropped hops and match offline audio within numerical tolerance.
+Their maximum measured worker packet times were 299.4 and 298.6 ms, below the
+approximately 366 ms available for a network call. Full reference results are
+preserved in `validation/uvr-0.6-macos-arm64.json`.
+
+The CTest suites cover scheduler behavior, host conversion, the actual UVR
+processor and packaged VST3 loading/prefetch. UVR processor cases include
+44.1/48 kHz, non-silent and distinct mode output, equal mode PDC, varying host
+blocks, reset/replay, independent-channel state fork during a mode change,
+clean-plus-residual reconstruction, digital-zero sleep and nonzero wake,
+parameter recall and editor instantiation. VST3 tests process beyond PDC so
+an all-silent result cannot pass the prefetch/offline comparison.
+
+`scripts/validate_uvr.py` independently computes centered Hann FFT analysis
+with NumPy, uses SciPy's polyphase conversion and the author's filter masks,
+and reconstructs the waveform with NumPy IFFT and overlap-add. Only the neural
+mask network is shared. It compares this reference with both the ONNX waveform
+graph and the native renderer, including consecutive-window joins and startup.
+It also compares 257/4097-sample blocks, runs paced realtime at 48 kHz, checks
+zero late/dropped hops and verifies the stem sum against the native-rate input.
+The fixture is synthetic; these checks establish implementation correctness,
+not perceptual speech dereverberation quality.
+
+Measured PDC is 73,728 samples at 44.1 kHz (1,671.84 ms) and 82,560 samples at
+48 kHz (1,720 ms), equal for both modes. At 48 kHz the reported tail is
+191,800 samples (3.996 s). It includes output delay plus context/filter drain.
+A 4-frame scheduler packet makes the raw input window available early enough
+for the worker while cached 32-frame predictions avoid additional inference.
+
+The exported graph also matches its PyTorch waveform wrapper for both crops
+within 2.2e-7 peak amplitude. Independent FFT-based waveform/native comparison
+has measured errors below 2e-7, including 24-bit output quantization.
+Detailed reproducible results are written to
+`validation-output/uvr/validation.json`. Linux and Windows builds and the user's
+13700KF/REAPER session remain untested here. Five/eight instances and sustained
+independent true-stereo realtime capacity have not been established.
+
+Earlier DPDF validation below is historical and does not describe 0.6 latency,
+model selection or thread defaults.
+
+---
+
 # Prototype 0.5.0 validation — 2026-10-23
 
 **4/4 CTest suites pass** on arm64 macOS with the default one-thread ONNX
