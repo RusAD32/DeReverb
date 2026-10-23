@@ -195,3 +195,48 @@ Detailed results: `validation-output/reference-report.json`.
 - Missed model deadlines substitute aligned dry audio at the model rate, which
   still passes through the resamplers. The editor reports such events.
 - Denoising and dereverberation share the Strength control.
+
+## 0.2 → 0.4 CPU-meter investigation
+
+The user reported REAPER 48 kHz usage increasing from around 0.01% in 0.2 to
+1.7–2% Economy / 2.5–3% CPU in 0.4. The original REAPER measurements came from
+another PC. A controlled local comparison loads each preserved packaged VST3
+in a small host, defaults to Economy, activates stereo buses, and renders five
+seconds at 48 kHz in 257-sample callbacks. Setup/model-loading time is excluded.
+Realtime calls are wall-clock paced; prefetch/offline calls are unpaced.
+
+| Packaged version | Paced realtime total process CPU | Unpaced prefetch callback wall time | Prefetch peak difference vs offline |
+|---|---:|---:|---:|
+| 0.2.0 | 2.286 CPU-seconds | 0.00140 s | 0.402281 |
+| 0.3.0 | 2.274 CPU-seconds | 1.112 s | 0 |
+| 0.4.0 | 2.252 CPU-seconds | 1.140 s | 0 |
+
+All three paced realtime outputs matched their own offline outputs exactly.
+Offline callback wall times were 1.181/1.100/1.145 seconds respectively.
+`std::clock()` measures total process CPU across threads, including the test
+host's signal generation and worker shutdown; callback wall time covers only
+`IAudioProcessor::process`. These are single short local runs, not precise
+microbenchmarks or direct predictions of REAPER's percentages.
+
+The measurements show no large increase in Economy inference cost between
+0.2 and 0.4 under paced realtime load. The callback accounting changes radically
+for prefetch: stock JUCE in 0.2 classifies it as realtime, so the callback queues
+work and can outrun the worker, returning dry fallback. Starting in 0.3, prefetch
+synchronously drains inference. Its correct processing now contributes directly
+to callback-based CPU meters. The 0.4 stem controls do not add model passes.
+This explains the observed kind of meter jump; confirming the exact percentage
+on the user's PC would require measuring the same host/runtime there.
+
+To reproduce using any preserved package (the profiling path deliberately
+accepts older versions without the newer parameters):
+
+```sh
+build/macos-release-arm64/DeReverbVST3FactoryTests \
+  build/package/DeReverb-0.4.0-macos-arm64-prototype/DeReverb.vst3/Contents/MacOS/DeReverb \
+  --profile
+```
+
+Profile mode prints comparisons rather than failing on an old build's
+prefetch mismatch. Normal invocation still runs the full factory/parameter and
+prefetch parity assertions. Raw local comparison:
+`validation-output/version-cpu-comparison.json`.

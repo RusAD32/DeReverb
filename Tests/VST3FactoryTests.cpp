@@ -12,6 +12,9 @@
 #include <cmath>
 #include <numbers>
 #include <stdexcept>
+#include <chrono>
+#include <ctime>
+#include <thread>
 
 #if defined(_WIN32)
  #include <windows.h>
@@ -326,7 +329,7 @@ bool checkMonoBusNegotiation (Steinberg::Vst::IComponent& component,
 
 std::vector<float> renderMode (Steinberg::Vst::IComponent& component,
                                Steinberg::Vst::IAudioProcessor& processor,
-                               Steinberg::int32 mode)
+                               Steinberg::int32 mode, bool profile = false)
 {
     using namespace Steinberg;
     using namespace Steinberg::Vst;
@@ -341,12 +344,15 @@ std::vector<float> renderMode (Steinberg::Vst::IComponent& component,
         || component.setActive (true) != kResultOk
         || processor.setProcessing (true) != kResultOk)
         throw std::runtime_error ("Could not activate mode comparison");
-    std::vector<float> result (48000);
+    std::vector<float> result (profile ? 240000 : 48000);
     std::vector<float> left (257), right (257);
     float* channels[] { left.data(), right.data() };
     AudioBusBuffers bus {};
     bus.numChannels = 2;
     bus.channelBuffers32 = channels;
+    double callbackSeconds = 0;
+    const auto cpuBegin = std::clock();
+    const auto wallBegin = std::chrono::steady_clock::now();
     for (int pos = 0; pos < static_cast<int> (result.size()); pos += 257)
     {
         const auto n = std::min (257, static_cast<int> (result.size()) - pos);
@@ -368,12 +374,26 @@ std::vector<float> renderMode (Steinberg::Vst::IComponent& component,
         data.numSamples = n;
         data.numInputs = data.numOutputs = 1;
         data.inputs = data.outputs = &bus;
-        if (processor.process (data) != kResultOk)
+        const auto callBegin = std::chrono::steady_clock::now();
+        const auto status = processor.process (data);
+        callbackSeconds += std::chrono::duration<double> (std::chrono::steady_clock::now() - callBegin).count();
+        if (status != kResultOk)
             throw std::runtime_error ("VST3 mode comparison processing failed");
         std::copy_n (left.data(), n, result.data() + pos);
+        if (profile && mode == kRealtime)
+            std::this_thread::sleep_until (wallBegin + std::chrono::duration_cast<std::chrono::steady_clock::duration> (
+                std::chrono::duration<double> ((pos + n) / setup.sampleRate)));
     }
     processor.setProcessing (false);
     component.setActive (false);
+    if (profile)
+    {
+        const auto processCpu = static_cast<double> (std::clock() - cpuBegin) / CLOCKS_PER_SEC;
+        std::cout << "Profile mode=" << (mode == kRealtime ? "realtime-paced" : mode == kPrefetch ? "prefetch-unpaced" : "offline-unpaced")
+                  << " audio_s=" << result.size() / setup.sampleRate
+                  << " callback_wall_s=" << callbackSeconds
+                  << " process_cpu_s=" << processCpu << '\n';
+    }
     return result;
 }
 
@@ -409,7 +429,7 @@ bool checkPrefetch (Steinberg::Vst::IComponent& component,
 }
 
 bool checkComponent (Steinberg::IPluginFactory& factory,
-                     const Steinberg::PClassInfo2& classInfo)
+                     const Steinberg::PClassInfo2& classInfo, bool profile)
 {
     void* object = nullptr;
 
@@ -447,7 +467,7 @@ bool checkComponent (Steinberg::IPluginFactory& factory,
                                      outputInfo) == Steinberg::kResultOk
            && inputInfo.channelCount == 2
            && outputInfo.channelCount == 2;
-    const auto controllerOk = checkController (factory, *component);
+    const auto controllerOk = profile || checkController (factory, *component);
     auto ok = busContractOk && controllerOk;
 
     if (! busContractOk)
@@ -468,6 +488,24 @@ bool checkComponent (Steinberg::IPluginFactory& factory,
     if (processor != nullptr)
     {
         ok = checkMonoBusNegotiation (*component, *processor) && ok;
+
+        if (profile)
+        {
+            const auto offline = renderMode (*component, *processor, Steinberg::Vst::kOffline, true);
+            const auto prefetch = renderMode (*component, *processor, Steinberg::Vst::kPrefetch, true);
+            const auto realtime = renderMode (*component, *processor, Steinberg::Vst::kRealtime, true);
+            double prefetchError = 0, realtimeError = 0;
+            for (std::size_t i = 0; i < offline.size(); ++i)
+            {
+                prefetchError = std::max (prefetchError, static_cast<double> (std::abs (offline[i] - prefetch[i])));
+                realtimeError = std::max (realtimeError, static_cast<double> (std::abs (offline[i] - realtime[i])));
+            }
+            std::cout << "Profile peak differences vs offline: prefetch=" << prefetchError << " realtime=" << realtimeError << '\n';
+            processor->release();
+            component->terminate();
+            component->release();
+            return ok;
+        }
 
         Steinberg::Vst::ProcessSetup setup {};
         setup.processMode = Steinberg::Vst::kRealtime;
@@ -507,7 +545,8 @@ bool checkComponent (Steinberg::IPluginFactory& factory,
 
 int main (int argc, char** argv)
 {
-    if (argc != 2)
+    const auto profile = argc == 3 && std::string (argv[2]) == "--profile";
+    if (argc != 2 && ! profile)
     {
         std::cerr << "Expected the VST3 module binary path\n";
         return 1;
@@ -552,7 +591,7 @@ int main (int argc, char** argv)
       && audioClasses.size() == 1
       && std::string (audioClasses.front().name) == "DeReverb"
       && std::string (audioClasses.front().vendor) == "RusAD"
-      && checkComponent (*factory2, audioClasses.front());
+      && checkComponent (*factory2, audioClasses.front(), profile);
 
     if (factory2 != nullptr)
         factory2->release();
@@ -563,7 +602,7 @@ int main (int argc, char** argv)
     ok = module.close() && ok;
 
     if (ok)
-        std::cout << "DeReverb VST3 factory contract passed\n";
+        std::cout << (profile ? "DeReverb VST3 profile completed\n" : "DeReverb VST3 factory contract passed\n");
     else
         std::cerr << "DeReverb VST3 factory contract failed\n";
 
