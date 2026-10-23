@@ -69,6 +69,7 @@ private:
     uint64_t audioEpoch = 0, workerEpoch = 0;
     std::atomic<uint64_t> resetRequests { 0 };
     bool validOutput = false;
+    bool dualMonoLinked = false;
     float smoothedStrength = 1.0f, smoothedGain = 1.0f;
     float smoothedClean = 1.0f, smoothedReverb = 0.0f;
     std::atomic<bool> stopping { false }, failed { false };

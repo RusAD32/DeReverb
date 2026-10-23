@@ -23,6 +23,7 @@ public:
                   float cleanLevel = 1.0f, float reverbLevel = 0.0f) noexcept;
     void requestReset() noexcept;
     int latencySamples() const noexcept;
+    int tailSamples() const noexcept;
     bool isResampling() const noexcept;
     double sampleRate() const noexcept;
     const BackendInfo& backendInfo() const noexcept;

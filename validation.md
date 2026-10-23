@@ -1,4 +1,50 @@
-# Prototype 0.4.0 validation — 2026-10-23
+# Prototype 0.5.0 validation — 2026-10-23
+
+**4/4 CTest suites pass** on arm64 macOS with the default one-thread ONNX
+configuration. Linux/13700KF execution remains to be measured on the user's
+machine. Model weights, sample-rate support and PDC latency are unchanged.
+
+New checks and measurements:
+
+- Exact dual-mono skipping: a stateful scheduler fixture verifies one network
+  call instead of two, correct pre-hop state copying on stereo divergence,
+  no relinking when inputs rejoin, and reset behavior.
+- Actual DPDFNet-2/-8 fork tests require exact float output equality to an
+  independently evolving reference, including a fork during a mode crossfade.
+- Both models at 44.1/48 kHz match the fully independent stereo path exactly in
+  24-bit WAV comparisons for identical, different and split/rejoined channels.
+  Active dual-mono measured 1.89–2.06× faster; different stereo keeps roughly
+  the old cost. See `scripts/validate_dual_mono.py`.
+- Digital silence: sleep/wake tests at 44.1/48 kHz reconstruct every input sample
+  at the reported PDC, wake on 1e-12 input, and produce equivalent wet output at
+  257/4097-sample blocks. Sleep waits for the full tail and zero output; state is
+  freshly initialized when nonzero input resumes.
+- Five seconds of digital zeros through the actual loaded VST3 in prefetch:
+  total process CPU 1.226 CPU-seconds in 0.4 versus 0.0493 in 0.5. Paced realtime
+  process CPU fell from 2.255 to 0.188 CPU-seconds. Both versions' zero outputs
+  match offline output. These short local tests include host fixture generation,
+  tail drain and worker overhead, and do not predict REAPER's exact percentages.
+- Tail reports now include model/filter support rather than latency alone.
+  Both actual models at 44.1/48/96 kHz finish their measured 24-bit output tails
+  within the reported bounds. At 48 kHz the new tail is 160 ms, PDC still 120 ms.
+- 1/2/4-thread renderer tests compare single and 5/8 concurrent process runs.
+  Peak output difference across thread counts was <=1.20e-7. More threads helped
+  a single local instance's wall time but worsened multi-instance contention;
+  defaults remain unchanged. This does not establish the best setting on Intel.
+
+Detailed results and commands: [performance.md](performance.md). Raw reports are
+in `validation-output/dual-mono/`, `tail/`, `thread-benchmark/` and
+`silence-cpu-comparison.json`. The editor status now identifies digital-silence
+sleep. Package staging verifies the relocated VST3 and ad-hoc signature.
+
+Silence suspension changes how the next independent clip is initialized; unlike
+active dual-mono deduplication, it is not claimed to be numerically identical to
+continuously evolving the model through an arbitrarily long silent gap. No DAW
+listening evaluation was performed on the development machine.
+
+---
+
+# Previous 0.4.0 validation — 2026-10-23
 
 Added Clean level and Reverb level controls (−∞ to +12 dB). Reverb is the
 latency-aligned native original minus the cleaned signal after Strength.

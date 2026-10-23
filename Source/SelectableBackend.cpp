@@ -19,7 +19,8 @@ public:
         const auto& a = models[0]->info();
         const auto& b = models[1]->info();
         if (a.sampleRate != b.sampleRate || a.hopSize != b.hopSize
-            || a.intrinsicLatency != b.intrinsicLatency || a.schedulingAllowance != b.schedulingAllowance)
+            || a.intrinsicLatency != b.intrinsicLatency || a.schedulingAllowance != b.schedulingAllowance
+            || a.additionalTail != b.additionalTail)
             throw std::runtime_error ("Selectable models must have identical timing");
         scratch.resize (static_cast<std::size_t> (a.hopSize));
         reset();
@@ -31,6 +32,17 @@ public:
         active = selected();
         target = active;
         transitionHop = -1;
+    }
+    bool copyStateFrom (const EnhancementBackend& source) override
+    {
+        const auto* other = dynamic_cast<const SelectableBackend*> (&source);
+        if (! other) return false;
+        for (std::size_t i = 0; i < models.size(); ++i)
+            if (! models[i]->copyStateFrom (*other->models[i])) return false;
+        active = other->active;
+        target = other->target;
+        transitionHop = other->transitionHop;
+        return true;
     }
     void processHop (const float* input, float* output) override
     {

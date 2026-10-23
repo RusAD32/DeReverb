@@ -19,7 +19,7 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return getLatencySamples() / (preparedSampleRate > 0 ? preparedSampleRate : 48000.0); }
+    double getTailLengthSeconds() const override { return reportedTailSeconds.load(); }
     bool hasEditor() const override { return true; }
     juce::AudioProcessorEditor* createEditor() override;
     int getNumPrograms() override { return 1; }
@@ -40,6 +40,7 @@ private:
     std::unique_ptr<dereverb::HostRateEngine> engine;
     juce::String preparationError;
     std::atomic<bool> ready { false };
+    std::atomic<double> reportedTailSeconds { 0.0 };
     std::atomic<float>* strength = nullptr;
     std::atomic<float>* output = nullptr;
     std::atomic<float>* mode = nullptr;
@@ -49,5 +50,8 @@ private:
     int preparedBlockSize = 0;
     std::optional<juce::int64> expectedHostSample;
     bool wasTransportRunning = false;
+    juce::int64 silentInputSamples = 0;
+    int silenceDrainSamples = 0;
+    std::atomic<bool> silenceSuspended { false };
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DeReverbProcessor)
 };

@@ -329,7 +329,7 @@ bool checkMonoBusNegotiation (Steinberg::Vst::IComponent& component,
 
 std::vector<float> renderMode (Steinberg::Vst::IComponent& component,
                                Steinberg::Vst::IAudioProcessor& processor,
-                               Steinberg::int32 mode, bool profile = false)
+                               Steinberg::int32 mode, bool profile = false, bool digitalZero = false)
 {
     using namespace Steinberg;
     using namespace Steinberg::Vst;
@@ -365,7 +365,7 @@ std::vector<float> renderMode (Steinberg::Vst::IComponent& component,
                     + 0.15 * std::sin (2 * std::numbers::pi * 2 * t))) / k;
             const auto envelope = std::max (0.0, std::sin (2 * std::numbers::pi * 1.4 * t));
             left[static_cast<std::size_t> (i)] = right[static_cast<std::size_t> (i)]
-                = static_cast<float> (0.12 * voice * envelope * envelope);
+                = digitalZero ? 0.0f : static_cast<float> (0.12 * voice * envelope * envelope);
         }
         ProcessData data {};
         bus.silenceFlags = 0;
@@ -429,7 +429,7 @@ bool checkPrefetch (Steinberg::Vst::IComponent& component,
 }
 
 bool checkComponent (Steinberg::IPluginFactory& factory,
-                     const Steinberg::PClassInfo2& classInfo, bool profile)
+                     const Steinberg::PClassInfo2& classInfo, bool profile, bool digitalZero)
 {
     void* object = nullptr;
 
@@ -491,9 +491,9 @@ bool checkComponent (Steinberg::IPluginFactory& factory,
 
         if (profile)
         {
-            const auto offline = renderMode (*component, *processor, Steinberg::Vst::kOffline, true);
-            const auto prefetch = renderMode (*component, *processor, Steinberg::Vst::kPrefetch, true);
-            const auto realtime = renderMode (*component, *processor, Steinberg::Vst::kRealtime, true);
+            const auto offline = renderMode (*component, *processor, Steinberg::Vst::kOffline, true, digitalZero);
+            const auto prefetch = renderMode (*component, *processor, Steinberg::Vst::kPrefetch, true, digitalZero);
+            const auto realtime = renderMode (*component, *processor, Steinberg::Vst::kRealtime, true, digitalZero);
             double prefetchError = 0, realtimeError = 0;
             for (std::size_t i = 0; i < offline.size(); ++i)
             {
@@ -525,7 +525,8 @@ bool checkComponent (Steinberg::IPluginFactory& factory,
             else
             {
                 const auto processingContractOk = processor->getLatencySamples() == test.latency
-                                               && processor->getTailSamples() == test.latency;
+                                               && processor->getTailSamples() >= test.latency + test.rate * 0.04
+                                               && processor->getTailSamples() < test.latency + test.rate;
                 if (! processingContractOk)
                     std::cerr << "Unexpected VST3 latency/tail at " << test.rate << " Hz\n";
                 ok = processingContractOk && ok;
@@ -545,7 +546,8 @@ bool checkComponent (Steinberg::IPluginFactory& factory,
 
 int main (int argc, char** argv)
 {
-    const auto profile = argc == 3 && std::string (argv[2]) == "--profile";
+    const auto digitalZero = argc == 3 && std::string (argv[2]) == "--profile-zero";
+    const auto profile = digitalZero || (argc == 3 && std::string (argv[2]) == "--profile");
     if (argc != 2 && ! profile)
     {
         std::cerr << "Expected the VST3 module binary path\n";
@@ -591,7 +593,7 @@ int main (int argc, char** argv)
       && audioClasses.size() == 1
       && std::string (audioClasses.front().name) == "DeReverb"
       && std::string (audioClasses.front().vendor) == "RusAD"
-      && checkComponent (*factory2, audioClasses.front(), profile);
+      && checkComponent (*factory2, audioClasses.front(), profile, digitalZero);
 
     if (factory2 != nullptr)
         factory2->release();

@@ -95,6 +95,7 @@ struct HostRateEngine::Impl
         if (static_cast<int> (rate) == modelRate)
         {
             latency = engine->latencySamples();
+            tail = latency + engine->backendInfo().additionalTail;
             return;
         }
         const auto sourceRate = static_cast<int> (rate);
@@ -126,6 +127,15 @@ struct HostRateEngine::Impl
         const auto upPadding = modelDelay - engine->latencySamples();
         const auto downPadding = roundUp (downDeficit, hostQuantum);
         latency = hostQuantum + (modelDelay / modelQuantum) * hostQuantum + downPadding;
+        // Include deep-filter support and a conservative full FIR-support
+        // allowance. For our linear-phase converters, twice the startup input
+        // lookahead bounds each filter's support; it can include extra block
+        // buffering, which safely over-reports rather than clipping a tail.
+        const auto converterSupport = 2.0 * (
+            conversion.front().toModel->getInputRequiredForOutput (1)
+            + conversion.front().toHost->getInputRequiredForOutput (1) * rate / modelRate);
+        tail = latency + static_cast<int> (std::ceil (
+            engine->backendInfo().additionalTail * rate / modelRate + converterSupport));
         for (std::size_t i = 0; i < conversion.size(); ++i)
         {
             auto& ch = conversion[i];
@@ -216,7 +226,7 @@ struct HostRateEngine::Impl
 
     std::unique_ptr<StreamingEngine> engine;
     double hostRate;
-    int modelRate = 48000, hostQuantum = 0, modelQuantum = 0, latency = 0;
+    int modelRate = 48000, hostQuantum = 0, modelQuantum = 0, latency = 0, tail = 0;
     int position = 0, dryPosition = 0;
     std::vector<Channel> conversion;
     std::vector<float*> modelPointers;
@@ -243,6 +253,7 @@ void HostRateEngine::requestReset() noexcept
     else impl->resetPending.store (true, std::memory_order_release);
 }
 int HostRateEngine::latencySamples() const noexcept { return impl->latency; }
+int HostRateEngine::tailSamples() const noexcept { return impl->tail; }
 bool HostRateEngine::isResampling() const noexcept { return ! impl->conversion.empty(); }
 double HostRateEngine::sampleRate() const noexcept { return impl->hostRate; }
 const BackendInfo& HostRateEngine::backendInfo() const noexcept { return impl->engine->backendInfo(); }

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <stdexcept>
 
 namespace dereverb
@@ -45,6 +46,7 @@ StreamingEngine::StreamingEngine (Factory factory, int channels, bool startWorke
     if (hop <= 0 || paddingHops < 1
         || backends.front()->info().intrinsicLatency % hop != 0)
         throw std::runtime_error ("Backend latency must be expressed in whole hops");
+    dualMonoLinked = channelCount == 2 && backends[1]->copyStateFrom (*backends[0]);
     if (startWorker)
         worker = std::thread ([this]
         {
@@ -85,13 +87,28 @@ void StreamingEngine::processPending()
                 continue;
             }
             if (in->sequence != nextWorkerSequence || workerEpoch != in->epoch)
+            {
                 for (auto& backend : backends) backend->reset();
+                dualMonoLinked = channelCount == 2 && backends[1]->copyStateFrom (*backends[0]);
+            }
             workerEpoch = in->epoch;
             nextWorkerSequence = in->sequence + 1;
             const auto begin = std::chrono::steady_clock::now();
-            for (int ch = 0; ch < channelCount; ++ch)
+            if (dualMonoLinked && std::memcmp (in->audio.data(), in->audio.data() + hop,
+                                              static_cast<std::size_t> (hop) * sizeof (float)) != 0)
+            {
+                // Right has skipped all identical input since reset. Fork the
+                // *pre-hop* state before either network sees the first stereo
+                // difference, preserving both channels' full histories.
+                if (! backends[1]->copyStateFrom (*backends[0]))
+                    throw std::runtime_error ("Could not fork dual-mono model state");
+                dualMonoLinked = false;
+            }
+            for (int ch = 0; ch < (dualMonoLinked ? 1 : channelCount); ++ch)
                 backends[static_cast<std::size_t> (ch)]->processHop (
                     in->audio.data() + ch * hop, out->audio.data() + ch * hop);
+            if (dualMonoLinked)
+                std::copy_n (out->audio.data(), hop, out->audio.data() + hop);
             const auto ms = std::chrono::duration<double, std::milli> (
                 std::chrono::steady_clock::now() - begin).count();
             const auto budgetMs = 1000.0 * hop / backends.front()->info().sampleRate;

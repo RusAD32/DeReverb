@@ -4,18 +4,37 @@
 #include <chrono>
 #include <iostream>
 #include <thread>
+#include <ctime>
+
+namespace
+{
+// Benchmark/reference wrapper: preserve independent processing even for equal
+// input channels, so optimized state forks can be checked against the old path.
+class IndependentBackend final : public dereverb::EnhancementBackend
+{
+public:
+    explicit IndependentBackend (std::unique_ptr<dereverb::EnhancementBackend> p) : backend (std::move (p)) {}
+    const dereverb::BackendInfo& info() const noexcept override { return backend->info(); }
+    void reset() override { backend->reset(); }
+    void processHop (const float* input, float* output) override { backend->processHop (input, output); }
+private:
+    std::unique_ptr<dereverb::EnhancementBackend> backend;
+};
+}
 
 int main (int argc, char** argv)
 {
     try
     {
-        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=2|8] [clean-gain=1] [reverb-gain=0]");
+        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=2|8] [clean-gain=1] [reverb-gain=0] [force-independent=0] [threads=build-default]");
         const auto blockSize = argc > 3 ? std::stoi (argv[3]) : 257;
         const bool realtime = argc > 4 && std::stoi (argv[4]) != 0;
         const float strength = argc > 5 ? std::stof (argv[5]) : 1.0f;
         const int variant = argc > 6 ? std::stoi (argv[6]) : 2;
         const float clean = argc > 7 ? std::stof (argv[7]) : 1.0f;
         const float reverb = argc > 8 ? std::stof (argv[8]) : 0.0f;
+        const bool independent = argc > 9 && std::stoi (argv[9]) != 0;
+        const int threads = argc > 10 ? std::stoi (argv[10]) : 0;
         if (! std::isfinite (clean) || ! std::isfinite (reverb) || clean < 0 || reverb < 0)
             throw std::runtime_error ("Stem gains must be finite and non-negative");
         if (variant != 2 && variant != 8) throw std::runtime_error ("Model must be 2 or 8");
@@ -29,17 +48,20 @@ int main (int argc, char** argv)
         const auto sampleRate = reader->sampleRate;
         const auto count = static_cast<int> (reader->lengthInSamples);
         const auto channels = static_cast<int> (reader->numChannels);
-        dereverb::HostRateEngine engine ([variant]
+        dereverb::HostRateEngine engine ([variant, independent, threads]() -> std::unique_ptr<dereverb::EnhancementBackend>
         {
-            return variant == 2
+            auto backend = variant == 2
                 ? dereverb::makeDpdfNet2 (DeReverbModel::dpdfnet2_48khz_hr_onnx,
-                    static_cast<std::size_t> (DeReverbModel::dpdfnet2_48khz_hr_onnxSize))
+                    static_cast<std::size_t> (DeReverbModel::dpdfnet2_48khz_hr_onnxSize), threads)
                 : dereverb::makeDpdfNet (DeReverbModel::dpdfnet8_48khz_hr_onnx,
-                    static_cast<std::size_t> (DeReverbModel::dpdfnet8_48khz_hr_onnxSize), 8);
+                    static_cast<std::size_t> (DeReverbModel::dpdfnet8_48khz_hr_onnxSize), 8, threads);
+            if (independent) return std::make_unique<IndependentBackend> (std::move (backend));
+            return backend;
         }, channels, sampleRate, realtime);
         juce::AudioBuffer<float> data (channels, count + engine.latencySamples());
         data.clear(); reader->read (&data, 0, count, 0, true, true);
         const auto begin = std::chrono::steady_clock::now();
+        const auto cpuBegin = std::clock();
         for (int pos = 0; pos < data.getNumSamples(); pos += blockSize)
         {
             const auto n = std::min (blockSize, data.getNumSamples() - pos);
@@ -50,6 +72,7 @@ int main (int argc, char** argv)
                     std::chrono::duration<double> ((pos + n) / sampleRate)));
         }
         const auto elapsed = std::chrono::duration<double> (std::chrono::steady_clock::now() - begin).count();
+        const auto processCpu = static_cast<double> (std::clock() - cpuBegin) / CLOCKS_PER_SEC;
         if (engine.hasFailed()) throw std::runtime_error (engine.error());
         outputFile.deleteFile();
         std::unique_ptr<juce::OutputStream> stream = outputFile.createOutputStream();
@@ -60,8 +83,11 @@ int main (int argc, char** argv)
         if (! writer->writeFromAudioSampleBuffer (data, engine.latencySamples(), count))
             throw std::runtime_error ("Failed while writing output WAV");
         std::cout << "{\"seconds\":" << elapsed << ",\"channels\":" << channels
+                  << ",\"process_cpu_seconds\":" << processCpu
+                  << ",\"inference_threads\":" << (threads == 0 ? dereverb::defaultInferenceThreads() : threads)
                   << ",\"sample_rate\":" << sampleRate
                   << ",\"latency_samples\":" << engine.latencySamples()
+                  << ",\"tail_samples\":" << engine.tailSamples()
                   << ",\"cpu_load\":" << engine.cpuLoad()
                   << ",\"max_hop_ms\":" << engine.maxHopMilliseconds()
                   << ",\"missed_hops\":" << engine.missedDeadlines()

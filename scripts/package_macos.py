@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build/macos-release-arm64"
-NAME = "DeReverb-0.4.0-macos-arm64-prototype"
+NAME = "DeReverb-0.5.0-macos-arm64-prototype"
 
 
 def main():
@@ -20,7 +20,7 @@ def main():
     stage.mkdir(parents=True)
     plugin = stage / "DeReverb.vst3"
     shutil.copytree(source, plugin, symlinks=True)
-    for filename in ["README.md", "THIRD_PARTY_NOTICES.md", "validation.md", "model-evaluation.md"]:
+    for filename in ["README.md", "THIRD_PARTY_NOTICES.md", "validation.md", "model-evaluation.md", "performance.md"]:
         shutil.copyfile(ROOT / filename, stage / filename)
     shutil.copytree(ROOT / "Licenses", stage / "Licenses")
     subprocess.run(["codesign", "--verify", "--deep", "--strict", str(plugin)], check=True)

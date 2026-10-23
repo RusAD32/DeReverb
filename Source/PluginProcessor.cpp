@@ -150,7 +150,11 @@ void DeReverbProcessor::prepareToPlay (double rate, int blockSize)
     preparedBlockSize = blockSize;
     expectedHostSample.reset();
     wasTransportRunning = false;
+    silentInputSamples = 0;
+    silenceSuspended.store (false);
+    silenceDrainSamples = 0;
     setLatencySamples (0);
+    reportedTailSeconds.store (0);
     if (! dereverb::HostRateEngine::supportsSampleRate (rate))
     {
         preparationError = "Unsupported session rate. Use a standard rate from 8 to 384 kHz. Audio is passing through unchanged.";
@@ -168,6 +172,8 @@ void DeReverbProcessor::prepareToPlay (double rate, int blockSize)
                 [this] { return static_cast<int> (mode->load()); });
         }, getTotalNumInputChannels(), rate);
         setLatencySamples (engine->latencySamples());
+        reportedTailSeconds.store (engine->tailSamples() / rate);
+        silenceDrainSamples = engine->tailSamples();
         ready.store (true);
     }
     catch (const std::exception& e)
@@ -189,6 +195,8 @@ void DeReverbProcessor::reset()
     // Audio-side buffers reset on the next callback; model state resets on its
     // worker. Epoch tags reject queued results from the previous transport.
     if (engine) engine->requestReset();
+    silentInputSamples = 0;
+    silenceSuspended.store (false);
     expectedHostSample.reset();
 }
 
@@ -208,18 +216,67 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
                     needsReset = needsReset || (expectedHostSample && *sample != *expectedHostSample);
                     expectedHostSample = *sample + audio.getNumSamples();
                 }
-                if (needsReset && engine) engine->requestReset();
+                if (needsReset && engine)
+                {
+                    engine->requestReset();
+                    silentInputSamples = 0;
+                    silenceSuspended.store (false);
+                }
             }
             else expectedHostSample.reset();
             wasTransportRunning = running;
         }
-    if (engine)
-        engine->process (audio.getArrayOfWritePointers(), audio.getNumSamples(),
+    if (! engine || audio.getNumSamples() == 0) return;
+    const auto isZero = [&] (int sample)
+    {
+        for (int ch = 0; ch < audio.getNumChannels(); ++ch)
+            if (audio.getSample (ch, sample) != 0.0f) return false;
+        return true;
+    };
+    int offset = 0;
+    while (offset < audio.getNumSamples())
+    {
+        if (silenceSuspended.load())
+        {
+            // This region is already digital zero; no buffer copy or dry
+            // bypass is necessary. Resume at the exact first nonzero sample,
+            // independent of the host's block partitioning.
+            while (offset < audio.getNumSamples() && isZero (offset)) ++offset;
+            if (offset == audio.getNumSamples()) return;
+            engine->requestReset();
+            silentInputSamples = 0;
+            silenceSuspended.store (false);
+        }
+        auto end = offset;
+        for (; end < audio.getNumSamples(); ++end)
+        {
+            silentInputSamples = isZero (end) ? silentInputSamples + 1 : 0;
+            if (silentInputSamples >= silenceDrainSamples) { ++end; break; }
+        }
+        float* pointers[2] { audio.getWritePointer (0, offset),
+                            audio.getNumChannels() == 2 ? audio.getWritePointer (1, offset) : nullptr };
+        engine->process (pointers, end - offset,
                          bypassed ? 0.0f : strength->load() * 0.01f,
                          bypassed ? 1.0f : juce::Decibels::decibelsToGain (output->load()),
                          isNonRealtime(),
                          bypassed ? 1.0f : juce::Decibels::decibelsToGain (cleanLevel->load(), -60.0f),
                          bypassed ? 0.0f : juce::Decibels::decibelsToGain (reverbLevel->load(), -60.0f));
+        if (silentInputSamples >= silenceDrainSamples)
+        {
+            if (isZero (end - 1))
+            {
+                silenceSuspended.store (true);
+                engine->requestReset(); // discard any queued silent worker hops
+            }
+            else
+            {
+                // A future backend may have a longer tail than advertised.
+                // Keep processing and retry after 10 ms instead of truncating.
+                silentInputSamples = std::max (0, silenceDrainSamples - static_cast<int> (preparedSampleRate * 0.01));
+            }
+        }
+        offset = end;
+    }
 }
 void DeReverbProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer&) { process (b, false); }
 void DeReverbProcessor::processBlockBypassed (juce::AudioBuffer<float>& b, juce::MidiBuffer&) { process (b, true); }
@@ -241,6 +298,9 @@ juce::String DeReverbProcessor::statusText() const
         ? juce::String (engine->sampleRate() / 1000.0, 3).trimCharactersAtEnd ("0").trimCharactersAtEnd (".")
             + " kHz host / 48 kHz model / r8brain"
         : juce::String ("48 kHz host/model / direct");
+    if (silenceSuspended.load())
+        return route + "\nSleeping on digital silence  |  Latency "
+            + juce::String (1000.0 * engine->latencySamples() / engine->sampleRate(), 1) + " ms";
     return route + "\nInference budget " + juce::String (engine->cpuLoad() * 100.0, 1) + "%  |  Latency "
          + juce::String (1000.0 * engine->latencySamples() / engine->sampleRate(), 1) + " ms  |  Late hops "
          + juce::String (static_cast<juce::int64> (engine->missedDeadlines()))

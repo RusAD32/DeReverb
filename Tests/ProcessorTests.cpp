@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include <DeReverbModel.h>
+#include "SelectableBackend.h"
 #include <iostream>
 #include <stdexcept>
 
@@ -20,6 +21,116 @@ public:
     bool playing = true;
     juce::int64 cursor = 123456;
 };
+
+void testRealModelStateFork()
+{
+    // Cover Economy, CPU and a fork halfway through an active mode crossfade.
+    for (const int scenario : { 0, 1, 2 })
+    {
+        int mode = scenario == 1 ? 1 : 0;
+        const auto makeBackend = [&]
+        {
+            return dereverb::makeSelectableBackend (
+                dereverb::makeDpdfNet2 (DeReverbModel::dpdfnet2_48khz_hr_onnx,
+                    static_cast<std::size_t> (DeReverbModel::dpdfnet2_48khz_hr_onnxSize)),
+                dereverb::makeDpdfNet (DeReverbModel::dpdfnet8_48khz_hr_onnx,
+                    static_cast<std::size_t> (DeReverbModel::dpdfnet8_48khz_hr_onnxSize), 8), [&] { return mode; });
+        };
+        auto left = makeBackend(), rightReference = makeBackend(), forked = makeBackend();
+        std::vector<float> input (480), rightInput (480), output (480), expected (480), actual (480);
+        for (int frame = 0; frame < 100; ++frame)
+        {
+            if (scenario == 2 && frame == 15) mode = 1;
+            if (frame == 50) require (forked->copyStateFrom (*left), "Could not copy actual selectable model state");
+            for (int i = 0; i < 480; ++i)
+            {
+                input[static_cast<std::size_t> (i)] = static_cast<float> (0.1 * std::sin (0.031 * (frame * 480 + i)));
+                rightInput[static_cast<std::size_t> (i)] = input[static_cast<std::size_t> (i)]
+                    + (frame >= 50 && frame < 80 ? 0.02f : 0.0f);
+            }
+            left->processHop (input.data(), output.data());
+            rightReference->processHop (rightInput.data(), expected.data());
+            if (frame >= 50)
+            {
+                forked->processHop (rightInput.data(), actual.data());
+                require (actual == expected, "Actual model fork lost transform/recurrent/mode-transition state");
+            }
+        }
+    }
+}
+
+void testDigitalSilence()
+{
+    for (const double rate : { 48000.0, 44100.0 })
+    {
+        const auto count = static_cast<int> (rate * 2.2);
+        const auto source = [rate] (int i, int channel)
+        {
+            const auto seconds = i / rate;
+            if ((seconds >= 0.2 && seconds < 0.4) || (seconds >= 1.1 && seconds < 1.3))
+                return static_cast<float> (0.1 * std::sin (0.031 * i + 0.3));
+            // Nonzero audio far below any sensible noise-gate threshold must
+            // wake the processor and pass through the reconstructed dry path.
+            if (seconds >= 1.5 && seconds < 1.7 && channel == 0) return 1e-12f;
+            return 0.0f;
+        };
+        const auto render = [&] (int block, bool reconstruct)
+        {
+            DeReverbProcessor p;
+            p.setNonRealtime (true);
+            if (reconstruct)
+            {
+                auto* reverb = p.parameters.getParameter ("reverbLevel");
+                reverb->setValueNotifyingHost (reverb->convertTo0to1 (0));
+            }
+            p.prepareToPlay (rate, block);
+            require (p.isReady(), p.statusText().toRawUTF8());
+            juce::AudioBuffer<float> result (2, count);
+            juce::MidiBuffer midi;
+            bool checkedSleep = false, checkedQuiet = false;
+            for (int pos = 0; pos < count; pos += block)
+            {
+                const auto n = std::min (block, count - pos);
+                juce::AudioBuffer<float> audio (2, n);
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < n; ++i) audio.setSample (ch, i, source (pos + i, ch));
+                p.processBlock (audio, midi);
+                for (int ch = 0; ch < 2; ++ch)
+                    result.copyFrom (ch, pos, audio, ch, 0, n);
+                if (! checkedSleep && pos + n >= rate * 0.9)
+                {
+                    require (p.statusText().contains ("Sleeping"), "Digital-zero gap did not suspend inference");
+                    checkedSleep = true;
+                }
+                if (! checkedQuiet && pos + n >= rate * 1.6)
+                {
+                    require (! p.statusText().contains ("Sleeping"), "Extremely quiet nonzero audio did not wake inference");
+                    checkedQuiet = true;
+                }
+            }
+            require (p.statusText().contains ("Sleeping"), "Final digital-zero gap did not suspend");
+            if (reconstruct)
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < count; ++i)
+                    {
+                        const auto expected = i < p.getLatencySamples() ? 0.0f : source (i - p.getLatencySamples(), ch);
+                        const auto tolerance = std::abs (expected) > 0 && std::abs (expected) < 1e-10f ? 1e-18f : 1e-7f;
+                        require (std::abs (result.getSample (ch, i) - expected) < tolerance,
+                                 "Silence suspension lost or shifted input samples");
+                    }
+            return result;
+        };
+        for (const bool reconstruct : { false, true })
+        {
+            const auto small = render (257, reconstruct);
+            const auto large = render (4097, reconstruct);
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < count; ++i)
+                    require (std::abs (small.getSample (ch, i) - large.getSample (ch, i)) < 1e-7f,
+                             "Sleep/wake depends on host block partitioning");
+        }
+    }
+}
 
 void testStemControls()
 {
@@ -151,6 +262,8 @@ int main()
     {
         testRepeatPlayback();
         testStemControls();
+        testRealModelStateFork();
+        testDigitalSilence();
         DeReverbProcessor processor;
         processor.setNonRealtime (true);
         processor.prepareToPlay (48000, 257);
@@ -210,8 +323,8 @@ int main()
             processor.prepareToPlay (rate, 257);
             require (processor.isReady(), processor.statusText().toRawUTF8());
             require (processor.getLatencySamples() > rate * 0.120, "Resampling delay missing from PDC");
-            require (std::abs (processor.getTailLengthSeconds() * rate - processor.getLatencySamples()) < 1e-6,
-                     "Tail duration used the model rate instead of host rate");
+            require (processor.getTailLengthSeconds() > processor.getLatencySamples() / rate + 0.039,
+                     "Tail duration did not include filter support beyond PDC");
             require (processor.statusText().contains ("r8brain"), "Conversion route missing from editor status");
             for (int block = 0; block < 10; ++block)
             {

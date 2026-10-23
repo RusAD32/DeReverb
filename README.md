@@ -3,7 +3,8 @@
 Speech dereverberation and denoising using **DPDFNet-2 and DPDFNet-8 48 kHz HR**. Builds a VST3
 and standalone application. Both models are embedded; opening the plugin does not
 download models or require Python. Only ONNX Runtime's CPU provider is enabled,
-with one inference thread per session. Runtime telemetry is disabled.
+with one inference thread per session by default (experimental 2/4-thread
+builds are supported). Runtime telemetry is disabled.
 
 ## Try the prototype
 
@@ -33,11 +34,20 @@ in `Standalone/DeReverb.app`.
   persistent r8brain streams convert into and out of that rate.
 - **Latency:** **5,760 samples / 120 ms at 48 kHz**. Other rates add resampler
   buffering, reported exactly in host samples. Host bypass retains alignment.
-  Offline rendering uses the same model and timing.
-- **Stereo:** two independent model states, one per channel; this costs roughly
-  twice the mono inference work and may change the stereo image.
-- **Original audio:** 0% Strength and host bypass preserve the native-rate dry
-  signal, with delay compensation. A 48 kHz session bypasses r8brain entirely.
+  Offline rendering uses the same model and timing. Host tail reporting also
+  includes deep-filter and resampler support; it is longer than latency (160 ms
+  tail at 48 kHz, with the same 120 ms latency).
+- **Stereo:** genuine stereo retains independent channel states. Exact
+  dual-mono input uses one network while the channels share identical history,
+  nearly halving inference work. On the first difference, model/transform state
+  is forked before processing that hop; channels then remain independent until
+  a reset. No downmixing is applied.
+- **Digital silence:** after both inputs stay exactly zero for the full tail
+  and output is zero, inference sleeps. It resumes at the first nonzero sample
+  with a fresh model state. Quiet nonzero audio is never gated. The editor shows
+  “Sleeping on digital silence.”
+- **Original audio:** with Clean at 0 dB, 0% Strength preserves native-rate dry
+  audio. Host bypass also preserves it, with delay compensation. A 48 kHz session bypasses r8brain entirely.
 - Unsupported rates pass through unchanged at zero plugin latency and show a
   clear message. Accepted rates are integer Hz, multiples of 25, in the range
   above; this covers standard audio rates. The 16 kHz checkpoint is never used.
@@ -105,6 +115,43 @@ macOS bundles include the runtime dylib and third-party license texts, use a
 bundle-relative runtime path, and receive an ad-hoc signature for local testing.
 This is not a notarized public release.
 
+## CPU performance and threading
+
+Version 0.5 avoids duplicate inference on REAPER's dual-mono speech tracks and
+sleeps during drained digital-zero gaps. Clean/Reverb mixing uses one clean
+signal and subtraction; it never adds a network pass. Active dual-mono renders
+measured approximately 2× faster than independent L/R, with identical output.
+See [performance.md](performance.md) for measurements and tradeoffs.
+
+By default, each instance has one inference worker and each ONNX session uses
+one thread; true stereo channels are processed sequentially. During VST3
+prefetch/offline processing, the calling host thread drains inference instead.
+Separate instances can run on different host cores. Experimental intra-operator
+parallelism can use two or four threads per session. This can reduce per-instance
+wall time while increasing CPU-seconds; with many instances, contention can
+reverse the benefit. Thread pools stop spinning immediately when inference ends.
+
+For a Linux build with two inference threads:
+
+```sh
+cmake --preset linux-release-x64 -DDEREVERB_INFERENCE_THREADS=2
+cmake --build --preset linux-release-x64 -j 6
+```
+
+Use `1` to restore the default or `4` to test four threads. This is a build-time
+setting; no models are reloaded from the realtime callback. Benchmark directly
+on the target CPU, including five/eight concurrent instances:
+
+```sh
+.venv/bin/python scripts/benchmark_inference_threads.py speech.wav \
+  --render build/linux-release-x64/DeReverbRender --instances 1 5 8
+```
+
+The benchmark overrides the thread count explicitly for each renderer run,
+compares output, and records both wall time and total process CPU. It launches
+separate processes; it does not reproduce REAPER scheduling or plugin memory.
+The current development measurements are arm64 macOS, not CachyOS/13700KF.
+
 ## Validation and rendering
 
 The CTest suite covers exact scheduler delay, mono/stereo, varying and empty
@@ -140,7 +187,7 @@ sample rate and is trimmed for plugin latency):
 
 ```sh
 build/macos-release-arm64/DeReverbRender input.wav enhanced.wav
-# Arguments: input output [block-size=257] [realtime=0] [strength=1] [model=2|8] [clean-gain=1] [reverb-gain=0]
+# Arguments: input output [block-size=257] [realtime=0] [strength=1] [model=2|8] [clean-gain=1] [reverb-gain=0] [force-independent=0] [threads=build-default]
 ```
 
 ## Architecture and future Quality/GPU mode
@@ -198,6 +245,17 @@ license checks remain work for that mode. Host sample-rate conversion is already
 separate from the model implementation and can wrap another backend. See
 [model-evaluation.md](model-evaluation.md) for the larger CPU candidate and its
 remaining context/latency work.
+
+## Model target and next comparison
+
+The [DPDFNet paper, §III-A](https://arxiv.org/html/2512.16420v1#S3.SS1), describes
+training with early-reflection targets: preserving direct speech and early
+reflections while suppressing late reverberation. The later 48 kHz HR checkpoint
+cards do not separately document their exact training targets. Retained room
+coloration is therefore consistent with the published objective, not proof that
+all remaining reflections are an implementation defect. The next model research
+should prioritize 48 kHz dry/direct-speech targets at similar or lower compute,
+rather than merely increasing the number of DPDFNet blocks.
 
 ## Sources and licensing
 

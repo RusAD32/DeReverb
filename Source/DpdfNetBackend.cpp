@@ -24,13 +24,23 @@ Ort::Env& environment()
     return env;
 }
 
-Ort::SessionOptions cpuOptions()
+Ort::SessionOptions cpuOptions (int threads)
 {
+    if (threads == 0) threads = defaultInferenceThreads();
+    if (threads != 1 && threads != 2 && threads != 4)
+        throw std::runtime_error ("Inference threads must be 1, 2 or 4");
     Ort::SessionOptions options;
-    options.SetIntraOpNumThreads (1);
+    options.SetIntraOpNumThreads (threads);
     options.SetInterOpNumThreads (1);
     options.SetExecutionMode (ExecutionMode::ORT_SEQUENTIAL);
     options.SetGraphOptimizationLevel (GraphOptimizationLevel::ORT_ENABLE_ALL);
+    // Parallelism is within an operator only. Brief spinning avoids a sleep/
+    // wake cycle between this graph's many small operators. Stop immediately
+    // at Run() completion so idle models/instances do not consume whole cores.
+    options.AddConfigEntry ("session.intra_op.allow_spinning", threads > 1 ? "1" : "0");
+    options.AddConfigEntry ("session.intra_op.spin_duration_us", "200");
+    options.AddConfigEntry ("session.force_spinning_stop", "1");
+    options.AddConfigEntry ("session.inter_op.allow_spinning", "0");
     // No GPU execution provider is registered: this is explicitly CPU-only.
     return options;
 }
@@ -38,8 +48,8 @@ Ort::SessionOptions cpuOptions()
 class DpdfNetBackend final : public EnhancementBackend
 {
 public:
-    DpdfNetBackend (const void* model, std::size_t bytes, int variant)
-        : session (environment(), model, bytes, cpuOptions()),
+    DpdfNetBackend (const void* model, std::size_t bytes, int variant, int threads)
+        : session (environment(), model, bytes, cpuOptions (threads)),
           memory (Ort::MemoryInfo::CreateCpu (OrtArenaAllocator, OrtMemTypeDefault))
     {
         const auto metadata = session.GetModelMetadata();
@@ -84,7 +94,9 @@ public:
         }
         // The model delays the spectrum by four hops. Analysis/overlap-add
         // adds one more hop with the previous-hop + current-hop convention.
-        description = { "DPDFNet-" + std::to_string (variant) + " 48 kHz (CPU)", 48000, hop, 5 * hop, 7 * hop };
+        // The five-tap deep filter and overlap-add can emit audio beyond the
+        // nominal delay. Four hops conservatively include arbitrary hop phase.
+        description = { "DPDFNet-" + std::to_string (variant) + " 48 kHz (CPU)", 48000, hop, 5 * hop, 7 * hop, 4 * hop };
         analysis.reset (kiss_fftr_alloc (fftSize, 0, nullptr, nullptr));
         synthesis.reset (kiss_fftr_alloc (fftSize, 1, nullptr, nullptr));
         if (! analysis || ! synthesis) throw std::bad_alloc();
@@ -112,6 +124,17 @@ public:
         state = initialState;
         std::fill (previous.begin(), previous.end(), 0.0f);
         std::fill (overlap.begin(), overlap.end(), 0.0f);
+    }
+
+    bool copyStateFrom (const EnhancementBackend& source) override
+    {
+        const auto* other = dynamic_cast<const DpdfNetBackend*> (&source);
+        if (! other || description.name != other->description.name || state.size() != other->state.size())
+            return false;
+        std::copy (other->state.begin(), other->state.end(), state.begin());
+        std::copy (other->previous.begin(), other->previous.end(), previous.begin());
+        std::copy (other->overlap.begin(), other->overlap.end(), overlap.begin());
+        return true;
     }
 
     void processHop (const float* input, float* output) override
@@ -174,8 +197,10 @@ private:
 };
 }
 
-std::unique_ptr<EnhancementBackend> makeDpdfNet (const void* model, std::size_t bytes, int variant)
+int defaultInferenceThreads() noexcept { return DEREVERB_INFERENCE_THREADS; }
+
+std::unique_ptr<EnhancementBackend> makeDpdfNet (const void* model, std::size_t bytes, int variant, int threads)
 {
-    return std::make_unique<DpdfNetBackend> (model, bytes, variant);
+    return std::make_unique<DpdfNetBackend> (model, bytes, variant, threads);
 }
 }

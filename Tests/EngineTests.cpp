@@ -49,6 +49,69 @@ private:
     int hops = 0;
 };
 
+class CopyableRecurrent final : public dereverb::EnhancementBackend
+{
+public:
+    CopyableRecurrent (bool canCopy, std::shared_ptr<int> count) : copyEnabled (canCopy), calls (std::move (count)) {}
+    const dereverb::BackendInfo& info() const noexcept override { return description; }
+    void reset() override { memory = 0; }
+    bool copyStateFrom (const dereverb::EnhancementBackend& source) override
+    {
+        const auto* other = dynamic_cast<const CopyableRecurrent*> (&source);
+        if (! copyEnabled || ! other) return false;
+        memory = other->memory;
+        return true;
+    }
+    void processHop (const float* input, float* output) override
+    {
+        ++*calls;
+        for (int i = 0; i < 480; ++i)
+        {
+            memory = 0.9999f * memory + 0.0001f * input[i];
+            output[i] = memory;
+        }
+    }
+private:
+    const dereverb::BackendInfo description { "copyable recurrent", 48000, 480, 0, 3360 };
+    bool copyEnabled;
+    std::shared_ptr<int> calls;
+    float memory = 0;
+};
+
+void testDualMono()
+{
+    constexpr int hops = 120, hop = 480;
+    for (const bool diverge : { false, true })
+    {
+        auto fastCalls = std::make_shared<int> (0), referenceCalls = std::make_shared<int> (0);
+        dereverb::StreamingEngine fast ([&] { return std::make_unique<CopyableRecurrent> (true, fastCalls); }, 2, false);
+        dereverb::StreamingEngine reference ([&] { return std::make_unique<CopyableRecurrent> (false, referenceCalls); }, 2, false);
+        const auto run = [&] (dereverb::StreamingEngine& engine)
+        {
+            std::vector<float> left (hops * hop), right (left.size());
+            for (int i = 0; i < hops * hop; ++i)
+            {
+                left[static_cast<std::size_t> (i)] = static_cast<float> (0.2 * std::sin (0.017 * i));
+                right[static_cast<std::size_t> (i)] = left[static_cast<std::size_t> (i)]
+                    + (diverge && i >= 47 * hop + 13 && i < 80 * hop ? 0.1f : 0.0f);
+            }
+            for (int pos = 0; pos < hops * hop; pos += 257)
+            {
+                const auto n = std::min (257, hops * hop - pos);
+                float* pointers[] { left.data() + pos, right.data() + pos };
+                engine.process (pointers, n, 1, 1, true);
+            }
+            return std::pair { left, right };
+        };
+        require (run (fast) == run (reference), "Dual-mono fork changed recurrent audio history");
+        require (*referenceCalls == 2 * hops, "Reference did not process both channels");
+        require (*fastCalls == (diverge ? hops + (hops - 47) : hops),
+                 "Dual-mono did not skip the duplicate network or relinked after divergence");
+        fast.requestReset(); reference.requestReset();
+        require (run (fast) == run (reference), "Dual-mono reset leaked an old channel state");
+    }
+}
+
 void testModeSwitching()
 {
     int mode = 0;
@@ -108,6 +171,7 @@ int main()
     try
     {
         testModeSwitching();
+        testDualMono();
         for (const int channels : { 1, 2 })
         {
             dereverb::StreamingEngine engine ([] { return std::make_unique<DelayedIdentity>(); }, channels, false);
