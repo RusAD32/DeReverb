@@ -203,6 +203,8 @@ bool checkController (Steinberg::IPluginFactory& factory,
     auto foundStrength = false;
     auto foundOutput = false;
     auto foundMode = false;
+    auto foundClean = false;
+    auto foundReverb = false;
     Steinberg::Vst::IConnectionPoint* componentConnection = nullptr;
     Steinberg::Vst::IConnectionPoint* controllerConnection = nullptr;
 
@@ -243,6 +245,8 @@ bool checkController (Steinberg::IPluginFactory& factory,
             foundStrength = foundStrength || title == "Strength";
             foundOutput = foundOutput || title == "Output";
             foundMode = foundMode || title == "Mode";
+            foundClean = foundClean || title == "Clean level";
+            foundReverb = foundReverb || title == "Reverb level";
         }
 
         if (componentConnection != nullptr && controllerConnection != nullptr)
@@ -262,11 +266,11 @@ bool checkController (Steinberg::IPluginFactory& factory,
 
     if (! ok)
         std::cerr << "Could not initialize the VST3 edit controller\n";
-    else if (! foundStrength || ! foundOutput || ! foundMode)
-        std::cerr << "Expected Strength, Output and Mode parameters were not exposed\n";
+    else if (! foundStrength || ! foundOutput || ! foundMode || ! foundClean || ! foundReverb)
+        std::cerr << "Expected Strength, Output, Mode, Clean level and Reverb level parameters were not exposed\n";
 
     controller->release();
-    return ok && foundStrength && foundOutput && foundMode;
+    return ok && foundStrength && foundOutput && foundMode && foundClean && foundReverb;
 }
 
 bool checkMonoBusNegotiation (Steinberg::Vst::IComponent& component,

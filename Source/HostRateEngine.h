@@ -17,7 +17,10 @@ public:
     HostRateEngine (const HostRateEngine&) = delete;
     HostRateEngine& operator= (const HostRateEngine&) = delete;
     static bool supportsSampleRate (double) noexcept;
-    void process (float* const*, int samples, float strength, float gain, bool offline) noexcept;
+    // Linear stem gains: clean is the result after Strength; reverb is the
+    // latency-aligned native input minus clean. Master gain follows the sum.
+    void process (float* const*, int samples, float strength, float gain, bool offline,
+                  float cleanLevel = 1.0f, float reverbLevel = 0.0f) noexcept;
     void requestReset() noexcept;
     int latencySamples() const noexcept;
     bool isResampling() const noexcept;

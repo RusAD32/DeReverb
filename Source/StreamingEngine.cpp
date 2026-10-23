@@ -141,7 +141,7 @@ void StreamingEngine::selectOutput() noexcept
 }
 
 void StreamingEngine::process (float* const* audio, int samples, float strength,
-                               float gain, bool offline) noexcept
+                               float gain, bool offline, float cleanLevel, float reverbLevel) noexcept
 {
     const auto requestedEpoch = resetRequests.load (std::memory_order_acquire);
     if (audioEpoch != requestedEpoch)
@@ -159,6 +159,8 @@ void StreamingEngine::process (float* const* audio, int samples, float strength,
     {
         if (hopPosition == 0) selectOutput();
         smoothedStrength += std::clamp (strength - smoothedStrength, -1.0f / 480.0f, 1.0f / 480.0f);
+        smoothedClean += std::clamp (cleanLevel - smoothedClean, -1.0f / 480.0f, 1.0f / 480.0f);
+        smoothedReverb += std::clamp (reverbLevel - smoothedReverb, -1.0f / 480.0f, 1.0f / 480.0f);
         smoothedGain += 0.002f * (gain - smoothedGain);
         for (int ch = 0; ch < channelCount; ++ch)
         {
@@ -169,7 +171,9 @@ void StreamingEngine::process (float* const* audio, int samples, float strength,
             const auto dry = dryDelay[dryIndex];
             dryDelay[dryIndex] = input;
             const auto wet = validOutput ? outputHop[hopIndex] : dry;
-            audio[ch][n] = (dry + smoothedStrength * (wet - dry)) * smoothedGain;
+            const auto clean = dry + smoothedStrength * (wet - dry);
+            const auto reverb = dry - clean;
+            audio[ch][n] = (smoothedClean * clean + smoothedReverb * reverb) * smoothedGain;
         }
         dryPosition = (dryPosition + 1) % latency;
         if (++hopPosition == hop)

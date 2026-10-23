@@ -21,6 +21,60 @@ public:
     juce::int64 cursor = 123456;
 };
 
+void testStemControls()
+{
+    for (const double rate : { 48000.0, 44100.0 })
+    {
+        const auto count = static_cast<int> (rate / 2);
+        int latency = 0;
+        const auto input = [rate] (int i)
+        {
+            return i < rate / 10 ? 0.0f : static_cast<float> (0.1 * std::sin (0.03 * i));
+        };
+        const auto render = [&] (float cleanDb, float reverbDb, bool bypass)
+        {
+            DeReverbProcessor p;
+            p.setNonRealtime (true);
+            p.parameters.getParameter ("strength")->setValueNotifyingHost (0.37f);
+            for (const auto control : { std::pair { "cleanLevel", cleanDb }, std::pair { "reverbLevel", reverbDb } })
+            {
+                auto* parameter = p.parameters.getParameter (control.first);
+                parameter->setValueNotifyingHost (parameter->convertTo0to1 (control.second));
+            }
+            p.prepareToPlay (rate, 257);
+            require (p.isReady(), p.statusText().toRawUTF8());
+            latency = p.getLatencySamples();
+            std::vector<float> result (static_cast<std::size_t> (count));
+            juce::MidiBuffer midi;
+            for (int pos = 0; pos < count; pos += 257)
+            {
+                const auto n = std::min (257, count - pos);
+                juce::AudioBuffer<float> audio (2, n);
+                for (int i = 0; i < n; ++i)
+                    for (int ch = 0; ch < 2; ++ch) audio.setSample (ch, i, input (pos + i));
+                if (bypass) p.processBlockBypassed (audio, midi);
+                else p.processBlock (audio, midi);
+                std::copy_n (audio.getReadPointer (0), n, result.data() + pos);
+            }
+            return result;
+        };
+        const auto clean = render (0, -60, false);
+        const auto removed = render (-60, 0, false);
+        const auto sum = render (0, 0, false);
+        const auto muted = render (-60, -60, false);
+        const auto bypass = render (-60, 12, true);
+        for (int i = 0; i < count; ++i)
+        {
+            const auto index = static_cast<std::size_t> (i);
+            const auto dry = i < latency ? 0.0f : input (i - latency);
+            require (std::abs (clean[index] + removed[index] - dry) < 1e-7f, "Processor delta has wrong gain or alignment");
+            require (std::abs (sum[index] - dry) < 1e-7f, "Processor stems did not reconstruct original");
+            require (muted[index] == 0.0f, "Processor mute is not silent");
+            require (bypass[index] == dry, "Stem controls affected host bypass");
+        }
+    }
+}
+
 void testRepeatPlayback()
 {
     for (const int mode : { 0, 1 })
@@ -96,6 +150,7 @@ int main()
     try
     {
         testRepeatPlayback();
+        testStemControls();
         DeReverbProcessor processor;
         processor.setNonRealtime (true);
         processor.prepareToPlay (48000, 257);
@@ -126,6 +181,8 @@ int main()
         processor.parameters.getParameter ("strength")->setValueNotifyingHost (0.37f);
         processor.parameters.getParameter ("output")->setValueNotifyingHost (0.5f);
         processor.parameters.getParameter ("mode")->setValueNotifyingHost (1.0f);
+        processor.parameters.getParameter ("cleanLevel")->setValueNotifyingHost (0.0f);
+        processor.parameters.getParameter ("reverbLevel")->setValueNotifyingHost (1.0f);
         juce::MemoryBlock state;
         processor.getStateInformation (state);
         DeReverbProcessor restored;
@@ -134,6 +191,19 @@ int main()
                  "Parameter state did not round-trip");
         require (restored.parameters.getRawParameterValue ("mode")->load() == 1.0f,
                  "Mode did not round-trip");
+        require (restored.parameters.getRawParameterValue ("cleanLevel")->load() == -60.0f
+                 && restored.parameters.getRawParameterValue ("reverbLevel")->load() == 12.0f,
+                 "Stem controls did not round-trip");
+        auto legacy = processor.parameters.copyState();
+        for (const auto* id : { "cleanLevel", "reverbLevel", "mode" })
+            legacy.removeChild (legacy.getChildWithProperty ("id", id), nullptr);
+        juce::MemoryBlock legacyState;
+        juce::AudioProcessor::copyXmlToBinary (*legacy.createXml(), legacyState);
+        restored.setStateInformation (legacyState.getData(), static_cast<int> (legacyState.getSize()));
+        require (std::abs (restored.parameters.getRawParameterValue ("cleanLevel")->load()) < 1e-6f
+                 && std::abs (restored.parameters.getRawParameterValue ("reverbLevel")->load() + 60.0f) < 1e-6f
+                 && restored.parameters.getRawParameterValue ("mode")->load() < 0.5f,
+                 "Legacy preset retained delta monitor or newer model selection");
         processor.releaseResources();
         for (const double rate : { 44100.0, 96000.0, 192000.0 })
         {

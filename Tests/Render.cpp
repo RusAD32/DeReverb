@@ -9,11 +9,15 @@ int main (int argc, char** argv)
 {
     try
     {
-        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=2|8]");
+        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=2|8] [clean-gain=1] [reverb-gain=0]");
         const auto blockSize = argc > 3 ? std::stoi (argv[3]) : 257;
         const bool realtime = argc > 4 && std::stoi (argv[4]) != 0;
         const float strength = argc > 5 ? std::stof (argv[5]) : 1.0f;
         const int variant = argc > 6 ? std::stoi (argv[6]) : 2;
+        const float clean = argc > 7 ? std::stof (argv[7]) : 1.0f;
+        const float reverb = argc > 8 ? std::stof (argv[8]) : 0.0f;
+        if (! std::isfinite (clean) || ! std::isfinite (reverb) || clean < 0 || reverb < 0)
+            throw std::runtime_error ("Stem gains must be finite and non-negative");
         if (variant != 2 && variant != 8) throw std::runtime_error ("Model must be 2 or 8");
         if (blockSize < 1 || blockSize > 65536) throw std::runtime_error ("Invalid block size");
         juce::AudioFormatManager formats; formats.registerBasicFormats();
@@ -40,7 +44,7 @@ int main (int argc, char** argv)
         {
             const auto n = std::min (blockSize, data.getNumSamples() - pos);
             float* pointers[2] { data.getWritePointer (0, pos), channels == 2 ? data.getWritePointer (1, pos) : nullptr };
-            engine.process (pointers, n, strength, 1.0f, ! realtime);
+            engine.process (pointers, n, strength, 1.0f, ! realtime, clean, reverb);
             if (realtime)
                 std::this_thread::sleep_until (begin + std::chrono::duration_cast<std::chrono::steady_clock::duration> (
                     std::chrono::duration<double> ((pos + n) / sampleRate)));

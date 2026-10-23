@@ -43,6 +43,8 @@ private:
     std::atomic<float>* strength = nullptr;
     std::atomic<float>* output = nullptr;
     std::atomic<float>* mode = nullptr;
+    std::atomic<float>* cleanLevel = nullptr;
+    std::atomic<float>* reverbLevel = nullptr;
     double preparedSampleRate = 0;
     int preparedBlockSize = 0;
     std::optional<juce::int64> expectedHostSample;

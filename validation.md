@@ -1,4 +1,35 @@
-# Prototype 0.3.0 validation — 2026-10-23
+# Prototype 0.4.0 validation — 2026-10-23
+
+Added Clean level and Reverb level controls (−∞ to +12 dB). Reverb is the
+latency-aligned native original minus the cleaned signal after Strength.
+Default levels preserve previous output: Clean 0 dB, Reverb muted. Both models
+and all existing host latency values are unchanged.
+
+All four CTest suites pass. New checks cover:
+
+- Clean plus delta reconstructs the native input at 44.1/48/96 kHz, in stereo,
+  at Strength 37% and 100%, within 1e-7 peak error. Tested using a known delayed
+  attenuation backend; the 44.1/48 kHz processor checks also use DPDFNet.
+- Both stems at unity reconstruct the original within 1e-7; both muted produce
+  exact silence after level smoothing. Delta output is block-size invariant.
+- Host bypass preserves the aligned native original with non-default stem
+  levels. Defaults retain the previous model outputs in both model-selection
+  comparison tests.
+- Both level parameters persist through state recall. Presets lacking the new
+  parameters restore Clean 0 dB/Reverb mute even in an instance previously set
+  to delta monitoring; legacy states lacking Mode select Economy.
+- The loaded VST3 controller exposes both new parameters. Existing scheduling,
+  prefetch/offline parity and transport repeatability regressions pass.
+- The enlarged editor was rendered and visually inspected. Package staging
+  verifies the signature and loads the relocated VST3 bundle.
+
+The residual includes all removed content, including suppressed voice/noise;
+it is useful for diagnosis but is not a ground-truth reverb estimate. Stem
+mixing adds no inference pass or latency.
+
+---
+
+# Previous 0.3.0 validation — 2026-10-23
 
 Release build on macOS arm64, ORT CPU 1.31.0. **4/4 CTest suites passed**.
 DPDFNet-2 is now selectable as Economy; DPDFNet-8 is the CPU comparison mode.

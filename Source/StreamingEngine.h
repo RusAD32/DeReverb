@@ -24,7 +24,7 @@ public:
     StreamingEngine& operator= (const StreamingEngine&) = delete;
 
     void process (float* const* audio, int samples, float strength, float gain,
-                  bool offline) noexcept;
+                  bool offline, float cleanLevel = 1.0f, float reverbLevel = 0.0f) noexcept;
     int latencySamples() const noexcept { return latency; }
     int hopSize() const noexcept { return hop; }
     const BackendInfo& backendInfo() const noexcept { return backends.front()->info(); }
@@ -70,6 +70,7 @@ private:
     std::atomic<uint64_t> resetRequests { 0 };
     bool validOutput = false;
     float smoothedStrength = 1.0f, smoothedGain = 1.0f;
+    float smoothedClean = 1.0f, smoothedReverb = 0.0f;
     std::atomic<bool> stopping { false }, failed { false };
     std::atomic<uint64_t> misses { 0 }, drops { 0 };
     std::atomic<double> load { 0.0 }, maxHopMs { 0.0 };

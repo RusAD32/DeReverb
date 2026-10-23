@@ -21,6 +21,12 @@ in `Standalone/DeReverb.app`.
   existing sessions. Both are CPU-only and use the same latency. This is an
   A/B prototype; higher dereverb quality is not established by model size.
 - **Strength:** 0% = delayed original, 100% = model output, with a smoothed mix.
+- **Clean level:** level of the cleaned signal after Strength, −∞ to +12 dB;
+  default **0 dB**.
+- **Reverb level:** level of `aligned original − clean`, −∞ to +12 dB;
+  default **−∞ (mute)**. This residual includes everything removed: reverb,
+  noise, any suppressed voice, and conversion bandwidth differences above the
+  model's Nyquist limit. It is not a separately estimated reverb stem.
 - **Output:** smoothed gain, −24 to +12 dB. There is no limiter; leave headroom.
 - **Sample rates:** standard rates from **8 to 384 kHz**, including 44.1, 48,
   88.2, 96, 176.4 and 192 kHz. The model always runs at its native 48 kHz;
@@ -35,6 +41,14 @@ in `Standalone/DeReverb.app`.
 - Unsupported rates pass through unchanged at zero plugin latency and show a
   clear message. Accepted rates are integer Hz, multiples of 25, in the range
   above; this covers standard audio rates. The 16 kHz checkpoint is never used.
+
+To listen to what is being removed, set **Clean level to −∞** and **Reverb level
+to 0 dB**. Strength still determines how much is removed; at 0% it leaves no
+delta. Both levels at 0 dB reconstruct the latency-aligned original (with Output
+at 0 dB). Both at −∞ mute the output. The leftmost −60 dB control position is an
+exact mute displayed as −∞; other positions are ordinary dB gains. All level
+changes are smoothed. Existing presets retain their sound with Clean at 0 dB
+and Reverb muted, and explicit host bypass ignores the stem levels.
 
 Measured host latency: **160 ms at 44.1 kHz**, **120 ms at 48 kHz**, and
 **150 ms at 88.2/96/192 kHz**. Lower rates can need more buffering (200 ms at
@@ -126,7 +140,7 @@ sample rate and is trimmed for plugin latency):
 
 ```sh
 build/macos-release-arm64/DeReverbRender input.wav enhanced.wav
-# Arguments: input output [block-size=257] [realtime=0] [strength=1] [model=2|8]
+# Arguments: input output [block-size=257] [realtime=0] [strength=1] [model=2|8] [clean-gain=1] [reverb-gain=0]
 ```
 
 ## Architecture and future Quality/GPU mode
@@ -134,7 +148,7 @@ build/macos-release-arm64/DeReverbRender input.wav enhanced.wav
 `EnhancementBackend` owns model execution, transforms and recurrent state. It
 advertises its sample rate, hop size, intrinsic delay and scheduling allowance.
 `StreamingEngine` owns host buffering, timeline tags, dry alignment, parameter
-smoothing, and a bounded input/output queue. `PluginProcessor` owns host layout,
+smoothing, clean/residual level mixing, and a bounded input/output queue. `PluginProcessor` owns host layout,
 parameters, state serialization and UI.
 
 `HostRateEngine` wraps `StreamingEngine` with two persistent linear-phase

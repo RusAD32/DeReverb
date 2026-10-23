@@ -15,13 +15,14 @@ void require (bool ok, const char* message) { if (! ok) throw std::runtime_error
 class DelayedIdentity final : public dereverb::EnhancementBackend
 {
 public:
+    explicit DelayedIdentity (float gain = 1.0f) : outputGain (gain) {}
     const dereverb::BackendInfo& info() const noexcept override { return description; }
     void reset() override { std::fill (delay.begin(), delay.end(), 0.0f); position = 0; }
     void processHop (const float* input, float* output) override
     {
         for (int i = 0; i < 480; ++i)
         {
-            output[i] = delay[static_cast<std::size_t> (position)];
+            output[i] = outputGain * delay[static_cast<std::size_t> (position)];
             delay[static_cast<std::size_t> (position)] = input[i];
             position = (position + 1) % 2400;
         }
@@ -30,11 +31,13 @@ private:
     const dereverb::BackendInfo description { "identity at model rate", 48000, 480, 2400, 3360 };
     std::vector<float> delay = std::vector<float> (2400);
     int position = 0;
+    float outputGain;
 };
 
 using Audio = std::vector<std::vector<float>>;
 auto factory() { return [] { return std::make_unique<DelayedIdentity>(); }; }
-Audio render (dereverb::HostRateEngine& engine, Audio audio, bool variableBlocks, float mix = 1.0f)
+Audio render (dereverb::HostRateEngine& engine, Audio audio, bool variableBlocks, float mix = 1.0f,
+              float cleanLevel = 1.0f, float reverbLevel = 0.0f)
 {
     const int blocks[] { 1, 7, 17, 257, 1024, 4097, 64 };
     int pos = 0, block = 0;
@@ -43,7 +46,7 @@ Audio render (dereverb::HostRateEngine& engine, Audio audio, bool variableBlocks
         const auto n = std::min (variableBlocks ? blocks[block++ % 7] : 1, static_cast<int> (audio[0].size()) - pos);
         float* pointers[] { audio[0].data() + pos, audio.size() == 2 ? audio[1].data() + pos : nullptr };
         engine.process (pointers, 0, mix, 1.0f, true);
-        engine.process (pointers, n, mix, 1.0f, true);
+        engine.process (pointers, n, mix, 1.0f, true, cleanLevel, reverbLevel);
         pos += n;
     }
     require (! engine.hasFailed(), engine.error().c_str());
@@ -107,6 +110,44 @@ void testSpectrum()
         std::cout << frequency << " Hz tone: error RMS " << rms << '\n';
     }
 }
+
+void testCleanAndRemoved()
+{
+    for (const int rate : { 44100, 48000, 96000 })
+      for (const float strength : { 0.37f, 1.0f })
+    {
+        Audio source (2, std::vector<float> (static_cast<std::size_t> (rate / 2)));
+        // Leave room for gain smoothing before the input signal begins.
+        for (int i = rate / 10; i < rate / 2; ++i)
+            for (int ch = 0; ch < 2; ++ch)
+                source[static_cast<std::size_t> (ch)][static_cast<std::size_t> (i)]
+                    = static_cast<float> (0.1 * std::sin (0.11 * i + ch));
+        const auto run = [&] (float clean, float removed, bool blocks)
+        {
+            dereverb::HostRateEngine engine ([] { return std::make_unique<DelayedIdentity> (0.25f); }, 2, rate, false);
+            return render (engine, source, blocks, strength, clean, removed);
+        };
+        const auto clean = run (1, 0, true);
+        const auto removed = run (0, 1, true);
+        const auto sum = run (1, 1, true);
+        const auto muted = run (0, 0, true);
+        require (removed == run (0, 1, false), "Delta depends on host block size");
+        dereverb::HostRateEngine timing (factory(), 2, rate, false);
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < rate / 2; ++i)
+            {
+                const auto index = static_cast<std::size_t> (i);
+                const auto channel = static_cast<std::size_t> (ch);
+                const auto dry = i < timing.latencySamples() ? 0.0f
+                    : source[channel][static_cast<std::size_t> (i - timing.latencySamples())];
+                require (std::abs (clean[channel][index] + removed[channel][index] - dry) < 1e-7f,
+                         "Clean plus removed does not reconstruct latency-aligned native input");
+                require (std::abs (sum[channel][index] - dry) < 1e-7f,
+                         "Both stems at unity do not reconstruct native input");
+                require (muted[channel][index] == 0.0f, "Both muted stems leaked audio");
+            }
+    }
+}
 }
 
 int main()
@@ -118,6 +159,7 @@ int main()
                                176400, 192000, 352800, 384000 })
             for (const int channels : { 1, 2 }) testRate (rate, channels);
         testSpectrum();
+        testCleanAndRemoved();
         for (const double invalid : { 0.0, 1000.0, 44101.0, 48000.5, std::numeric_limits<double>::infinity() })
             require (! dereverb::HostRateEngine::supportsSampleRate (invalid), "Invalid sample rate accepted");
         std::cout << "PASS: r8brain round-trip, rate conversion, native dry, resets, partition invariance, channel isolation, anti-aliasing\n";

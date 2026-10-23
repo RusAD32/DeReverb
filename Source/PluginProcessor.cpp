@@ -15,6 +15,14 @@ public:
         subtitle.setColour (juce::Label::textColourId, juce::Colour (0xff9caebf));
         description.setText ("Reduce room tails and background noise in speech.", juce::dontSendNotification);
         strengthLabel.setText ("Strength", juce::dontSendNotification);
+        cleanLabel.setText ("Clean level", juce::dontSendNotification);
+        reverbLabel.setText ("Reverb level", juce::dontSendNotification);
+        clean.setSliderStyle (juce::Slider::LinearHorizontal);
+        reverb.setSliderStyle (juce::Slider::LinearHorizontal);
+        clean.setTextBoxStyle (juce::Slider::TextBoxRight, false, 80, 26);
+        reverb.setTextBoxStyle (juce::Slider::TextBoxRight, false, 80, 26);
+        clean.setTooltip ("Level of the cleaned signal after Strength. Minimum is mute.");
+        reverb.setTooltip ("Original minus cleaned signal: everything being removed, including noise or voice. Minimum is mute.");
         outputLabel.setText ("Output", juce::dontSendNotification);
         modeLabel.setText ("Mode", juce::dontSendNotification);
         mode.addItem ("Economy (DPDFNet-2)", 1);
@@ -25,20 +33,22 @@ public:
         output.setTextBoxStyle (juce::Slider::TextBoxRight, false, 80, 26);
         strength.setTextValueSuffix (" %");
         output.setTextValueSuffix (" dB");
-        for (auto* slider : { &strength, &output })
+        for (auto* slider : { &strength, &output, &clean, &reverb })
         {
             slider->setColour (juce::Slider::trackColourId, juce::Colour (0xff65d6b5));
             slider->setColour (juce::Slider::thumbColourId, juce::Colour (0xffc9fff0));
         }
         for (juce::Component* c : std::initializer_list<juce::Component*> {
                  &title, &subtitle, &description, &strengthLabel, &outputLabel,
-                 &strength, &output, &modeLabel, &mode, &status, &footer }) addAndMakeVisible (c);
+                 &strength, &output, &cleanLabel, &reverbLabel, &clean, &reverb, &modeLabel, &mode, &status, &footer }) addAndMakeVisible (c);
         strengthAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.parameters, "strength", strength);
         outputAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.parameters, "output", output);
+        cleanAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.parameters, "cleanLevel", clean);
+        reverbAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.parameters, "reverbLevel", reverb);
         modeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.parameters, "mode", mode);
         footer.setText ("48 kHz models  /  Mono or independent L/R", juce::dontSendNotification);
         footer.setColour (juce::Label::textColourId, juce::Colour (0xff9caebf));
-        setSize (640, 420);
+        setSize (640, 530);
         timerCallback();
         startTimerHz (4);
     }
@@ -46,7 +56,7 @@ public:
     {
         g.fillAll (juce::Colour (0xff111b25));
         g.setColour (juce::Colour (0xff203242));
-        g.fillRoundedRectangle (24.0f, 134.0f, 592.0f, 182.0f, 12.0f);
+        g.fillRoundedRectangle (24.0f, 134.0f, 592.0f, 292.0f, 12.0f);
     }
     void resized() override
     {
@@ -54,13 +64,17 @@ public:
         subtitle.setBounds (28, 66, 580, 24);
         description.setBounds (28, 96, 580, 24);
         strengthLabel.setBounds (40, 153, 90, 30);
-        outputLabel.setBounds (40, 211, 90, 30);
-        strength.setBounds (130, 150, 465, 36);
-        output.setBounds (130, 208, 465, 36);
-        modeLabel.setBounds (40, 266, 90, 30);
-        mode.setBounds (134, 265, 365, 30);
-        status.setBounds (28, 328, 584, 48);
-        footer.setBounds (28, 384, 584, 22);
+        cleanLabel.setBounds (40, 208, 90, 30);
+        clean.setBounds (140, 205, 455, 36);
+        reverbLabel.setBounds (40, 263, 100, 30);
+        reverb.setBounds (140, 260, 455, 36);
+        outputLabel.setBounds (40, 318, 90, 30);
+        strength.setBounds (140, 150, 455, 36);
+        output.setBounds (140, 315, 455, 36);
+        modeLabel.setBounds (40, 376, 90, 30);
+        mode.setBounds (144, 375, 365, 30);
+        status.setBounds (28, 438, 584, 48);
+        footer.setBounds (28, 494, 584, 22);
     }
 private:
     void timerCallback() override
@@ -70,11 +84,11 @@ private:
                           owner.isReady() ? juce::Colour (0xff86e8c8) : juce::Colour (0xffffc082));
     }
     DeReverbProcessor& owner;
-    juce::Label title, subtitle, description, strengthLabel, outputLabel, modeLabel, status, footer;
+    juce::Label title, subtitle, description, strengthLabel, outputLabel, cleanLabel, reverbLabel, modeLabel, status, footer;
     juce::ComboBox mode;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAttachment;
-    juce::Slider strength, output;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> strengthAttachment, outputAttachment;
+    juce::Slider strength, output, clean, reverb;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> strengthAttachment, outputAttachment, cleanAttachment, reverbAttachment;
 };
 }
 
@@ -86,6 +100,8 @@ DeReverbProcessor::DeReverbProcessor()
     strength = parameters.getRawParameterValue ("strength");
     output = parameters.getRawParameterValue ("output");
     mode = parameters.getRawParameterValue ("mode");
+    cleanLevel = parameters.getRawParameterValue ("cleanLevel");
+    reverbLevel = parameters.getRawParameterValue ("reverbLevel");
 }
 DeReverbProcessor::~DeReverbProcessor() { releaseResources(); }
 
@@ -98,6 +114,21 @@ auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::
         juce::ParameterID { "output", 1 }, "Output", juce::NormalisableRange<float> (-24, 12, 0.1f), 0.0f));
     result.add (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { "mode", 1 }, "Mode", juce::StringArray { "Economy", "CPU" }, 0));
+    const auto levelAttributes = juce::AudioParameterFloatAttributes()
+        .withStringFromValueFunction ([] (float value, int)
+        {
+            return value <= -60.0f ? juce::String ("-inf dB") : juce::String (value, 1) + " dB";
+        })
+        .withValueFromStringFunction ([] (const juce::String& text)
+        {
+            return text.containsIgnoreCase ("inf") ? -60.0f : text.getFloatValue();
+        });
+    result.add (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "cleanLevel", 1 }, "Clean level",
+        juce::NormalisableRange<float> (-60, 12, 0.1f), 0.0f, levelAttributes));
+    result.add (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "reverbLevel", 1 }, "Reverb level",
+        juce::NormalisableRange<float> (-60, 12, 0.1f), -60.0f, levelAttributes));
     return result;
 }
 
@@ -186,7 +217,9 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
         engine->process (audio.getArrayOfWritePointers(), audio.getNumSamples(),
                          bypassed ? 0.0f : strength->load() * 0.01f,
                          bypassed ? 1.0f : juce::Decibels::decibelsToGain (output->load()),
-                         isNonRealtime());
+                         isNonRealtime(),
+                         bypassed ? 1.0f : juce::Decibels::decibelsToGain (cleanLevel->load(), -60.0f),
+                         bypassed ? 0.0f : juce::Decibels::decibelsToGain (reverbLevel->load(), -60.0f));
 }
 void DeReverbProcessor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer&) { process (b, false); }
 void DeReverbProcessor::processBlockBypassed (juce::AudioBuffer<float>& b, juce::MidiBuffer&) { process (b, true); }
@@ -203,7 +236,7 @@ juce::String DeReverbProcessor::statusText() const
     const std::lock_guard lock (lifecycleMutex);
     if (preparationError.isNotEmpty()) return preparationError;
     if (! engine) return "Waiting for audio.";
-    if (engine->hasFailed()) return "Inference stopped: " + juce::String (engine->error()) + ". Playing aligned dry audio.";
+    if (engine->hasFailed()) return "Inference stopped: " + juce::String (engine->error()) + ". Using aligned dry before level controls.";
     const auto route = engine->isResampling()
         ? juce::String (engine->sampleRate() / 1000.0, 3).trimCharactersAtEnd ("0").trimCharactersAtEnd (".")
             + " kHz host / 48 kHz model / r8brain"
@@ -221,6 +254,21 @@ void DeReverbProcessor::getStateInformation (juce::MemoryBlock& data)
 void DeReverbProcessor::setStateInformation (const void* data, int bytes)
 {
     if (auto xml = getXmlFromBinary (data, bytes); xml && xml->hasTagName (parameters.state.getType()))
-        parameters.replaceState (juce::ValueTree::fromXml (*xml));
+    {
+        auto state = juce::ValueTree::fromXml (*xml);
+        // Loading an older preset into an existing instance must not retain
+        // its current delta-monitor levels (or a newer model selection).
+        for (const auto defaultValue : { std::pair { "cleanLevel", 0.0f },
+                                         std::pair { "reverbLevel", -60.0f },
+                                         std::pair { "mode", 0.0f } })
+            if (! state.getChildWithProperty ("id", defaultValue.first).isValid())
+            {
+                juce::ValueTree parameter ("PARAM");
+                parameter.setProperty ("id", defaultValue.first, nullptr);
+                parameter.setProperty ("value", defaultValue.second, nullptr);
+                state.appendChild (parameter, nullptr);
+            }
+        parameters.replaceState (state);
+    }
 }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new DeReverbProcessor(); }

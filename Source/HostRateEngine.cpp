@@ -181,14 +181,16 @@ struct HostRateEngine::Impl
         }
     }
 
-    void process (float* const* audio, int samples, float strength, float gain, bool offline) noexcept
+    void process (float* const* audio, int samples, float strength, float gain, bool offline, float cleanLevel, float reverbLevel) noexcept
     {
-        if (conversion.empty()) { engine->process (audio, samples, strength, gain, offline); return; }
+        if (conversion.empty()) { engine->process (audio, samples, strength, gain, offline, cleanLevel, reverbLevel); return; }
         if (resetPending.exchange (false, std::memory_order_acq_rel)) resetConversion();
         strength = std::clamp (strength, 0.0f, 1.0f);
         for (int i = 0; i < samples; ++i)
         {
             mix += std::clamp (strength - mix, -mixStep, mixStep);
+            cleanGain += std::clamp (cleanLevel - cleanGain, -mixStep, mixStep);
+            reverbGain += std::clamp (reverbLevel - reverbGain, -mixStep, mixStep);
             outputGain += gainCoefficient * (gain - outputGain);
             const auto failed = conversionFailed.load() || engine->hasFailed();
             for (std::size_t channel = 0; channel < conversion.size(); ++channel)
@@ -199,7 +201,9 @@ struct HostRateEngine::Impl
                 const auto dry = ch.dry[static_cast<std::size_t> (dryPosition)];
                 ch.dry[static_cast<std::size_t> (dryPosition)] = input;
                 const auto wet = failed ? dry : ch.output[static_cast<std::size_t> (position)];
-                audio[channel][i] = (dry + mix * (wet - dry)) * outputGain;
+                const auto clean = dry + mix * (wet - dry);
+                const auto reverb = dry - clean;
+                audio[channel][i] = (cleanGain * clean + reverbGain * reverb) * outputGain;
             }
             dryPosition = (dryPosition + 1) % latency;
             if (++position == hostQuantum)
@@ -218,6 +222,7 @@ struct HostRateEngine::Impl
     std::vector<float*> modelPointers;
     std::atomic<bool> resetPending { false }, conversionFailed { false };
     float mix = 1.0f, outputGain = 1.0f;
+    float cleanGain = 1.0f, reverbGain = 0.0f;
     float mixStep = static_cast<float> (1.0 / (0.010 * hostRate));
     float gainCoefficient = static_cast<float> (1.0 - std::exp (-1.0 / (0.0104 * hostRate)));
 };
@@ -230,8 +235,8 @@ bool HostRateEngine::supportsSampleRate (double rate) noexcept
 HostRateEngine::HostRateEngine (StreamingEngine::Factory f, int channels, double rate, bool worker)
     : impl (std::make_unique<Impl> (std::move (f), channels, rate, worker)) {}
 HostRateEngine::~HostRateEngine() = default;
-void HostRateEngine::process (float* const* audio, int n, float mix, float gain, bool offline) noexcept
-{ impl->process (audio, n, mix, gain, offline); }
+void HostRateEngine::process (float* const* audio, int n, float mix, float gain, bool offline, float cleanLevel, float reverbLevel) noexcept
+{ impl->process (audio, n, mix, gain, offline, cleanLevel, reverbLevel); }
 void HostRateEngine::requestReset() noexcept
 {
     if (impl->conversion.empty()) impl->engine->requestReset();

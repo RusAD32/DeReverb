@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build/macos-release-arm64"
-NAME = "DeReverb-0.3.0-macos-arm64-prototype"
+NAME = "DeReverb-0.4.0-macos-arm64-prototype"
 
 
 def main():
