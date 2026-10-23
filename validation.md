@@ -1,4 +1,66 @@
-# Prototype 0.2.0 validation — 2026-10-23
+# Prototype 0.3.0 validation — 2026-10-23
+
+Release build on macOS arm64, ORT CPU 1.31.0. **4/4 CTest suites passed**.
+DPDFNet-2 is now selectable as Economy; DPDFNet-8 is the CPU comparison mode.
+Both use the existing native 48 kHz path and r8brain at other host rates.
+
+## Playback regressions
+
+- A repeat-render regression failed on the old stop/start logic: peak error
+  0.0028351 at 48 kHz after a stopped callback and replay at the same position.
+  Resetting the engine at the stopped-to-running transition fixes the test.
+  Repeat output is now identical within 1e-7 at 48 and 44.1 kHz for both models.
+  Each selected processor model is also compared to an independent instance
+  of that same backend to catch ignored mode selection.
+- The loaded VST3 is exercised with unpaced 257-sample callbacks at 48 kHz.
+  With audio buses activated, the staged 0.2 bundle diverges between kPrefetch
+  and kOffline (peak error 0.397755 in the final synthetic fixture); the new
+  bundle produces identical output. This establishes the prefetch defect in
+  the test host, not that every REAPER playback-start counter has this cause.
+  The fixture is rejected heavily by the denoiser; the test requires nonzero
+  output and initial silent padding to reject empty/no-op comparisons.
+- Mode switching uses a 300 ms incoming-model warmup and 100 ms crossfade.
+  A delayed/gain test backend verifies no startup-silence gap, bounded
+  sample-to-sample change, switches in both directions and reset selection.
+- Mode parameter state round-trips. Factory/controller/bus and host latency
+  checks continue to pass. The editor snapshot was visually inspected.
+
+## Model and realtime checks
+
+Independent NumPy FFT/overlap-add + ORT reference, synthetic five-second stereo
+fixture; block sizes 1, 257 and 1,024. Errors include 24-bit WAV quantization:
+
+| Model | Peak error | RMS error | Native offline render | Paced late/dropped |
+|---|---:|---:|---:|---:|
+| Economy / DPDFNet-2 | 1.28e-7 | 6.80e-8 | 1.18–1.20 s | 0 / 0 |
+| CPU / DPDFNet-8 | 1.19e-7 | 6.80e-8 | 3.21–3.26 s | 0 / 0 |
+
+The CPU model's paced stereo render took 5.121 s including latency flush;
+maximum measured stereo inference hop was 8.29 ms, within the 10 ms hop budget.
+Short tests do not establish long-run or many-instance capacity. Mode changes
+briefly run both models, so allow additional CPU headroom during transitions.
+Inference-budget readings are worker processing time divided by the hop budget,
+not total system CPU or the host's audio-callback CPU reading.
+
+DPDFNet-8 also passes actual-model 44.1/96/192 kHz tests: block sizes 257 and
+4,097 give identical output, native dry max error <1.20e-7, 50% mix max error
+<5.97e-8. Paced 44.1/96 kHz outputs equal their offline outputs with zero late
+or dropped hops; maximum inference hops were 6.82/6.83 ms in those runs.
+Latency remains 160/120/150/150 ms at 44.1/48/96/192 kHz in both modes.
+
+Reports: `validation-output/model{2,8}/reference-report.json` and
+`validation-output/model8/resampling/report.json`.
+
+**These fixtures verify implementation and scheduling, not perceptual speech
+quality.** No improvement in dereverb or consonant preservation is claimed from
+these tests. No actual REAPER listening session was performed on this machine.
+The much larger MossFormer2 CPU feasibility measurements and context limitations
+are documented in [model-evaluation.md](model-evaluation.md). GPU, Windows and
+Linux builds remain unverified.
+
+---
+
+# Previous 0.2.0 validation — 2026-10-23
 
 Verified on this macOS arm64 development machine, using the Release build,
 ONNX Runtime CPU 1.31.0, DPDFNet-2 48 kHz HR and r8brain 7.4/PFFFT double.

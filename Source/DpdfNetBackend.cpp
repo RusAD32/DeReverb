@@ -38,7 +38,7 @@ Ort::SessionOptions cpuOptions()
 class DpdfNetBackend final : public EnhancementBackend
 {
 public:
-    DpdfNetBackend (const void* model, std::size_t bytes)
+    DpdfNetBackend (const void* model, std::size_t bytes, int variant)
         : session (environment(), model, bytes, cpuOptions()),
           memory (Ort::MemoryInfo::CreateCpu (OrtArenaAllocator, OrtMemTypeDefault))
     {
@@ -58,7 +58,7 @@ public:
         fftSize = (bins - 1) * 2;
         hop = fftSize / 2;
         if (std::stoi (text ("sample_rate")) != 48000 || fftSize != 960)
-            throw std::runtime_error ("Only the pinned 48 kHz / 960-point DPDFNet-2 HR model is supported");
+            throw std::runtime_error ("Only the pinned 48 kHz / 960-point DPDFNet HR models are supported");
 
         const auto stateSize = std::stoi (text ("state_size"));
         initialState.resize (static_cast<std::size_t> (stateSize), 0.0f);
@@ -84,7 +84,7 @@ public:
         }
         // The model delays the spectrum by four hops. Analysis/overlap-add
         // adds one more hop with the previous-hop + current-hop convention.
-        description = { "DPDFNet-2 48 kHz (CPU)", 48000, hop, 5 * hop, 7 * hop };
+        description = { "DPDFNet-" + std::to_string (variant) + " 48 kHz (CPU)", 48000, hop, 5 * hop, 7 * hop };
         analysis.reset (kiss_fftr_alloc (fftSize, 0, nullptr, nullptr));
         synthesis.reset (kiss_fftr_alloc (fftSize, 1, nullptr, nullptr));
         if (! analysis || ! synthesis) throw std::bad_alloc();
@@ -174,8 +174,8 @@ private:
 };
 }
 
-std::unique_ptr<EnhancementBackend> makeDpdfNet2 (const void* model, std::size_t bytes)
+std::unique_ptr<EnhancementBackend> makeDpdfNet (const void* model, std::size_t bytes, int variant)
 {
-    return std::make_unique<DpdfNetBackend> (model, bytes);
+    return std::make_unique<DpdfNetBackend> (model, bytes, variant);
 }
 }

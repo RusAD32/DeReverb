@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(DeReverb VERSION 0.2.0 LANGUAGES C CXX)
+project(DeReverb VERSION 0.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -19,6 +19,7 @@ if(NOT ONNXRUNTIME_ROOT AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Dependencies/run
 endif()
 if(NOT EXISTS "${ONNXRUNTIME_ROOT}/include/onnxruntime_cxx_api.h"
    OR NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Models/dpdfnet2_48khz_hr.onnx"
+   OR NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Models/dpdfnet8_48khz_hr.onnx"
    OR NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Dependencies/kissfft/kiss_fft.c")
     message(FATAL_ERROR "Run python3 scripts/fetch_dependencies.py first")
 endif()
@@ -57,7 +58,7 @@ else()
 endif()
 set_target_properties(onnxruntime PROPERTIES IMPORTED_LOCATION "${ORT_LIBRARY}")
 
-add_library(DeReverbDSP STATIC Source/DpdfNetBackend.cpp Source/StreamingEngine.cpp Source/HostRateEngine.cpp
+add_library(DeReverbDSP STATIC Source/DpdfNetBackend.cpp Source/SelectableBackend.cpp Source/StreamingEngine.cpp Source/HostRateEngine.cpp
     Dependencies/kissfft/kiss_fft.c Dependencies/kissfft/kiss_fftr.c)
 target_include_directories(DeReverbDSP PUBLIC Source PRIVATE Dependencies/kissfft)
 target_link_libraries(DeReverbDSP PUBLIC onnxruntime DeReverbR8brain)
@@ -74,7 +75,7 @@ juce_add_plugin(DeReverb
     PLUGIN_CODE DrVb
     FORMATS VST3 Standalone
     PRODUCT_NAME "DeReverb"
-    DESCRIPTION "CPU speech dereverberation with DPDFNet-2"
+    DESCRIPTION "CPU speech dereverberation with DPDFNet"
     IS_SYNTH FALSE NEEDS_MIDI_INPUT FALSE NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE
@@ -82,12 +83,13 @@ juce_add_plugin(DeReverb
     VST3_CATEGORIES Fx Restoration)
 juce_generate_juce_header(DeReverb)
 juce_add_binary_data(DeReverbModel NAMESPACE DeReverbModel HEADER_NAME DeReverbModel.h
-    SOURCES Models/dpdfnet2_48khz_hr.onnx)
+    SOURCES Models/dpdfnet2_48khz_hr.onnx Models/dpdfnet8_48khz_hr.onnx)
 target_sources(DeReverb PRIVATE Source/PluginProcessor.cpp Source/PluginProcessor.h)
 target_compile_definitions(DeReverb PUBLIC
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_link_libraries(DeReverb PRIVATE DeReverbDSP DeReverbModel juce::juce_audio_utils
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+include(cmake/PrefetchClient.cmake)
 
 file(GLOB DEREVERB_LICENSE_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Licenses/*")
 foreach(target DeReverb_VST3 DeReverb_Standalone)

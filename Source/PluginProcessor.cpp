@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include <DeReverbModel.h>
+#include "SelectableBackend.h"
 
 namespace
 {
@@ -15,6 +16,9 @@ public:
         description.setText ("Reduce room tails and background noise in speech.", juce::dontSendNotification);
         strengthLabel.setText ("Strength", juce::dontSendNotification);
         outputLabel.setText ("Output", juce::dontSendNotification);
+        modeLabel.setText ("Mode", juce::dontSendNotification);
+        mode.addItem ("Economy (DPDFNet-2)", 1);
+        mode.addItem ("CPU (DPDFNet-8)", 2);
         strength.setSliderStyle (juce::Slider::LinearHorizontal);
         output.setSliderStyle (juce::Slider::LinearHorizontal);
         strength.setTextBoxStyle (juce::Slider::TextBoxRight, false, 80, 26);
@@ -28,12 +32,13 @@ public:
         }
         for (juce::Component* c : std::initializer_list<juce::Component*> {
                  &title, &subtitle, &description, &strengthLabel, &outputLabel,
-                 &strength, &output, &status, &footer }) addAndMakeVisible (c);
+                 &strength, &output, &modeLabel, &mode, &status, &footer }) addAndMakeVisible (c);
         strengthAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.parameters, "strength", strength);
         outputAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.parameters, "output", output);
-        footer.setText ("DPDFNet-2  /  48 kHz model  /  Mono or independent L/R", juce::dontSendNotification);
+        modeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.parameters, "mode", mode);
+        footer.setText ("48 kHz models  /  Mono or independent L/R", juce::dontSendNotification);
         footer.setColour (juce::Label::textColourId, juce::Colour (0xff9caebf));
-        setSize (640, 370);
+        setSize (640, 420);
         timerCallback();
         startTimerHz (4);
     }
@@ -41,7 +46,7 @@ public:
     {
         g.fillAll (juce::Colour (0xff111b25));
         g.setColour (juce::Colour (0xff203242));
-        g.fillRoundedRectangle (24.0f, 134.0f, 592.0f, 132.0f, 12.0f);
+        g.fillRoundedRectangle (24.0f, 134.0f, 592.0f, 182.0f, 12.0f);
     }
     void resized() override
     {
@@ -52,8 +57,10 @@ public:
         outputLabel.setBounds (40, 211, 90, 30);
         strength.setBounds (130, 150, 465, 36);
         output.setBounds (130, 208, 465, 36);
-        status.setBounds (28, 278, 584, 48);
-        footer.setBounds (28, 334, 584, 22);
+        modeLabel.setBounds (40, 266, 90, 30);
+        mode.setBounds (134, 265, 365, 30);
+        status.setBounds (28, 328, 584, 48);
+        footer.setBounds (28, 384, 584, 22);
     }
 private:
     void timerCallback() override
@@ -63,7 +70,9 @@ private:
                           owner.isReady() ? juce::Colour (0xff86e8c8) : juce::Colour (0xffffc082));
     }
     DeReverbProcessor& owner;
-    juce::Label title, subtitle, description, strengthLabel, outputLabel, status, footer;
+    juce::Label title, subtitle, description, strengthLabel, outputLabel, modeLabel, status, footer;
+    juce::ComboBox mode;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAttachment;
     juce::Slider strength, output;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> strengthAttachment, outputAttachment;
 };
@@ -76,6 +85,7 @@ DeReverbProcessor::DeReverbProcessor()
 {
     strength = parameters.getRawParameterValue ("strength");
     output = parameters.getRawParameterValue ("output");
+    mode = parameters.getRawParameterValue ("mode");
 }
 DeReverbProcessor::~DeReverbProcessor() { releaseResources(); }
 
@@ -86,6 +96,8 @@ auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::
         juce::ParameterID { "strength", 1 }, "Strength", juce::NormalisableRange<float> (0, 100, 0.1f), 100.0f));
     result.add (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { "output", 1 }, "Output", juce::NormalisableRange<float> (-24, 12, 0.1f), 0.0f));
+    result.add (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { "mode", 1 }, "Mode", juce::StringArray { "Economy", "CPU" }, 0));
     return result;
 }
 
@@ -106,6 +118,7 @@ void DeReverbProcessor::prepareToPlay (double rate, int blockSize)
     preparedSampleRate = rate;
     preparedBlockSize = blockSize;
     expectedHostSample.reset();
+    wasTransportRunning = false;
     setLatencySamples (0);
     if (! dereverb::HostRateEngine::supportsSampleRate (rate))
     {
@@ -114,10 +127,14 @@ void DeReverbProcessor::prepareToPlay (double rate, int blockSize)
     }
     try
     {
-        engine = std::make_unique<dereverb::HostRateEngine> ([]
+        engine = std::make_unique<dereverb::HostRateEngine> ([this]
         {
-            return dereverb::makeDpdfNet2 (DeReverbModel::dpdfnet2_48khz_hr_onnx,
-                                          static_cast<std::size_t> (DeReverbModel::dpdfnet2_48khz_hr_onnxSize));
+            return dereverb::makeSelectableBackend (
+                dereverb::makeDpdfNet2 (DeReverbModel::dpdfnet2_48khz_hr_onnx,
+                    static_cast<std::size_t> (DeReverbModel::dpdfnet2_48khz_hr_onnxSize)),
+                dereverb::makeDpdfNet (DeReverbModel::dpdfnet8_48khz_hr_onnx,
+                    static_cast<std::size_t> (DeReverbModel::dpdfnet8_48khz_hr_onnxSize), 8),
+                [this] { return static_cast<int> (mode->load()); });
         }, getTotalNumInputChannels(), rate);
         setLatencySamples (engine->latencySamples());
         ready.store (true);
@@ -147,19 +164,23 @@ void DeReverbProcessor::reset()
 void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
 {
     juce::ScopedNoDenormals noDenormals;
-    if (auto* playHead = getPlayHead())
+    if (audio.getNumSamples() > 0)
+      if (auto* playHead = getPlayHead())
         if (const auto position = playHead->getPosition())
         {
-            if (position->getIsPlaying() || position->getIsRecording())
+            const auto running = position->getIsPlaying() || position->getIsRecording();
+            if (running)
             {
+                bool needsReset = ! wasTransportRunning;
                 if (const auto sample = position->getTimeInSamples())
                 {
-                    if (expectedHostSample && *sample != *expectedHostSample && engine)
-                        engine->requestReset();
+                    needsReset = needsReset || (expectedHostSample && *sample != *expectedHostSample);
                     expectedHostSample = *sample + audio.getNumSamples();
                 }
+                if (needsReset && engine) engine->requestReset();
             }
             else expectedHostSample.reset();
+            wasTransportRunning = running;
         }
     if (engine)
         engine->process (audio.getArrayOfWritePointers(), audio.getNumSamples(),
@@ -187,7 +208,7 @@ juce::String DeReverbProcessor::statusText() const
         ? juce::String (engine->sampleRate() / 1000.0, 3).trimCharactersAtEnd ("0").trimCharactersAtEnd (".")
             + " kHz host / 48 kHz model / r8brain"
         : juce::String ("48 kHz host/model / direct");
-    return route + "\nCPU " + juce::String (engine->cpuLoad() * 100.0, 1) + "%  |  Latency "
+    return route + "\nInference budget " + juce::String (engine->cpuLoad() * 100.0, 1) + "%  |  Latency "
          + juce::String (1000.0 * engine->latencySamples() / engine->sampleRate(), 1) + " ms  |  Late hops "
          + juce::String (static_cast<juce::int64> (engine->missedDeadlines()))
          + "  |  Dropped " + juce::String (static_cast<juce::int64> (engine->droppedInputs()));

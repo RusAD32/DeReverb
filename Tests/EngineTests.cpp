@@ -1,4 +1,5 @@
 #include "StreamingEngine.h"
+#include "SelectableBackend.h"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -32,6 +33,54 @@ private:
     bool shouldFail;
 };
 
+class WarmupGain final : public dereverb::EnhancementBackend
+{
+public:
+    explicit WarmupGain (float value) : gain (value) {}
+    const dereverb::BackendInfo& info() const noexcept override { return description; }
+    void reset() override { hops = 0; }
+    void processHop (const float*, float* output) override
+    {
+        std::fill_n (output, 480, ++hops > 5 ? gain : 0.0f);
+    }
+private:
+    const dereverb::BackendInfo description { "warmup test", 48000, 480, 2400, 3360 };
+    float gain;
+    int hops = 0;
+};
+
+void testModeSwitching()
+{
+    int mode = 0;
+    auto backend = dereverb::makeSelectableBackend (
+        std::make_unique<WarmupGain> (0.25f), std::make_unique<WarmupGain> (0.75f), [&] { return mode; });
+    std::vector<float> input (480), output (480);
+    for (int i = 0; i < 40; ++i) backend->processHop (input.data(), output.data());
+    require (output.back() == 0.25f, "Economy not selected by default");
+    for (const int next : { 1, 0, 1 })
+    {
+        const auto before = output.back();
+        mode = next;
+        auto previous = before;
+        for (int hop = 0; hop < 40; ++hop)
+        {
+            backend->processHop (input.data(), output.data());
+            for (const auto value : output)
+            {
+                require (value >= 0.25f && value <= 0.75f, "Mode switch inserted startup silence");
+                require (std::abs (value - previous) < 0.001f, "Mode switch was discontinuous");
+                previous = value;
+            }
+        }
+        require (output.back() == (mode == 0 ? 0.25f : 0.75f), "Mode switch did not finish");
+    }
+    // Reset selects the requested model immediately at a new stream boundary.
+    mode = 0;
+    backend->reset();
+    for (int i = 0; i < 6; ++i) backend->processHop (input.data(), output.data());
+    require (output.back() == 0.25f, "Reset ignored mode selection");
+}
+
 std::vector<std::vector<float>> render (dereverb::StreamingEngine& engine, bool offline,
                                        int channels, int count, bool nonFinite = false)
 {
@@ -58,6 +107,7 @@ int main()
 {
     try
     {
+        testModeSwitching();
         for (const int channels : { 1, 2 })
         {
             dereverb::StreamingEngine engine ([] { return std::make_unique<DelayedIdentity>(); }, channels, false);

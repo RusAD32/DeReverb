@@ -9,6 +9,9 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <cmath>
+#include <numbers>
+#include <stdexcept>
 
 #if defined(_WIN32)
  #include <windows.h>
@@ -199,6 +202,7 @@ bool checkController (Steinberg::IPluginFactory& factory,
     auto ok = controller->initialize (nullptr) == Steinberg::kResultOk;
     auto foundStrength = false;
     auto foundOutput = false;
+    auto foundMode = false;
     Steinberg::Vst::IConnectionPoint* componentConnection = nullptr;
     Steinberg::Vst::IConnectionPoint* controllerConnection = nullptr;
 
@@ -238,6 +242,7 @@ bool checkController (Steinberg::IPluginFactory& factory,
             const auto title = toAscii (info.title);
             foundStrength = foundStrength || title == "Strength";
             foundOutput = foundOutput || title == "Output";
+            foundMode = foundMode || title == "Mode";
         }
 
         if (componentConnection != nullptr && controllerConnection != nullptr)
@@ -257,11 +262,11 @@ bool checkController (Steinberg::IPluginFactory& factory,
 
     if (! ok)
         std::cerr << "Could not initialize the VST3 edit controller\n";
-    else if (! foundStrength || ! foundOutput)
-        std::cerr << "Expected Strength and Output parameters were not exposed\n";
+    else if (! foundStrength || ! foundOutput || ! foundMode)
+        std::cerr << "Expected Strength, Output and Mode parameters were not exposed\n";
 
     controller->release();
-    return ok && foundStrength && foundOutput;
+    return ok && foundStrength && foundOutput && foundMode;
 }
 
 bool checkMonoBusNegotiation (Steinberg::Vst::IComponent& component,
@@ -313,6 +318,90 @@ bool checkMonoBusNegotiation (Steinberg::Vst::IComponent& component,
         std::cerr << "VST3 component could not restore its stereo layout\n";
 
     return acceptedMono && exposedMono && rejectedMismatch && restoredStereo;
+}
+
+std::vector<float> renderMode (Steinberg::Vst::IComponent& component,
+                               Steinberg::Vst::IAudioProcessor& processor,
+                               Steinberg::int32 mode)
+{
+    using namespace Steinberg;
+    using namespace Steinberg::Vst;
+    ProcessSetup setup {};
+    setup.processMode = mode;
+    setup.symbolicSampleSize = kSample32;
+    setup.maxSamplesPerBlock = 257;
+    setup.sampleRate = 48000;
+    component.activateBus (kAudio, kInput, 0, true);
+    component.activateBus (kAudio, kOutput, 0, true);
+    if (processor.setupProcessing (setup) != kResultOk
+        || component.setActive (true) != kResultOk
+        || processor.setProcessing (true) != kResultOk)
+        throw std::runtime_error ("Could not activate mode comparison");
+    std::vector<float> result (48000);
+    std::vector<float> left (257), right (257);
+    float* channels[] { left.data(), right.data() };
+    AudioBusBuffers bus {};
+    bus.numChannels = 2;
+    bus.channelBuffers32 = channels;
+    for (int pos = 0; pos < static_cast<int> (result.size()); pos += 257)
+    {
+        const auto n = std::min (257, static_cast<int> (result.size()) - pos);
+        for (int i = 0; i < n; ++i)
+        {
+            const auto t = (pos + i) / 48000.0;
+            double voice = 0;
+            for (int k = 1; k < 24; ++k)
+                voice += std::sin (2 * std::numbers::pi * (130 * k * t
+                    + 0.15 * std::sin (2 * std::numbers::pi * 2 * t))) / k;
+            const auto envelope = std::max (0.0, std::sin (2 * std::numbers::pi * 1.4 * t));
+            left[static_cast<std::size_t> (i)] = right[static_cast<std::size_t> (i)]
+                = static_cast<float> (0.12 * voice * envelope * envelope);
+        }
+        ProcessData data {};
+        bus.silenceFlags = 0;
+        data.processMode = mode;
+        data.symbolicSampleSize = kSample32;
+        data.numSamples = n;
+        data.numInputs = data.numOutputs = 1;
+        data.inputs = data.outputs = &bus;
+        if (processor.process (data) != kResultOk)
+            throw std::runtime_error ("VST3 mode comparison processing failed");
+        std::copy_n (left.data(), n, result.data() + pos);
+    }
+    processor.setProcessing (false);
+    component.setActive (false);
+    return result;
+}
+
+bool checkPrefetch (Steinberg::Vst::IComponent& component,
+                    Steinberg::Vst::IAudioProcessor& processor)
+{
+    try
+    {
+        const auto offline = renderMode (component, processor, Steinberg::Vst::kOffline);
+        const auto prefetch = renderMode (component, processor, Steinberg::Vst::kPrefetch);
+        double maximumError = 0;
+        double maximumOutput = 0;
+        for (std::size_t i = 0; i < offline.size(); ++i)
+        {
+            maximumError = std::max (maximumError, static_cast<double> (std::abs (offline[i] - prefetch[i])));
+            maximumOutput = std::max (maximumOutput, static_cast<double> (std::abs (offline[i])));
+        }
+        std::cout << "Unpaced VST3 prefetch vs offline peak error: " << maximumError
+                  << "; offline peak: " << maximumOutput << '\n';
+        const auto initialSilence = std::all_of (offline.begin(), offline.begin() + 1000,
+                                                [] (float x) { return std::abs (x) < 1e-5f; });
+        if (! initialSilence) std::cerr << "Initial latency padding was not silent\n";
+        // A denoiser can heavily reject this synthetic harmonic fixture.
+        // Still reject a silent/no-op test: output must be nonzero, and the
+        // initial scheduler padding must show that processing actually ran.
+        return maximumError < 1e-7 && maximumOutput > 1e-7 && initialSilence;
+    }
+    catch (const std::exception& e)
+    {
+        std::cerr << e.what() << '\n';
+        return false;
+    }
 }
 
 bool checkComponent (Steinberg::IPluginFactory& factory,
@@ -402,6 +491,7 @@ bool checkComponent (Steinberg::IPluginFactory& factory,
             }
         }
 
+        ok = checkPrefetch (*component, *processor) && ok;
         processor->release();
     }
 

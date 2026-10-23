@@ -19,10 +19,10 @@ HOP, FFT, MODEL_DELAY = 480, 960, 4
 ort.disable_telemetry_events()
 
 
-def reference(audio):
+def reference(audio, variant=2):
     options = ort.SessionOptions()
     options.intra_op_num_threads = options.inter_op_num_threads = 1
-    session = ort.InferenceSession(str(ROOT / "Models/dpdfnet2_48khz_hr.onnx"), options, providers=["CPUExecutionProvider"])
+    session = ort.InferenceSession(str(ROOT / f"Models/dpdfnet{variant}_48khz_hr.onnx"), options, providers=["CPUExecutionProvider"])
     meta = session.get_modelmeta().custom_metadata_map
     initial = np.zeros(int(meta["state_size"]), np.float32)
     erb = np.fromstring(meta["erb_norm_init"], sep=",", dtype=np.float32)
@@ -55,9 +55,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--render", type=Path, default=ROOT / "build/macos-release-arm64/DeReverbRender")
     parser.add_argument("--realtime", action="store_true")
+    parser.add_argument("--model", type=int, choices=[2, 8], default=2)
     args = parser.parse_args()
-    folder = ROOT / "validation-output"
-    folder.mkdir(exist_ok=True)
+    folder = ROOT / f"validation-output/model{args.model}"
+    folder.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(20261023)
     t = np.arange(48000 * 5) / 48000
     clean = sum(np.sin(2 * np.pi * (130 * k * t + 0.15 * np.sin(2 * np.pi * 2 * t))) / k for k in range(1, 24))
@@ -68,12 +69,12 @@ def main():
     wet = fftconvolve(clean, rir)[:len(clean)] + rng.standard_normal(len(clean)) * 0.007
     audio = np.stack([wet, np.roll(wet, 137) * 0.75 + rng.standard_normal(len(clean)) * 0.002], axis=1).astype(np.float32)
     sf.write(folder / "fixture.wav", audio, 48000, subtype="FLOAT")
-    expected = reference(audio)
+    expected = reference(audio, args.model)
     sf.write(folder / "reference.wav", expected, 48000, subtype="FLOAT")
     records = []
     for block in [1, 257, 1024]:
         output = folder / f"native-{block}.wav"
-        run = subprocess.run([str(args.render), str(folder / "fixture.wav"), str(output), str(block)], capture_output=True, text=True, check=True)
+        run = subprocess.run([str(args.render), str(folder / "fixture.wav"), str(output), str(block), "0", "1", str(args.model)], capture_output=True, text=True, check=True)
         actual, sr = sf.read(output, dtype="float32", always_2d=True)
         error = actual - expected
         record = {"block_size": block, "peak_error": float(np.max(np.abs(error))), "rms_error": float(np.sqrt(np.mean(error ** 2))), "engine": json.loads(run.stdout)}
@@ -82,13 +83,13 @@ def main():
             raise AssertionError(record)
     # A 0% strength setting must be latency-compensated dry, not filtered audio.
     dry_path = folder / "dry.wav"
-    run = subprocess.run([str(args.render), str(folder / "fixture.wav"), str(dry_path), "257", "0", "0"], capture_output=True, text=True, check=True)
+    run = subprocess.run([str(args.render), str(folder / "fixture.wav"), str(dry_path), "257", "0", "0", str(args.model)], capture_output=True, text=True, check=True)
     dry, _ = sf.read(dry_path, dtype="float32", always_2d=True)
     # Initial strength smoothing settles before the first nonzero delayed dry.
     assert np.max(np.abs(dry - audio)) < 2e-7
     if args.realtime:
         output = folder / "realtime.wav"
-        run = subprocess.run([str(args.render), str(folder / "fixture.wav"), str(output), "257", "1"], capture_output=True, text=True, check=True)
+        run = subprocess.run([str(args.render), str(folder / "fixture.wav"), str(output), "257", "1", "1", str(args.model)], capture_output=True, text=True, check=True)
         actual, _ = sf.read(output, dtype="float32", always_2d=True)
         assert np.max(np.abs(actual - expected)) < 5e-5
         records.append({"realtime": json.loads(run.stdout)})

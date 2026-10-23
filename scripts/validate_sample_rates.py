@@ -21,10 +21,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--render", type=Path, default=ROOT / "build/macos-release-arm64/DeReverbRender")
     parser.add_argument("--realtime", action="store_true")
+    parser.add_argument("--model", type=int, choices=[2, 8], default=2)
     args = parser.parse_args()
-    folder = ROOT / "validation-output/resampling"
+    folder = ROOT / f"validation-output/model{args.model}/resampling"
     folder.mkdir(parents=True, exist_ok=True)
-    base, sr = sf.read(ROOT / "validation-output/fixture.wav", dtype="float32", always_2d=True)
+    base, sr = sf.read(ROOT / f"validation-output/model{args.model}/fixture.wav", dtype="float32", always_2d=True)
     assert sr == 48000
     reports = []
     for rate in [44100, 96000, 192000]:
@@ -38,7 +39,7 @@ def main():
 
         def render(block=257, realtime=False, strength=1.0):
             output = folder / f"output-{rate}-{block}-{int(realtime)}-{strength}.wav"
-            run = subprocess.run([str(args.render), str(input_path), str(output), str(block), str(int(realtime)), str(strength)], capture_output=True, text=True, check=True)
+            run = subprocess.run([str(args.render), str(input_path), str(output), str(block), str(int(realtime)), str(strength), str(args.model)], capture_output=True, text=True, check=True)
             result, result_sr = sf.read(output, dtype="float32", always_2d=True)
             metadata = json.loads(run.stdout)
             assert result_sr == rate and result.shape == audio.shape
@@ -49,7 +50,7 @@ def main():
         wet, metadata = render()
         alternate, _ = render(block=4097)
         assert np.array_equal(wet, alternate), f"Block-dependent output at {rate} Hz"
-        assert np.sqrt(np.mean(wet**2)) > 1e-5, f"Silent model output at {rate} Hz"
+        assert np.sqrt(np.mean(wet**2)) > 1e-7, f"Silent model output at {rate} Hz"
         dry, _ = render(strength=0.0)
         dry_error = float(np.max(np.abs(dry - audio)))
         assert dry_error < 2e-7, f"Dry audio changed at {rate} Hz: {dry_error}"

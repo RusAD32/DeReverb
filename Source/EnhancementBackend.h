@@ -29,5 +29,9 @@ public:
     virtual void processHop (const float* input, float* output) = 0;
 };
 
-std::unique_ptr<EnhancementBackend> makeDpdfNet2 (const void* model, std::size_t bytes);
+std::unique_ptr<EnhancementBackend> makeDpdfNet (const void* model, std::size_t bytes, int variant);
+inline std::unique_ptr<EnhancementBackend> makeDpdfNet2 (const void* model, std::size_t bytes)
+{
+    return makeDpdfNet (model, bytes, 2);
+}
 }

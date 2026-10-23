@@ -42,8 +42,10 @@ private:
     std::atomic<bool> ready { false };
     std::atomic<float>* strength = nullptr;
     std::atomic<float>* output = nullptr;
+    std::atomic<float>* mode = nullptr;
     double preparedSampleRate = 0;
     int preparedBlockSize = 0;
     std::optional<juce::int64> expectedHostSample;
+    bool wasTransportRunning = false;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DeReverbProcessor)
 };

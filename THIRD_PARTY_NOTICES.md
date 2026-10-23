@@ -6,7 +6,7 @@ DPDFNet by Daniel Rika, Nino Sapir and Ido Gus / Ceva Inc.
 <https://github.com/ceva-ip/DPDFNet>
 <https://huggingface.co/Ceva-IP/DPDFNet>
 
-The embedded `dpdfnet2_48khz_hr.onnx` checkpoint is published under Apache-2.0.
+The embedded `dpdfnet2_48khz_hr.onnx` and `dpdfnet8_48khz_hr.onnx` checkpoints are published under Apache-2.0.
 The native backend and independent validation script adapt the upstream
 normalization-state initialization, Vorbis window, and streaming STFT/ISTFT
 procedure. The native implementation adds left startup padding and explicit
@@ -41,6 +41,11 @@ Copyright Raw Material Software Limited / its licensors.
 This prototype uses the workspace's JUCE 8.0.12. JUCE is available under AGPLv3
 or commercial terms; consult the supplied JUCE license. This project does not
 grant rights to relicense JUCE under the model's Apache-2.0 license.
+
+Modified JUCE component (2026-10-23): `cmake/PrefetchClient.cmake` generates a
+local copy of the VST3 client with kPrefetch mapped to non-realtime processing
+alongside kOffline, so unpaced host callbacks drain neural inference correctly.
+The original JUCE source and its copyright/license headers are retained.
 
 ## r8brain-free-src and PFFFT double
 

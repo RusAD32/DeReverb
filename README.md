@@ -1,7 +1,7 @@
 # DeReverb — CPU prototype
 
-Speech dereverberation and denoising using **DPDFNet-2 48 kHz HR**. Builds a VST3
-and standalone application. The model is embedded; opening the plugin does not
+Speech dereverberation and denoising using **DPDFNet-2 and DPDFNet-8 48 kHz HR**. Builds a VST3
+and standalone application. Both models are embedded; opening the plugin does not
 download models or require Python. Only ONNX Runtime's CPU provider is enabled,
 with one inference thread per session. Runtime telemetry is disabled.
 
@@ -16,6 +16,10 @@ with your host, or copy it to your user VST3 directory. The build does not insta
 or overwrite plugins automatically. The standalone application is alongside it
 in `Standalone/DeReverb.app`.
 
+- **Mode:** **Economy** uses DPDFNet-2 (the original prototype); **CPU** uses
+  DPDFNet-8, about 2.8× the inference work here. Economy remains the default for
+  existing sessions. Both are CPU-only and use the same latency. This is an
+  A/B prototype; higher dereverb quality is not established by model size.
 - **Strength:** 0% = delayed original, 100% = model output, with a smoothed mix.
 - **Output:** smoothed gain, −24 to +12 dB. There is no limiter; leave headroom.
 - **Sample rates:** standard rates from **8 to 384 kHz**, including 44.1, 48,
@@ -36,9 +40,11 @@ Measured host latency: **160 ms at 44.1 kHz**, **120 ms at 48 kHz**, and
 **150 ms at 88.2/96/192 kHz**. Lower rates can need more buffering (200 ms at
 22.05 kHz, 320 ms at 11.025 kHz).
 
-The CPU percentage is the measured inference time for all active channels,
+The **Inference budget** percentage is the measured inference time for all active channels,
 divided by the 10 ms hop budget; it is not total system CPU use. Late or dropped
-hops are shown in the editor. If a deadline is missed, that hop uses the aligned
+hops are shown in the editor. These counters accumulate over the prepared
+instance, including earlier playback passes. REAPER's plugin callback CPU reading
+may omit the background inference worker; use this budget measurement as well. If a deadline is missed, that hop uses the aligned
 original at the model rate. Late results are discarded instead of being played
 out of time. At non-native host rates, this fallback still passes through the
 conversion path; 0% Strength and explicit bypass use the native original.
@@ -73,8 +79,10 @@ Pinned dependencies:
 |---|---|
 | ONNX Runtime CPU | 1.31.0; platform archive SHA256 verified |
 | DPDFNet model hub | `dd6818d00f50c836fed43a6243ebe49116de5964` |
-| Model file | `onnx/dpdfnet2_48khz_hr.onnx` (10,493,337 bytes) |
-| Model SHA256 | `7f0575a5cec0ba4ffd8f8bd657e06d007e4ccdd955d76faab922b9d3291dc14b` |
+| Economy model file | `onnx/dpdfnet2_48khz_hr.onnx` (10,493,337 bytes) |
+| Economy model SHA256 | `7f0575a5cec0ba4ffd8f8bd657e06d007e4ccdd955d76faab922b9d3291dc14b` |
+| CPU model file | `onnx/dpdfnet8_48khz_hr.onnx` (14,857,107 bytes) |
+| CPU model SHA256 | `7b3afbb260a08fe9af3d16e3bda992971be1e7e951d1dee7c2d235f5c43f5631` |
 | Upstream inference reference | `ceva-ip/DPDFNet@9bd9844a227bb6aa57e55588d8d0e961fcff1c46` |
 | KissFFT | 131.1.0 / `8f47a67f595a6641c566087bf5277034be64f24d` |
 | r8brain-free-src | 7.4 / `26f847bf05853fa9e69a90c088c51a2ee46f3c97`, matching PeakGuard |
@@ -87,7 +95,8 @@ This is not a notarized public release.
 
 The CTest suite covers exact scheduler delay, mono/stereo, varying and empty
 blocks, transport reset epochs, starvation/overflow and inference failure,
-actual model loading, silence, parameter persistence, unsupported rates, editor
+actual model selection, mode warmup/crossfade, silence, parameter persistence,
+stop/start repeatability, unpaced VST3 prefetch/offline parity, unsupported rates, editor
 rendering, and loading the built VST3 factory/controller/buses. Resampler tests
 also verify exact impulse/PDC alignment, block partition invariance, channel
 isolation, reset behavior, passband phase/gain, and rejection of frequencies
@@ -98,8 +107,9 @@ For independent numerical comparison and a paced realtime smoke test:
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r scripts/requirements-validation.txt
-.venv/bin/python scripts/validate_reference.py --realtime
-.venv/bin/python scripts/validate_sample_rates.py --realtime
+.venv/bin/python scripts/validate_reference.py --model 2 --realtime
+.venv/bin/python scripts/validate_reference.py --model 8 --realtime
+.venv/bin/python scripts/validate_sample_rates.py --model 8 --realtime
 ```
 
 This synthesizes a five-second stereo fixture, compares native output with a
@@ -116,7 +126,7 @@ sample rate and is trimmed for plugin latency):
 
 ```sh
 build/macos-release-arm64/DeReverbRender input.wav enhanced.wav
-# Arguments: input output [block-size=257] [realtime=0] [strength=1]
+# Arguments: input output [block-size=257] [realtime=0] [strength=1] [model=2|8]
 ```
 
 ## Architecture and future Quality/GPU mode
@@ -149,10 +159,20 @@ This is explicitly accounted for in the dry/wet path rather than inferred from
 when the first nonzero output happens.
 
 Realtime callbacks perform no inference, locks, model loading, or allocation.
-The worker polls at 1 ms intervals. Explicit offline processing may wait for
+The worker polls at 1 ms intervals. Offline and VST3 prefetch processing may wait for
 inference and therefore renders correctly faster or slower than wall clock.
-Reset requests and host sample-position discontinuities invalidate queued audio
+A generated project-local JUCE VST3 client maps both kOffline and kPrefetch to
+synchronous draining: prefetch hosts can send callbacks faster than wall clock.
+The supplied JUCE source tree is untouched.
+Reset requests, stopped-to-running transitions and host sample-position discontinuities invalidate queued audio
 using epoch tags; model reset runs on the worker.
+
+`SelectableBackend` prepares both CPU sessions outside processing. Switching
+runs the incoming model alongside the old one for a 300 ms warmup, then uses a
+100 ms wet-to-wet crossfade. Rapid changes finish the current transition before
+starting the next; a stream reset selects the current parameter immediately.
+Both sessions stay resident even in Economy mode, and transient CPU cost during
+switching is the sum of both models. No model is loaded in the audio callback.
 
 A future Quality/GPU backend can implement the same hop contract, including its
 own transform/context buffers. Backend replacement belongs in a suspended
@@ -161,7 +181,9 @@ also allows asynchronous GPU completion without waiting in the audio callback.
 There is deliberately no nonfunctional Quality/GPU selector in this prototype.
 Long-context model adapters, GPU runtime distribution, and model-specific
 license checks remain work for that mode. Host sample-rate conversion is already
-separate from the model implementation and can wrap another backend.
+separate from the model implementation and can wrap another backend. See
+[model-evaluation.md](model-evaluation.md) for the larger CPU candidate and its
+remaining context/latency work.
 
 ## Sources and licensing
 

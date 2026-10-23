@@ -9,10 +9,12 @@ int main (int argc, char** argv)
 {
     try
     {
-        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1]");
+        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=2|8]");
         const auto blockSize = argc > 3 ? std::stoi (argv[3]) : 257;
         const bool realtime = argc > 4 && std::stoi (argv[4]) != 0;
         const float strength = argc > 5 ? std::stof (argv[5]) : 1.0f;
+        const int variant = argc > 6 ? std::stoi (argv[6]) : 2;
+        if (variant != 2 && variant != 8) throw std::runtime_error ("Model must be 2 or 8");
         if (blockSize < 1 || blockSize > 65536) throw std::runtime_error ("Invalid block size");
         juce::AudioFormatManager formats; formats.registerBasicFormats();
         const auto inputFile = juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]);
@@ -23,10 +25,13 @@ int main (int argc, char** argv)
         const auto sampleRate = reader->sampleRate;
         const auto count = static_cast<int> (reader->lengthInSamples);
         const auto channels = static_cast<int> (reader->numChannels);
-        dereverb::HostRateEngine engine ([]
+        dereverb::HostRateEngine engine ([variant]
         {
-            return dereverb::makeDpdfNet2 (DeReverbModel::dpdfnet2_48khz_hr_onnx,
-                static_cast<std::size_t> (DeReverbModel::dpdfnet2_48khz_hr_onnxSize));
+            return variant == 2
+                ? dereverb::makeDpdfNet2 (DeReverbModel::dpdfnet2_48khz_hr_onnx,
+                    static_cast<std::size_t> (DeReverbModel::dpdfnet2_48khz_hr_onnxSize))
+                : dereverb::makeDpdfNet (DeReverbModel::dpdfnet8_48khz_hr_onnx,
+                    static_cast<std::size_t> (DeReverbModel::dpdfnet8_48khz_hr_onnxSize), 8);
         }, channels, sampleRate, realtime);
         juce::AudioBuffer<float> data (channels, count + engine.latencySamples());
         data.clear(); reader->read (&data, 0, count, 0, true, true);

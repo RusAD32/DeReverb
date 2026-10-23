@@ -1,0 +1,79 @@
+#include "SelectableBackend.h"
+#include <algorithm>
+#include <array>
+#include <stdexcept>
+#include <vector>
+
+namespace dereverb
+{
+namespace
+{
+class SelectableBackend final : public EnhancementBackend
+{
+public:
+    SelectableBackend (std::unique_ptr<EnhancementBackend> economy,
+                       std::unique_ptr<EnhancementBackend> cpu,
+                       std::function<int()> selection)
+        : models { std::move (economy), std::move (cpu) }, requested (std::move (selection))
+    {
+        const auto& a = models[0]->info();
+        const auto& b = models[1]->info();
+        if (a.sampleRate != b.sampleRate || a.hopSize != b.hopSize
+            || a.intrinsicLatency != b.intrinsicLatency || a.schedulingAllowance != b.schedulingAllowance)
+            throw std::runtime_error ("Selectable models must have identical timing");
+        scratch.resize (static_cast<std::size_t> (a.hopSize));
+        reset();
+    }
+    const BackendInfo& info() const noexcept override { return models[0]->info(); }
+    void reset() override
+    {
+        for (auto& model : models) model->reset();
+        active = selected();
+        target = active;
+        transitionHop = -1;
+    }
+    void processHop (const float* input, float* output) override
+    {
+        const auto selection = selected();
+        if (transitionHop < 0 && selection != active)
+        {
+            target = selection;
+            models[static_cast<std::size_t> (target)]->reset();
+            transitionHop = 0;
+        }
+        models[static_cast<std::size_t> (active)]->processHop (input, output);
+        if (transitionHop < 0) return;
+        models[static_cast<std::size_t> (target)]->processHop (input, scratch.data());
+        // Warm the incoming recurrent model for 300 ms while retaining the
+        // existing wet signal, then crossfade for 100 ms. No dry/silent gap.
+        constexpr auto warmup = 30, fade = 10;
+        const auto hop = info().hopSize;
+        if (transitionHop >= warmup)
+            for (int i = 0; i < hop; ++i)
+            {
+                const auto mix = static_cast<float> ((transitionHop - warmup) * hop + i + 1)
+                               / static_cast<float> (fade * hop);
+                output[i] += mix * (scratch[static_cast<std::size_t> (i)] - output[i]);
+            }
+        if (++transitionHop == warmup + fade)
+        {
+            active = target;
+            transitionHop = -1;
+        }
+    }
+private:
+    int selected() const { return std::clamp (requested(), 0, 1); }
+    std::array<std::unique_ptr<EnhancementBackend>, 2> models;
+    std::function<int()> requested;
+    std::vector<float> scratch;
+    int active = 0, target = 0, transitionHop = -1;
+};
+}
+std::unique_ptr<EnhancementBackend> makeSelectableBackend (
+    std::unique_ptr<EnhancementBackend> economy,
+    std::unique_ptr<EnhancementBackend> cpu,
+    std::function<int()> requestedMode)
+{
+    return std::make_unique<SelectableBackend> (std::move (economy), std::move (cpu), std::move (requestedMode));
+}
+}
