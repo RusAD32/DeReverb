@@ -320,3 +320,74 @@ reshape/transpose/dispatch operations. Increasing thread counts does not remove
 that work. A fused native implementation or quantized model could reduce it, but
 quantization needs speech-quality validation and actual Intel measurements;
 there is no assumed tenfold gain. No weight precision or model was changed here.
+
+## FastEnhancer refinement quality check — 2026-10-24
+
+The restarted run is learning, and does not reproduce the severe degradation of
+the previous step-128000 checkpoint. Keep this run and both new checkpoints;
+there is no evidence that another reset to the pretrained weights is necessary.
+However, the improvement does not generalize consistently enough to recommend
+unattended completion or deployment. Audit the training/evaluation preprocessing
+and add external rooms/speakers to validation before spending the remaining run.
+Continuing to the next validation checkpoint is reasonable; a full restart is
+not the first remedy.
+
+The new `best` is step 13000, `latest` step 15000. Both have finite weights,
+match the pinned architecture, and export with passing PyTorch/ONNX parity.
+FP32 deployment size and CPU cost remain approximately 0.87 MB and 0.054
+CPU-seconds per audio second on this M3 Pro; these are not REAPER measurements.
+The descriptive checkpoint copies are under
+`Dependencies/fastenhancer-evaluation/checkpoints/refinement_2026-10-24_seed24680/`.
+
+The supplied initial/best validation JSON reports contain the same 256 examples,
+including matching crops, gains and input SI-SDR. Wet speech improves from
+-7.96 to -1.23 dB output SI-SDR: +6.74 dB, with 184/192 examples improving.
+Compared with unprocessed wet input, the supplied best report improves by
+5.34 dB on average, with 186/192 examples improving. Dry output SI-SDR remains
+high, averaging 43.71 dB (initial 45.51 dB). The reports do not contain checkpoint
+hashes or steps, so they cannot be definitively matched to the supplied 13000-step
+weights. The objective changed from the previous run; raw loss values across
+the two runs are not comparable.
+
+Independent tests use the published inference path, without any assumed
+training-specific normalization: 9 repeated cases on three EARS demo speakers,
+plus 36 additional cases on six speakers, including quiet/loud dry speech,
+early echoes, and short/long simulated rooms. The six additional source hashes
+do not occur in the checkpoint's training-file manifest. This is a small
+synthetic smoke test, not a perceptual listening study or a representative
+benchmark of real rooms.
+
+Mean STOI on the six additional speakers (higher is better):
+
+| Condition | Input | Old best, 1900 | New best, 13000 | New latest, 15000 |
+|---|---:|---:|---:|---:|
+| Dry, normal level | 1.000 | 0.986 | 0.988 | 0.989 |
+| Dry, quiet | 1.000 | 0.968 | 0.983 | 0.989 |
+| Early echoes | 0.907 | 0.894 | 0.878 | 0.882 |
+| Short room | 0.881 | 0.874 | 0.862 | 0.863 |
+| Long room | 0.720 | 0.751 | 0.764 | 0.762 |
+
+The new latest is generally preferable to new best on this external suite, but
+does not dominate it or the old best on every condition. Long-room intelligibility
+improves despite worse SI-SDR; phase-sensitive waveform error alone would give
+an incomplete verdict. Early/short-room STOI and spectral errors are worse,
+so those failures also cannot be dismissed as a waveform-metric artifact.
+Dry normal-level SI-SDR is 18.98 dB for new latest versus 20.73 for old best and
+1.79 for old latest. High dry STOI does not establish transparent audio quality
+or prove that individual consonants are preserved.
+
+Before deciding on further training, compare the exact refinement adapter's
+normalization, RIR direct-path trimming/alignment, target gain, and streaming
+state handling with the published inference path. These are audit targets,
+not diagnosed bugs. Include held-out early-reflection cases and diverse source
+recordings in validation, and listen to the saved comparisons. No subjective
+listening assessment was performed here. Preserve both 13000/15000 checkpoints
+rather than trusting the training loss alone to pick the deployment model.
+
+Detailed metrics and checkpoint provenance:
+`validation/fastenhancer-refinement-comparison-2026-10-24.json`.
+Run `scripts/check_fastenhancer_refinement.py`, followed by
+`scripts/score_fastenhancer_refinement.py --initial-validation PATH --best-validation PATH`
+in the pinned benchmark environment after generating the checkpoint exports and
+the previous comparison fixtures. Local listening WAVs and the listening ZIP in
+`build/package/` contain EARS CC BY-NC 4.0 material and are excluded from Git.

@@ -6,3 +6,4 @@ numpy==2.5.4
 scipy==1.18.1
 soundfile==0.14.0
 PyYAML==6.0.3
+pystoi==0.4.1
