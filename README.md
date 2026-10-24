@@ -1,9 +1,16 @@
-# DeReverb 0.6 — UVR context comparison
+# DeReverb 0.7 — optimized CPU prototype
 
 CPU-only VST3 and standalone prototype using unchanged
 **UVR-De-Reverb-aufr33-jarredou** weights (14.64M parameters), native **44.1 kHz**.
 The model and waveform transforms are embedded as ONNX; the plugin needs no
 Python, downloads, or GPU. r8brain converts other host rates, including 48 kHz.
+
+Version 0.7 runs the neural network on **OpenVINO CPU in FP32**, with the
+analysis/filterbank graphs on ONNX Runtime. Model weights, both context modes,
+strength/stem controls and PDC are unchanged. No quantization or retraining is
+used. Primitive caches are warmed during preparation, before audio deadlines.
+This reduces measured playback CPU on the development Mac by roughly half;
+it does not yet establish a fourfold reduction or an Intel/REAPER measurement.
 
 ## Audio comparison
 
@@ -34,7 +41,8 @@ for switching or for the reverb output.
 - **Output:** smoothed overall gain; no limiter.
 - Mono and exact dual-mono use one inference. True stereo runs independent L/R
   inference, rather than the model's joint stereo path, and costs roughly twice
-  as much. Digital-zero gaps sleep after the reported tail drains; quiet audio
+  as much. Independent stereo may need a four-thread build or offline processing
+  on this Mac; the default targets mono/dual-mono dialogue. Digital-zero gaps sleep after the reported tail drains; quiet audio
   is never gated.
 - Transport changes reset histories. Realtime inference runs on a worker;
   offline and VST3 prefetch processing drain synchronously. A missed inference
@@ -61,7 +69,9 @@ python3 scripts/fetch_dependencies.py
 python3 -m venv .venv
 .venv/bin/python -m pip install -r scripts/requirements-uvr-export.txt
 .venv/bin/python scripts/export_uvr_model.py
-cmake --preset linux-release-x64
+.venv/bin/python scripts/split_uvr_model.py
+.venv/bin/python scripts/fetch_openvino.py --installed
+cmake --preset linux-release-x64 -DDEREVERB_UVR_THREADS=2
 cmake --build --preset linux-release-x64 -j 6
 ctest --preset linux-release-x64
 ```
@@ -72,16 +82,20 @@ needs the usual JUCE development libraries (ALSA, X11 extensions, fontconfig).
 Model and runtime downloads are pinned; the exporter verifies the checkpoint
 SHA256 and checks both crops against PyTorch. No training takes place.
 
-UVR uses **four ONNX inference threads per session by default**. Set
+UVR uses **two OpenVINO inference threads per channel session by default**,
+with one thread for each inexpensive ONNX Runtime DSP session. Set
 `-DDEREVERB_UVR_THREADS=1`, `2`, or `4` when configuring to compare your CPU.
-The worker and session threads do not spin while idle. Four threads reduce
-wall time but still consume several cores during each call; five to eight
-concurrent instances need target-machine testing. The editor's inference
+ONNX Runtime spinning is disabled. OpenVINO uses one stream and CPU pinning
+is disabled, so separate instances can share cores. More threads can reduce
+wall time while increasing total CPU work; five to eight concurrent instances
+still need target-machine scheduling tests. The editor's inference
 budget measures hop wall time, rather than total system CPU use.
 
-On the M3 Pro, four-thread full waveform inference takes roughly 0.25 seconds
-per 0.418 seconds of output; one thread takes roughly 0.88 seconds and cannot
-sustain realtime. This is substantially heavier than DPDFNet. See
+On the M3 Pro, the previous four-thread ONNX graph used about 0.96 CPU seconds
+per inference call. The new two-thread split pipeline uses about 0.51 CPU
+seconds, with approximately 0.26 seconds of wall time per 0.418 seconds of
+output. A one-thread OpenVINO call takes about 0.49 seconds on this Mac and
+cannot sustain realtime. This remains substantially heavier than DPDFNet. See
 [performance.md](performance.md) and [validation.md](validation.md).
 
 ```sh
@@ -96,12 +110,28 @@ model (112/64; legacy 2/8 also available), clean gain, reverb gain,
 force independent stereo (0/1), inference threads (0 = configured default).
 Output is trimmed for PDC and retains the input sample rate.
 
+To compare the original FP32 ONNX implementation with the same source, configure
+with `-DDEREVERB_UVR_OPENVINO=OFF -DDEREVERB_UVR_THREADS=4`. That build needs
+only the original waveform graph and does not link or package OpenVINO.
+
+For a target-machine runtime/thread probe:
+
+```sh
+.venv/bin/python scripts/benchmark_uvr_runtime.py
+.venv/bin/python scripts/benchmark_inference_threads.py speech.wav --model 112 --threads 2 4 --instances 1 5 8
+```
+
+The first compares the original graph with the split FP32 pipeline numerically
+and measures both wall and total process CPU time. The second runs concurrent
+offline renderers, including initialization separately; it is not a REAPER
+realtime-capacity guarantee.
+
 The old DPDFNet plugin can still be built with `-DDEREVERB_UVR_PROTOTYPE=OFF`.
 Its thread setting remains `DEREVERB_INFERENCE_THREADS` (default 1).
 
 ## Implementation and licensing
 
-The waveform graph includes the original four-band spectral frontend, fixed
+The exported waveform graph includes the original four-band spectral frontend, fixed
 Kaiser polyphase internal conversion, unchanged UVR network and inverse
 filterbank. It normalizes each 160-frame window independently. The native
 backend retains raw audio context, crops the requested output and joins adjacent
@@ -112,11 +142,14 @@ Do not infer speech quality from numerical implementation tests.
 `EnhancementBackend` retains model rate, hop and latency contracts. The existing
 worker boundary and host resampler remain suitable for a future Quality/GPU
 backend; this build enables only ONNX Runtime CPU execution. Model provenance
-and graph hashes are in `Models/uvr_dereverb_manifest.json`.
+and graph hashes are in `Models/uvr_dereverb_manifest.json` and
+`Models/uvr_pipeline_manifest.json`. `split_uvr_model.py` partitions the original
+ONNX graph; it does not change neural weights. OpenVINO's FFT-convolution
+execution was inefficient on this ARM machine, which is why DSP stays on ORT.
 
 Credit to **UVR and its developers, aufr33 and jarredou** for the model, and
 **tsurumeso** for the original VR Architecture. The upstream README declares
 MIT code and MIT third-party model use with credit; the declaration is preserved
 in `Licenses/UVR-upstream-README.md`. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
-for UVR, ONNX Runtime, r8brain, KissFFT, retained DPDF assets, and JUCE's separate
+for UVR, OpenVINO/oneTBB, ONNX Runtime, r8brain, KissFFT, retained DPDF assets, and JUCE's separate
 AGPLv3/commercial terms.

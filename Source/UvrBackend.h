@@ -1,5 +1,6 @@
 #pragma once
 #include "EnhancementBackend.h"
+#include "UvrInference.h"
 #include <functional>
 
 namespace dereverb
@@ -8,5 +9,5 @@ namespace dereverb
 // share one PDC and one inference call per 32 frames for aligned audio A/B.
 int defaultUvrThreads() noexcept;
 std::unique_ptr<EnhancementBackend> makeUvr (
-    const void* model, std::size_t bytes, std::function<int()> mode, int threads = 0);
+    UvrModelData models, std::function<int()> mode, int threads = 0);
 }

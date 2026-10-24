@@ -1,0 +1,184 @@
+{
+  "spectra_peak_errors": [
+    6.966265841850346e-07,
+    4.1940882117230337e-07,
+    7.802838865177611e-07,
+    2.9077846018251667e-06
+  ],
+  "modes": {
+    "112": {
+      "graph_peak_error": 6.845980915146099e-08,
+      "render_257": {
+        "seconds": 2.36768,
+        "channels": 1,
+        "process_cpu_seconds": 4.58652,
+        "inference_threads": 2,
+        "sample_rate": 44100,
+        "latency_samples": 73728,
+        "tail_samples": 171648,
+        "cpu_load": 0.726681,
+        "max_hop_ms": 271.929,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      },
+      "native_peak_error_257": 1.82126979095254e-07,
+      "render_4097": {
+        "seconds": 2.36409,
+        "channels": 1,
+        "process_cpu_seconds": 4.58136,
+        "inference_threads": 2,
+        "sample_rate": 44100,
+        "latency_samples": 73728,
+        "tail_samples": 171648,
+        "cpu_load": 0.727096,
+        "max_hop_ms": 263.628,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      },
+      "native_peak_error_4097": 1.82126979095254e-07,
+      "partition_peak_error": 0.0
+    },
+    "64": {
+      "graph_peak_error": 5.704064223732708e-08,
+      "render_257": {
+        "seconds": 2.36154,
+        "channels": 1,
+        "process_cpu_seconds": 4.57667,
+        "inference_threads": 2,
+        "sample_rate": 44100,
+        "latency_samples": 73728,
+        "tail_samples": 171648,
+        "cpu_load": 0.726525,
+        "max_hop_ms": 263.838,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      },
+      "native_peak_error_257": 1.8619843586420437e-07,
+      "render_4097": {
+        "seconds": 2.36629,
+        "channels": 1,
+        "process_cpu_seconds": 4.58458,
+        "inference_threads": 2,
+        "sample_rate": 44100,
+        "latency_samples": 73728,
+        "tail_samples": 171648,
+        "cpu_load": 0.726057,
+        "max_hop_ms": 265.342,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      },
+      "native_peak_error_4097": 1.8619843586420437e-07,
+      "partition_peak_error": 0.0
+    }
+  },
+  "host48000": {
+    "112": {
+      "offline": {
+        "seconds": 2.38597,
+        "channels": 1,
+        "process_cpu_seconds": 4.61662,
+        "inference_threads": 2,
+        "sample_rate": 48000,
+        "latency_samples": 82560,
+        "tail_samples": 191800,
+        "cpu_load": 0.692936,
+        "max_hop_ms": 271.474,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      },
+      "large-block": {
+        "seconds": 2.37191,
+        "channels": 1,
+        "process_cpu_seconds": 4.58876,
+        "inference_threads": 2,
+        "sample_rate": 48000,
+        "latency_samples": 82560,
+        "tail_samples": 191800,
+        "cpu_load": 0.694051,
+        "max_hop_ms": 265.674,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      },
+      "realtime": {
+        "seconds": 4.72059,
+        "channels": 1,
+        "process_cpu_seconds": 4.52211,
+        "inference_threads": 2,
+        "sample_rate": 48000,
+        "latency_samples": 82560,
+        "tail_samples": 191800,
+        "cpu_load": 0.530876,
+        "max_hop_ms": 336.396,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      },
+      "stems-sum": {
+        "seconds": 2.39067,
+        "channels": 1,
+        "process_cpu_seconds": 4.62487,
+        "inference_threads": 2,
+        "sample_rate": 48000,
+        "latency_samples": 82560,
+        "tail_samples": 191800,
+        "cpu_load": 0.699481,
+        "max_hop_ms": 267.113,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    "64": {
+      "offline": {
+        "seconds": 2.37548,
+        "channels": 1,
+        "process_cpu_seconds": 4.59414,
+        "inference_threads": 2,
+        "sample_rate": 48000,
+        "latency_samples": 82560,
+        "tail_samples": 191800,
+        "cpu_load": 0.691733,
+        "max_hop_ms": 265.215,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      },
+      "large-block": {
+        "seconds": 2.36805,
+        "channels": 1,
+        "process_cpu_seconds": 4.58284,
+        "inference_threads": 2,
+        "sample_rate": 48000,
+        "latency_samples": 82560,
+        "tail_samples": 191800,
+        "cpu_load": 0.688632,
+        "max_hop_ms": 265.674,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      },
+      "realtime": {
+        "seconds": 4.72054,
+        "channels": 1,
+        "process_cpu_seconds": 4.4893,
+        "inference_threads": 2,
+        "sample_rate": 48000,
+        "latency_samples": 82560,
+        "tail_samples": 191800,
+        "cpu_load": 0.529742,
+        "max_hop_ms": 325.784,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      },
+      "stems-sum": {
+        "seconds": 2.37057,
+        "channels": 1,
+        "process_cpu_seconds": 4.58578,
+        "inference_threads": 2,
+        "sample_rate": 48000,
+        "latency_samples": 82560,
+        "tail_samples": 191800,
+        "cpu_load": 0.691509,
+        "max_hop_ms": 263.299,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    }
+  }
+}

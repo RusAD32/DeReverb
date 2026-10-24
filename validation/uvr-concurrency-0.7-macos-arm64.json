@@ -1,0 +1,49 @@
+[
+  {
+    "model": 112,
+    "threads": 2,
+    "instances": 1,
+    "batch_wall_s_including_startup": 3.0253913330088835,
+    "processing_wall_s_per_instance": [
+      2.38237
+    ],
+    "total_processing_cpu_s": 4.60808,
+    "max_hop_ms": 267.981,
+    "peak_output_error": 0.0
+  },
+  {
+    "model": 112,
+    "threads": 2,
+    "instances": 5,
+    "batch_wall_s_including_startup": 4.63920400000643,
+    "processing_wall_s_per_instance": [
+      3.7706,
+      3.7349,
+      3.69279,
+      3.79751,
+      3.76277
+    ],
+    "total_processing_cpu_s": 33.15548,
+    "max_hop_ms": 447.229,
+    "peak_output_error": 0.0
+  },
+  {
+    "model": 112,
+    "threads": 2,
+    "instances": 8,
+    "batch_wall_s_including_startup": 6.740018499986036,
+    "processing_wall_s_per_instance": [
+      5.47808,
+      5.56673,
+      5.53193,
+      5.53863,
+      5.4762,
+      5.39428,
+      5.53858,
+      5.412
+    ],
+    "total_processing_cpu_s": 55.404399999999995,
+    "max_hop_ms": 646.032,
+    "peak_output_error": 0.0
+  }
+]

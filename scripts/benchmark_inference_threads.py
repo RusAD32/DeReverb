@@ -22,7 +22,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('input', type=Path)
     p.add_argument('--render', type=Path, default=ROOT / 'build/macos-release-arm64/DeReverbRender')
-    p.add_argument('--model', type=int, choices=[2, 8], default=2)
+    p.add_argument('--model', type=int, choices=[2, 8, 112, 64], default=2)
     p.add_argument('--threads', type=int, choices=[1, 2, 4], nargs='+', default=[1, 2, 4])
     p.add_argument('--instances', type=int, nargs='+', default=[1])
     p.add_argument('--output', type=Path, default=ROOT / 'validation-output/thread-benchmark')

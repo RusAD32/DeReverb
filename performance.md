@@ -1,3 +1,69 @@
+# CPU performance — optimized FP32 prototype 0.7
+
+Version 0.7 keeps the same weights and context windows, partitions the ONNX
+waveform graph, and runs only the neural mask network on OpenVINO CPU FP32.
+ONNX Runtime retains analysis and synthesis on one thread; these transforms
+were cheap there and very slow/incorrect through the full OpenVINO graph on
+this ARM machine. Both crops of the split pipeline match the original graph
+within 8e-8 peak amplitude in the runtime probe. No quantized model is shipped.
+
+On the M3 Pro, a three-second 48 kHz mono fixture, including the same PDC flush,
+produced the following renderer measurements. Model load, compilation and
+warmup occur before these processing timers:
+
+| Version | Neural threads | Processing wall s | Process CPU s |
+|---|---:|---:|---:|
+| 0.6 ONNX Runtime | 4 | 2.235 | 8.589 |
+| 0.7 OpenVINO + ORT DSP | 2 | 2.386 | 4.617 |
+
+This is **46.25% less CPU / 1.86x lower CPU cost**, while wall time is slightly
+longer. Both finish each isolated call within the realtime budget. The 24-bit
+rendered outputs differ by at most one LSB (1.1921e-7). This is not a measured
+fourfold gain and is not an Intel/REAPER benchmark. See
+`validation/uvr-comparison-0.7-macos-arm64.json`.
+
+The raw waveform microbenchmark measured approximately:
+
+| Runtime | Threads | Wall s/call | CPU s/call |
+|---|---:|---:|---:|
+| ONNX Runtime full graph | 4 | 0.251 | 0.964 |
+| Split FP32 pipeline | 1 | 0.493 | 0.497 |
+| Split FP32 pipeline | 2 | 0.262 | 0.507 |
+| Split FP32 pipeline | 4 | 0.149 | 0.550 |
+
+Each call produces 417.96 ms of audio. One thread does not sustain realtime on
+this Mac. Two threads minimize CPU among the tested realtime configurations;
+four give additional scheduling margin, useful for independent true stereo.
+CPU pinning is disabled to let the OS schedule separate instances. OpenVINO
+primitive caches are warmed before the first audio deadline. Its compilation
+and warmup increase preparation cost. Dataset generation and Python are absent
+from runtime; no GPU, NPU or AUTO plugin is bundled.
+
+Concurrent **offline** two-thread render jobs on the same fixture:
+
+| Instances | Per-instance processing wall s | Maximum worker packet ms |
+|---:|---:|---:|
+| 1 | 2.382 | 268 |
+| 5 | 3.693–3.798 | 447 |
+| 8 | 5.394–5.567 | 646 |
+
+Outputs match exactly across these jobs, but the loaded packet times exceed
+the roughly 366 ms scheduling margin. These runs do not certify five/eight
+live instances on this Mac. Intel i7-13700KF/CachyOS capacity still requires
+measurements; these costs must not be translated directly to REAPER's CPU %.
+The report includes model startup separately in batch wall time.
+
+Reproduce the runtime probe with `scripts/benchmark_uvr_runtime.py` and the
+native concurrent probe with `scripts/benchmark_inference_threads.py --model
+112 --threads 2 --instances 1 5 8 speech.wav`. Full results are preserved in
+`validation/uvr-runtime-0.7-macos-arm64.json` and
+`validation/uvr-concurrency-0.7-macos-arm64.json`. The prior implementation can
+be built using `DEREVERB_UVR_OPENVINO=OFF` and `DEREVERB_UVR_THREADS=4`.
+
+The earlier 0.6 and DPDF measurements below are historical.
+
+---
+
 # CPU performance — UVR comparison 0.6
 
 The current plugin uses UVR-De-Reverb-aufr33-jarredou at 44.1 kHz. Both modes

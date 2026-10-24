@@ -85,3 +85,20 @@ Model parameter mapping: python-audio-separator revision
 `465b60f0271e880a7289a2c9aaeb13817c3b2bed`, `4band_v4_ms_fullband`.
 Its checkpoint hash maps to the primary stem **Dry**, with nout=32/nout_lstm=128.
 <https://github.com/nomadkaraoke/python-audio-separator>
+
+## OpenVINO CPU and oneTBB
+
+OpenVINO 2026.4.1, copyright Intel Corporation and contributors, Apache-2.0.
+<https://github.com/openvinotoolkit/openvino>
+
+The native CPU runtime, ONNX/IR frontends and their native threading dependencies
+are bundled unmodified. No OpenVINO Python modules, telemetry package, GPU, NPU
+or AUTO plugins are distributed with the plugin. OpenVINO runs only the neural
+mask graph in FP32; host conversion and waveform DSP retain the existing paths.
+On macOS, upstream library signatures are preserved when signing the outer bundle.
+
+Pinned official PyPI wheel SHA256 values are in `scripts/fetch_openvino.py`.
+The wheel supplies the C++ headers, CMake targets and native libraries; its
+CPython tag does not make Python a runtime dependency for the C++ plugin.
+Full licence: `Licenses/OpenVINO-APACHE-2.0.txt`. The wheel's oneDNN, oneTBB and
+runtime third-party notices are in `Licenses/OpenVINO-third-party/`.

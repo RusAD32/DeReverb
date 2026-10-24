@@ -2,7 +2,7 @@
 #include <DeReverbModel.h>
 #include "SelectableBackend.h"
 #if DEREVERB_UVR_PROTOTYPE
-#include "UvrBackend.h"
+#include "UvrModelFactory.h"
 #include <DeReverbUvrModel.h>
 #endif
 #include <iostream>
@@ -99,8 +99,7 @@ void testUvrComparison()
         std::cout << "UVR modes at " << rate << " Hz: shared latency " << sharedLatency << ", difference " << difference << '\n';
     }
     int mode = 0;
-    const auto make = [&] { return dereverb::makeUvr (DeReverbUvrModel::uvr_dereverb_44100_wave_onnx,
-        DeReverbUvrModel::uvr_dereverb_44100_wave_onnxSize, [&] { return mode; }); };
+    const auto make = [&] { return dereverb::makeEmbeddedUvr ([&] { return mode; }); };
     auto left = make(), reference = make(), fork = make();
     const int hop = left->info().hopSize;
     std::vector<float> input (hop), output (hop), expected (hop), actual (hop);

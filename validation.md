@@ -1,3 +1,49 @@
+# Optimized FP32 prototype 0.7 validation — 2026-10-24
+
+**All four CTest suites pass** on M3 Pro / arm64 macOS: Engine, Resampling,
+Processor and VST3Factory. The actual processor tests cover both context modes
+at 44.1/48 kHz, equal PDC, block partitioning, reset/replay, state fork through
+a mode change, digital-zero sleep/wake, stem reconstruction, parameter recall,
+editor creation, other supported host rates, unsupported-rate bypass, and
+packaged VST3 unpaced prefetch/offline parity. Inference tests need CPU JIT
+permissions; the development execution sandbox blocks OpenVINO's code generator.
+
+The unchanged full waveform graph is partitioned into analysis, mask and
+synthesis. Every neural initializer in the mask partition was verified byte
+for byte against the original ONNX graph. Only the mask graph uses OpenVINO
+CPU FP32; the DSP partitions use ONNX Runtime. Both crops match the original
+full graph within 8e-8 peak amplitude in a separate runtime probe.
+
+The existing independent NumPy FFT / SciPy polyphase reconstruction passes
+against the new native renderer, with peak errors below 1.9e-7 including
+24-bit output quantization. 257/4097-sample host blocks, clean-plus-residual
+reconstruction, and paced 48 kHz realtime vs offline checks pass for both modes.
+Both paced renders have **zero late and dropped hops**. Their maximum measured
+worker packet times were 336.4 ms and 325.8 ms, within the roughly 366 ms budget.
+These are synthetic-fixture implementation checks, not new subjective speech
+quality ratings.
+
+PDC and tail are unchanged: 73,728 samples at 44.1 kHz; 82,560 samples / 1,720 ms
+at 48 kHz, with a 191,800-sample reported tail at 48 kHz. CPU savings do not
+remove the model's context/lookahead requirements. The default neural thread
+count is now two. Independent true stereo costs two network calls and may
+need four threads or offline processing on this development machine.
+
+The new three-second 48 kHz render uses 4.617 process CPU seconds versus 8.589
+for the saved 0.6 executable, with identical input and PDC flush. The outputs
+differ by one 24-bit LSB at most. See performance.md for the concurrent-load
+limits and the distinction between wall time and total CPU work.
+
+Reports are in `validation/uvr-0.7-macos-arm64.json`,
+`validation/uvr-comparison-0.7-macos-arm64.json`,
+`validation/uvr-runtime-0.7-macos-arm64.json`, and
+`validation/uvr-concurrency-0.7-macos-arm64.json`. Windows and Linux/13700KF
+execution remain unverified here.
+
+Earlier validation below describes historical versions.
+
+---
+
 # UVR comparison 0.6 validation — 2026-10-23
 
 Platform: M3 Pro, arm64 macOS. Float32 ONNX Runtime CPU, four inference threads.

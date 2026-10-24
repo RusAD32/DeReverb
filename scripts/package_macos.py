@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build/macos-release-arm64"
-NAME = "DeReverb-0.6.0-macos-arm64-uvr-comparison"
+NAME = "DeReverb-0.7.0-macos-arm64-optimized-cpu"
 
 
 def main():
@@ -23,8 +23,9 @@ def main():
     for filename in ["README.md", "THIRD_PARTY_NOTICES.md", "validation.md", "model-evaluation.md", "performance.md"]:
         shutil.copyfile(ROOT / filename, stage / filename)
     shutil.copytree(ROOT / "Licenses", stage / "Licenses")
-    shutil.copyfile(ROOT / "validation/uvr-0.6-macos-arm64.json", stage / "uvr-validation.json")
+    shutil.copyfile(ROOT / "validation/uvr-0.7-macos-arm64.json", stage / "uvr-validation.json")
     shutil.copyfile(ROOT / "Models/uvr_dereverb_manifest.json", stage / "uvr_dereverb_manifest.json")
+    shutil.copyfile(ROOT / "Models/uvr_pipeline_manifest.json", stage / "uvr_pipeline_manifest.json")
     subprocess.run(["codesign", "--verify", "--deep", "--strict", str(plugin)], check=True)
     # Loading the relocated bundle catches missing runtime libraries and rpaths.
     subprocess.run([str(BUILD / "DeReverbVST3FactoryTests"), str(plugin / "Contents/MacOS/DeReverb")], check=True)

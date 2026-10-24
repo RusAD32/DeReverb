@@ -3,7 +3,7 @@
 #include "SelectableBackend.h"
 #if DEREVERB_UVR_PROTOTYPE
 #include <DeReverbUvrModel.h>
-#include "UvrBackend.h"
+#include "UvrModelFactory.h"
 #endif
 
 namespace
@@ -18,7 +18,7 @@ public:
         subtitle.setText ("SPEECH CLEANUP  /  CPU PROTOTYPE", juce::dontSendNotification);
         subtitle.setColour (juce::Label::textColourId, juce::Colour (0xff9caebf));
 #if DEREVERB_UVR_PROTOTYPE
-        description.setText ("UVR De-Reverb  /  Context comparison  /  v0.6", juce::dontSendNotification);
+        description.setText (juce::String ("UVR / ") + dereverb::uvrRuntimeName() + " / v0.7", juce::dontSendNotification);
 #else
         description.setText ("DPDFNet / CPU prototype", juce::dontSendNotification);
 #endif
@@ -183,9 +183,7 @@ void DeReverbProcessor::prepareToPlay (double rate, int blockSize)
         engine = std::make_unique<dereverb::HostRateEngine> ([this]
         {
 #if DEREVERB_UVR_PROTOTYPE
-            return dereverb::makeUvr (DeReverbUvrModel::uvr_dereverb_44100_wave_onnx,
-                static_cast<std::size_t> (DeReverbUvrModel::uvr_dereverb_44100_wave_onnxSize),
-                [this] { return static_cast<int> (mode->load()); });
+            return dereverb::makeEmbeddedUvr ([this] { return static_cast<int> (mode->load()); });
 #else
             return dereverb::makeSelectableBackend (
                 dereverb::makeDpdfNet2 (DeReverbModel::dpdfnet2_48khz_hr_onnx,

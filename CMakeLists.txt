@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(DeReverb VERSION 0.6.0 LANGUAGES C CXX)
+project(DeReverb VERSION 0.7.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -15,9 +15,29 @@ set_property(CACHE DEREVERB_INFERENCE_THREADS PROPERTY STRINGS 1 2 4)
 if(NOT DEREVERB_INFERENCE_THREADS MATCHES "^(1|2|4)$")
     message(FATAL_ERROR "DEREVERB_INFERENCE_THREADS must be 1, 2 or 4")
 endif()
-set(DEREVERB_UVR_THREADS "4" CACHE STRING "UVR threads per session: 1, 2 or 4")
+option(DEREVERB_UVR_OPENVINO "Run the UVR neural network on OpenVINO CPU FP32" ON)
+set(DEREVERB_UVR_THREAD_DEFAULT 4)
+if(DEREVERB_UVR_OPENVINO)
+    set(DEREVERB_UVR_THREAD_DEFAULT 2)
+endif()
+set(DEREVERB_UVR_THREADS "${DEREVERB_UVR_THREAD_DEFAULT}" CACHE STRING "UVR threads per session: 1, 2 or 4")
 if(NOT DEREVERB_UVR_THREADS MATCHES "^(1|2|4)$")
     message(FATAL_ERROR "DEREVERB_UVR_THREADS must be 1, 2 or 4")
+endif()
+set(OPENVINO_ROOT "" CACHE PATH "Pinned native OpenVINO SDK")
+if(DEREVERB_UVR_PROTOTYPE AND DEREVERB_UVR_OPENVINO)
+    if(NOT OPENVINO_ROOT AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Dependencies/openvino-path.txt")
+        file(STRINGS "Dependencies/openvino-path.txt" OPENVINO_ROOT LIMIT_COUNT 1)
+    endif()
+    if(NOT EXISTS "${OPENVINO_ROOT}/cmake/OpenVINOConfig.cmake")
+        message(FATAL_ERROR "Run python3 scripts/fetch_openvino.py first, or set OPENVINO_ROOT")
+    endif()
+    find_package(OpenVINO 2026.4.1 EXACT REQUIRED COMPONENTS Runtime PATHS "${OPENVINO_ROOT}/cmake" NO_DEFAULT_PATH)
+    foreach(part analysis mask synthesis)
+        if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Models/uvr_${part}.onnx")
+            message(FATAL_ERROR "Run scripts/split_uvr_model.py after exporting the UVR model")
+        endif()
+    endforeach()
 endif()
 set(JUCE_PATH "" CACHE PATH "Optional JUCE 8.0.12 source tree")
 if(NOT JUCE_PATH AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../JUCE-8.0.12/CMakeLists.txt")
@@ -71,11 +91,15 @@ else()
 endif()
 set_target_properties(onnxruntime PROPERTIES IMPORTED_LOCATION "${ORT_LIBRARY}")
 
-add_library(DeReverbDSP STATIC Source/DpdfNetBackend.cpp Source/UvrBackend.cpp Source/SelectableBackend.cpp Source/StreamingEngine.cpp Source/HostRateEngine.cpp
+add_library(DeReverbDSP STATIC Source/DpdfNetBackend.cpp Source/UvrBackend.cpp Source/UvrInference.cpp Source/SelectableBackend.cpp Source/StreamingEngine.cpp Source/HostRateEngine.cpp
     Dependencies/kissfft/kiss_fft.c Dependencies/kissfft/kiss_fftr.c)
 target_include_directories(DeReverbDSP PUBLIC Source PRIVATE Dependencies/kissfft)
 target_link_libraries(DeReverbDSP PUBLIC onnxruntime DeReverbR8brain)
 target_compile_definitions(DeReverbDSP PRIVATE DEREVERB_INFERENCE_THREADS=${DEREVERB_INFERENCE_THREADS} DEREVERB_UVR_THREADS=${DEREVERB_UVR_THREADS})
+if(DEREVERB_UVR_PROTOTYPE AND DEREVERB_UVR_OPENVINO)
+    target_link_libraries(DeReverbDSP PUBLIC openvino::runtime)
+    target_compile_definitions(DeReverbDSP PUBLIC DEREVERB_UVR_OPENVINO=1)
+endif()
 if(UNIX)
     find_package(Threads REQUIRED)
     target_link_libraries(DeReverbDSP PUBLIC Threads::Threads)
@@ -99,8 +123,12 @@ juce_generate_juce_header(DeReverb)
 juce_add_binary_data(DeReverbModel NAMESPACE DeReverbModel HEADER_NAME DeReverbModel.h
     SOURCES Models/dpdfnet2_48khz_hr.onnx Models/dpdfnet8_48khz_hr.onnx)
 if(DEREVERB_UVR_PROTOTYPE)
-    juce_add_binary_data(DeReverbUvrModel NAMESPACE DeReverbUvrModel HEADER_NAME DeReverbUvrModel.h
-        SOURCES Models/uvr_dereverb_44100_wave.onnx)
+    if(DEREVERB_UVR_OPENVINO)
+        set(UVR_ASSETS Models/uvr_analysis.onnx Models/uvr_mask.onnx Models/uvr_synthesis.onnx)
+    else()
+        set(UVR_ASSETS Models/uvr_dereverb_44100_wave.onnx)
+    endif()
+    juce_add_binary_data(DeReverbUvrModel NAMESPACE DeReverbUvrModel HEADER_NAME DeReverbUvrModel.h SOURCES ${UVR_ASSETS})
     target_link_libraries(DeReverb PRIVATE DeReverbUvrModel)
     target_compile_definitions(DeReverb PUBLIC DEREVERB_UVR_PROTOTYPE=1)
 endif()
@@ -111,8 +139,24 @@ target_link_libraries(DeReverb PRIVATE DeReverbDSP DeReverbModel juce::juce_audi
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 include(cmake/PrefetchClient.cmake)
 
-file(GLOB DEREVERB_LICENSE_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Licenses/*")
+file(GLOB_RECURSE DEREVERB_LICENSE_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Licenses/*")
+if(DEREVERB_UVR_PROTOTYPE AND DEREVERB_UVR_OPENVINO)
+    file(GLOB OPENVINO_RUNTIME_LIBS
+        "${OPENVINO_ROOT}/libs/libopenvino.*" "${OPENVINO_ROOT}/libs/openvino.dll"
+        "${OPENVINO_ROOT}/libs/*openvino_onnx_frontend*" "${OPENVINO_ROOT}/libs/*openvino_ir_frontend*"
+        "${OPENVINO_ROOT}/libs/*cpu_plugin*" "${OPENVINO_ROOT}/libs/libtbb*"
+        "${OPENVINO_ROOT}/libs/tbb*.dll" "${OPENVINO_ROOT}/libs/libhwloc*" "${OPENVINO_ROOT}/libs/hwloc*.dll")
+endif()
 foreach(target DeReverb_VST3 DeReverb_Standalone)
+    set(OPENVINO_COPY_COMMANDS)
+    if(APPLE)
+        set(OPENVINO_DEST "$<TARGET_BUNDLE_DIR:${target}>/Contents/Frameworks")
+    else()
+        set(OPENVINO_DEST "$<TARGET_FILE_DIR:${target}>")
+    endif()
+    foreach(library IN LISTS OPENVINO_RUNTIME_LIBS)
+        list(APPEND OPENVINO_COPY_COMMANDS COMMAND ${CMAKE_COMMAND} -E copy_if_different "${library}" "${OPENVINO_DEST}/")
+    endforeach()
     set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${DEREVERB_LICENSE_FILES})
     if(APPLE)
         # Ship the native runtime inside both bundles. Never rely on the build
@@ -130,16 +174,19 @@ foreach(target DeReverb_VST3 DeReverb_Standalone)
                 "$<TARGET_BUNDLE_DIR:${target}>/Contents/Resources/Licenses/ONNXRuntime-ThirdPartyNotices.txt"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ONNXRUNTIME_ROOT}/LICENSE"
                 "$<TARGET_BUNDLE_DIR:${target}>/Contents/Resources/Licenses/ONNXRuntime-MIT.txt"
-            COMMAND /usr/bin/codesign --force --deep --sign - "$<TARGET_BUNDLE_DIR:${target}>"
+            ${OPENVINO_COPY_COMMANDS}
+            COMMAND /usr/bin/codesign --force --sign - "$<TARGET_BUNDLE_DIR:${target}>"
             VERBATIM)
     elseif(WIN32)
         add_custom_command(TARGET ${target} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ORT_LIBRARY}" "$<TARGET_FILE_DIR:${target}>"
+            ${OPENVINO_COPY_COMMANDS}
             VERBATIM)
     else()
         set_property(TARGET ${target} PROPERTY BUILD_RPATH "$ORIGIN")
         add_custom_command(TARGET ${target} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ORT_LIBRARY}" "$<TARGET_FILE_DIR:${target}>/libonnxruntime.so.1"
+            ${OPENVINO_COPY_COMMANDS}
             VERBATIM)
     endif()
 endforeach()

@@ -1,5 +1,5 @@
 #include "UvrBackend.h"
-#include <onnxruntime_cxx_api.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -15,41 +15,13 @@ constexpr int inputSize = 159 * frame + 2 * margin;
 constexpr int outputSize = block + frame;
 constexpr int intrinsic = 3 * block;
 
-Ort::Env& environment()
-{
-    static Ort::Env env (ORT_LOGGING_LEVEL_WARNING, "DeReverb UVR");
-    static const auto disabled = [&] { env.DisableTelemetryEvents(); return true; }();
-    (void) disabled;
-    return env;
-}
-
-Ort::SessionOptions options (int threads)
-{
-    if (threads == 0) threads = DEREVERB_UVR_THREADS;
-    if (threads != 1 && threads != 2 && threads != 4)
-        throw std::runtime_error ("Inference threads must be 1, 2 or 4");
-    Ort::SessionOptions opts;
-    opts.SetIntraOpNumThreads (threads);
-    opts.SetInterOpNumThreads (1);
-    opts.SetGraphOptimizationLevel (GraphOptimizationLevel::ORT_ENABLE_ALL);
-    opts.AddConfigEntry ("session.intra_op.allow_spinning", "0");
-    opts.AddConfigEntry ("session.inter_op.allow_spinning", "0");
-    return opts;
-}
-
 class UvrBackend final : public EnhancementBackend
 {
 public:
-    UvrBackend (const void* model, std::size_t bytes, std::function<int()> selection, int threads)
-        : session (environment(), model, bytes, options (threads)),
-          memory (Ort::MemoryInfo::CreateCpu (OrtArenaAllocator, OrtMemTypeDefault)),
+    UvrBackend (UvrModelData models, std::function<int()> selection, int threads)
+        : inference (models, threads),
           selected (std::move (selection)), history (10 * block), wave (inputSize), prediction (outputSize), previousTail (frame), cleanBlock (block)
     {
-        if (session.GetInputCount() != 2 || session.GetOutputCount() != 1)
-            throw std::runtime_error ("Unexpected UVR waveform graph interface");
-        const std::vector<int64_t> expected { 1, inputSize };
-        if (session.GetInputTypeInfo (0).GetTensorTypeAndShapeInfo().GetShape() != expected)
-            throw std::runtime_error ("Unexpected UVR waveform window size");
         description = { "UVR De-Reverb 44.1 kHz (CPU A/B)", 44100, hop,
                         intrinsic, block, 160 * frame + 2 * margin };
         reset();
@@ -111,16 +83,7 @@ public:
         }
         if (nonzero)
         {
-            const std::array<int64_t, 2> inputShape { 1, inputSize }, outputShape { 1, outputSize };
-            const std::array<int64_t, 1> cropShape { 1 };
-            std::array<Ort::Value, 2> inputs {
-                Ort::Value::CreateTensor<float> (memory, wave.data(), wave.size(), inputShape.data(), 2),
-                Ort::Value::CreateTensor<int64_t> (memory, &crop, 1, cropShape.data(), 1)
-            };
-            auto result = Ort::Value::CreateTensor<float> (memory, prediction.data(), prediction.size(), outputShape.data(), 2);
-            const char* names[] { "wave", "crop" };
-            const char* outNames[] { "clean" };
-            session.Run (Ort::RunOptions { nullptr }, names, inputs.data(), 2, outNames, &result, 1);
+            inference.run (wave.data(), crop, prediction.data());
         }
         else std::fill (prediction.begin(), prediction.end(), 0.0f);
         for (int i = 0; i < outputSize; ++i)
@@ -141,8 +104,7 @@ public:
     }
 
 private:
-    Ort::Session session;
-    Ort::MemoryInfo memory;
+    UvrInference inference;
     BackendInfo description;
     std::function<int()> selected;
     std::vector<float> history, wave, prediction, previousTail, cleanBlock;
@@ -153,9 +115,9 @@ private:
 
 int defaultUvrThreads() noexcept { return DEREVERB_UVR_THREADS; }
 
-std::unique_ptr<EnhancementBackend> makeUvr (const void* model, std::size_t bytes,
+std::unique_ptr<EnhancementBackend> makeUvr (UvrModelData models,
                                            std::function<int()> mode, int threads)
 {
-    return std::make_unique<UvrBackend> (model, bytes, std::move (mode), threads);
+    return std::make_unique<UvrBackend> (models, std::move (mode), threads);
 }
 }

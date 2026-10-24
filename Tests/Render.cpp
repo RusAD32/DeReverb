@@ -2,7 +2,7 @@
 #include <DeReverbModel.h>
 #if DEREVERB_UVR_PROTOTYPE
 #include <DeReverbUvrModel.h>
-#include "UvrBackend.h"
+#include "UvrModelFactory.h"
 #endif
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <chrono>
@@ -66,9 +66,7 @@ int main (int argc, char** argv)
             std::unique_ptr<dereverb::EnhancementBackend> backend;
 #if DEREVERB_UVR_PROTOTYPE
             if (variant == 112 || variant == 64)
-                backend = dereverb::makeUvr (DeReverbUvrModel::uvr_dereverb_44100_wave_onnx,
-                    static_cast<std::size_t> (DeReverbUvrModel::uvr_dereverb_44100_wave_onnxSize),
-                    [variant] { return variant == 112 ? 0 : 1; }, threads);
+                backend = dereverb::makeEmbeddedUvr ([variant] { return variant == 112 ? 0 : 1; }, threads);
             else
 #endif
             backend = variant == 2
