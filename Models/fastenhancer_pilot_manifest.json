@@ -1,0 +1,71 @@
+{
+  "source_commit": "85d98a689a85b956dec384f258b075859ca50263",
+  "sample_rate": 48000,
+  "fft_size": 1024,
+  "hop_size": 512,
+  "graph_interface": "One complex spectrum frame and three external GRU states; float32 CPU.",
+  "checkpoints": [
+    {
+      "checkpoint": "Dependencies/fastenhancer-evaluation/checkpoints/fastenhancer_s_48khz_dereverb_best_step001900.pt",
+      "checkpoint_sha256": "a20e4713e8a79baf77b1d720b8a519c1aa25dacdfa09e4f4e1071c59acb682ba",
+      "step": 1900,
+      "deployment_parameters": 207282,
+      "onnx": "Models/fastenhancer_s_48khz_dereverb_best_step001900.onnx",
+      "onnx_sha256": "ab4123d51d4d075fa1b3a588f0bcb6c8eacf9293da8ecec0866f9dca804387d1",
+      "onnx_bytes": 873417,
+      "state_shapes": [
+        [
+          1,
+          48,
+          48
+        ],
+        [
+          1,
+          48,
+          48
+        ],
+        [
+          1,
+          48,
+          48
+        ]
+      ]
+    },
+    {
+      "checkpoint": "Dependencies/fastenhancer-evaluation/checkpoints/fastenhancer_s_48khz_dereverb_latest_step128000.pt",
+      "checkpoint_sha256": "0df99cb1587b3334b1739ed90e35119739585e1cbff340f9ffbb811868d04ef8",
+      "step": 128000,
+      "deployment_parameters": 207282,
+      "onnx": "Models/fastenhancer_s_48khz_dereverb_latest_step128000.onnx",
+      "onnx_sha256": "cfe30c59843ec6d3f563eb3d01ee7374cb8ad6adb267af64f4122106a9da0525",
+      "onnx_bytes": 873417,
+      "state_shapes": [
+        [
+          1,
+          48,
+          48
+        ],
+        [
+          1,
+          48,
+          48
+        ],
+        [
+          1,
+          48,
+          48
+        ]
+      ]
+    }
+  ],
+  "architecture_config_sha256": "798009abfcc34ccdceaf88edf247f45dd98d0f5a2547ed3a1a317ebb03c01e7a",
+  "initial_checkpoint_sha256": "036bc9bec07439a205e31cca4762c9051793c27e00d7741bd5240756383a6218",
+  "spectrum_input_shape": [
+    1,
+    513,
+    1,
+    2
+  ],
+  "spectrum_input": "Uncompressed real/imaginary STFT frame; model handles compression internally.",
+  "window": "periodic Hann, n_fft=win_size=1024, hop=512, unnormalized FFT; centered-reference framing"
+}

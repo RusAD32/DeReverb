@@ -1,3 +1,108 @@
+# Trained FastEnhancer checkpoint comparison — 2026-10-24
+
+Both user checkpoints use the same 48 kHz Small architecture. The best file is
+from update 1,900; latest is from update 128,000. Every tensor is finite; all
+144 model-state tensors differ between the files. The saved best loss is
+0.0308092 in both. Source revision and architecture configuration are verified
+against their embedded training contracts. The downloaded original 48 kHz
+initialization checkpoint also matches the recorded SHA256 exactly.
+
+Each model has 209,683 training parameters, or **207,282 deployment parameters**
+after the author's weight-normalization removal and BatchNorm folding. Each
+exported FP32 spec-to-spec ONNX graph is **873,417 bytes**. File sizes of the
+full checkpoints (8/23 MB) include training state and provenance and must not
+be treated as inference weight sizes.
+
+Candidate reference inference; the VST remains on its existing model.
+
+M3 Pro / arm64 macOS, mono 48 kHz, the same three-second synthetic nonzero
+input, median of three warm processing runs:
+
+| Model | Neural threads | CPU ms per audio second | Wall RTF |
+|---|---:|---:|---:|
+| FastEnhancer Best, step 1,900 | 1 | 53.0 | 0.053 |
+| FastEnhancer Latest, step 128,000 | 1 | 53.0 | 0.053 |
+| DPDFNet-2 | 1 | 115.6 | 0.116 |
+| DPDFNet-8 | 1 | 310.4 | 0.310 |
+| UVR-0.7-112 | 2 | 1499.2 | 0.774 |
+| UVR-0.7-64 | 2 | 1503.4 | 0.777 |
+| UVR-0.6 | 4 | 2856.2 | 0.744 |
+
+FastEnhancer uses Python/ONNX frame calls plus PyTorch STFT/ISTFT in this
+reference; DPDFNet/UVR use the existing native renderer including its PDC flush.
+Model/session loading is excluded from processing timers. These are deployment
+feasibility comparisons across these implementations, not architecture lower
+bounds or REAPER CPU percentages. Both trained checkpoints have effectively
+the same cost: about **2x less CPU than DPDFNet-2**, **6x less than DPDFNet-8**,
+and **28x less than optimized UVR** on this fixture. Native C++ integration of
+FastEnhancer is pending.
+
+The exporter carries all three GRU states between frames: each is float32
+[1,48,48], totaling 27,648 bytes. Batch/streaming PyTorch-vs-ONNX waveform errors
+are below 5e-7 across the tested 1/2/4-thread settings. One thread gives the
+lowest total CPU use; typical network frames cost about 0.54 ms for a 10.667 ms
+hop budget. More threads offer little wall-time benefit and increase CPU work.
+The 1,024-sample analysis window is 21.33 ms; this model needs no UVR-style
+multi-second context buffer. Actual VST PDC still requires adapter/alignment
+validation and is not measured by this reference benchmark.
+
+## Speech quality smoke test
+
+Three EARS demonstration speakers, each with dry input, a direct-plus-three-
+early-echo RIR, and a diffuse-tail room RIR: nine conditions. Speech is cropped
+to four seconds, faded, peak-normalized to 0.18 and followed by one second of
+silence. No noise is added. Every model receives the same signals. These are
+out-of-corpus, artificial-room checks rather than the training validation set.
+SI-SDR measures waveform similarity with its standard gain projection; it is
+not a listening score. Main scores do not automatically time-align outputs.
+
+| Check | Initial denoiser | Best | Latest |
+|---|---:|---:|---:|
+| Dry speech SI-SDR, dB (higher preserves waveform better) | 49.10 | 24.38 | 1.95 |
+| Early-echo SI-SDR improvement, dB | -0.00 | -0.57 | -6.61 |
+| Room-tail SI-SDR improvement, dB | -0.54 | +0.37 | -6.44 |
+
+`latest` introduces substantial dry-speech error; `best` preserves it better
+but has no consistent dereverb improvement in these six wet cases. The same
+behavior occurs in PyTorch reference inference, which numerically matches the
+streaming export. A dry-level sweep at peaks 0.05/0.18/0.5 and a ±2,048-sample
+correlation-lag check leave this concern unresolved: simple gain or delay
+compensation does not explain latest's errors. Keep both files; best is the
+safer listening candidate. The current results do not establish a production-
+ready dereverberator. One example improves at high RMS in an additional RMS
+sweep, but latest remains poor on the other two. Training-specific preprocessing
+is unverified: the custom adapter/evaluation code was not provided, so replaying
+these signals through that exact path is important before attributing a cause.
+
+The training contract records 25% identity examples and 32 validation examples;
+the actual manifest/pairs and validation report were not supplied here. A useful
+next check is to replay these saved dry/early/room WAVs through the training
+machine's evaluation path, then audit the validation coverage and actual target
+alignment/gains before extending training or selecting latest by update count.
+
+## Reproduction and local artifacts
+
+- Descriptive checkpoint copies: `Dependencies/fastenhancer-evaluation/checkpoints/`.
+- Reusable ONNX exports and hashes: `Models/fastenhancer_pilot_manifest.json`.
+- All results: `validation/fastenhancer-pilot-comparison-2026-10-24.json`.
+- Listening WAVs: `validation-output/fastenhancer-comparison/`.
+- Export/streaming benchmark: `scripts/benchmark_fastenhancer_checkpoints.py`.
+- Native comparisons, synthetic RIR recipe and diagnostics: `scripts/compare_fastenhancer_audio.py`.
+
+The checkpoint benchmark downloads the pinned author source if absent. Supply
+`--config` with the exact training architecture YAML and `--checkpoints` with
+the desired local files. Dependencies are pinned in
+`scripts/requirements-fastenhancer-benchmark.txt`. The comparison script's defaults use the renamed
+copies and original release config downloaded into Dependencies. Its native
+UVR calls need the same CPU JIT permissions as the current plugin. EARS demo
+speech is CC BY-NC 4.0, used only for local evaluation; WAVs are separate from
+the plugin and are not pushed to the repository. Attribution and modifications
+are recorded in the listening folder's SOURCES.txt.
+
+Earlier plugin measurements below remain unchanged.
+
+---
+
 # CPU performance — optimized FP32 prototype 0.7
 
 Version 0.7 keeps the same weights and context windows, partitions the ONNX
