@@ -391,3 +391,91 @@ Run `scripts/check_fastenhancer_refinement.py`, followed by
 in the pinned benchmark environment after generating the checkpoint exports and
 the previous comparison fixtures. Local listening WAVs and the listening ZIP in
 `build/package/` contain EARS CC BY-NC 4.0 material and are excluded from Git.
+
+## Completed FastEnhancer training — 2026-10-25
+
+Evaluated Downloads `best (1).pt` (step 103000, SHA256
+`2d8a4e5a95477c68db361d09de3f6623e0e3cfe2395f99425a57e9f07758612f`)
+and `latest (1).pt` (step 128000, SHA256
+`c90bc39f9e82c2948485c6e50061432e5d4ba10695dffbc06fe66e7cdb4323b3`).
+Frozen descriptive copies are in
+`Dependencies/fastenhancer-evaluation/checkpoints/refinement_full_2026-10-25_seed24680/`.
+Both strictly load into the same architecture, have finite weights, and pass
+full-waveform PyTorch versus one-frame-stateful ONNX checks at 1/2/4 threads.
+Maximum waveform disagreement in the export fixture is below 1.1e-7.
+Both remain 209683 training / 207282 deployment parameters and 873417-byte
+FP32 ONNX files. The 27.6/30.7 MB checkpoint sizes include optimizer/RNG/training
+history, rather than representing a larger deployment network.
+
+Local M3 Pro CPU measurements include STFT/ISTFT and Python frame-call overhead,
+mono 48 kHz, three timed repetitions of three seconds after warmup. These short
+measurements do not establish realtime deadlines, plugin latency, or REAPER CPU
+percentages on Intel. Core model cost is unchanged from preliminary checkpoints.
+
+| Checkpoint | Threads | Wall seconds / audio second | CPU seconds / audio second |
+|---|---:|---:|---:|
+| Best 103000 | 1 | 0.0525 | 0.0525 |
+| Latest 128000 | 1 | 0.0528 | 0.0528 |
+| Best 103000 | 2 | 0.0502 | 0.0791 |
+| Latest 128000 | 2 | 0.0501 | 0.0788 |
+| Best 103000 | 4 | 0.0561 | 0.1133 |
+| Latest 128000 | 4 | 0.0565 | 0.1140 |
+
+At one thread, network-frame p95 is 0.59/0.60 ms for best/latest, against a
+10.67 ms audio hop. One thread remains the CPU-efficient choice here. Archived
+measurements of the earlier FastEnhancer checkpoints are approximately
+0.053–0.054 CPU-seconds/audio-second; this is a historical comparison, not an
+interleaved timing experiment. No plugin code was changed or installed.
+
+Quality uses the exact same 45 saved fixtures from October 24, without
+regenerating or changing reference/input WAVs. Earlier models' outputs are
+retained; the two full-cycle models are run anew with reset state per case.
+Source hashes remain absent from the supplied training manifest. As before,
+these are synthetic-room smoke tests, not real-room validation or listening.
+No new official validation report was supplied with these weights; the earlier
+initial/best validation results must not be attributed to these checkpoints.
+
+Mean STOI on the six additional speakers, higher is better:
+
+| Condition | Input | Preliminary latest 15000 | Full best 103000 | Full latest 128000 |
+|---|---:|---:|---:|---:|
+| Dry, normal | 1.000 | 0.989 | 0.991 | 0.991 |
+| Dry, quiet | 1.000 | 0.989 | 0.991 | 0.990 |
+| Dry, loud | 1.000 | 0.986 | 0.990 | 0.991 |
+| Early echoes | 0.907 | 0.882 | 0.881 | 0.885 |
+| Short room | 0.881 | 0.863 | 0.862 | 0.862 |
+| Long room | 0.720 | 0.762 | 0.764 | 0.766 |
+
+The additional training gives modest intelligibility-proxy gains, particularly
+on loud dry speech, rather than a consistent improvement in dereverberation.
+Early/short-room output remains below the unprocessed input on STOI. On the
+three original speakers, room STOI is 0.767/0.772 versus preliminary latest
+0.770 and current UVR 0.806. No confidence intervals or subjective preferences
+are inferred from these small differences.
+
+Waveform/spectral tradeoffs remain: on the six extra speakers, full best/latest
+dry normal SI-SDR is 19.54/17.96 dB, versus preliminary latest 18.98 dB;
+quiet dry is 21.70/18.58 versus 18.95 dB. On the original three speakers, dry
+SI-SDR falls to 16.42/15.91 from 19.57 dB. Full latest improves early STOI a
+little, but early SI-SDR remains about 5 dB below input. High dry STOI alone
+does not establish transparent sound. Phase-sensitive SI-SDR alone also does
+not establish perceived quality.
+
+Keep both final checkpoints: latest has a slight edge in wet STOI, while best
+preserves quiet dry speech better in waveform/spectral measures. There is no
+clear overall winner. More steps alone are not supported as a remedy for the
+generalization gap. Audit the refinement adapter/target definition against
+deployment, and validate on more early-reflection and real-room pairs before
+planning another run. The stored best loss improves only from 0.0248384 at the
+preliminary checkpoint to 0.0241511 (2.8%); it is not a substitute for external
+quality assessment. Contract metadata still specifies a 48000-update schedule;
+both final scheduler states and last timing rows show LR 2e-7. This is an
+observation, not evidence of a scheduler bug.
+
+Reproduce with `scripts/benchmark_fastenhancer_checkpoints.py` using the frozen
+copies and `--output validation-output/fastenhancer-full-2026-10-25/exports`,
+then `scripts/evaluate_fastenhancer_full.py`, then
+`scripts/score_fastenhancer_refinement.py --output validation-output/fastenhancer-full-2026-10-25`.
+Detailed report: `validation/fastenhancer-full-comparison-2026-10-25.json`.
+Listening ZIP: `build/package/FastEnhancer-full-listening-2026-10-25.zip`.
+Checkpoints and EARS CC BY-NC 4.0 audio stay local and are excluded from Git.
