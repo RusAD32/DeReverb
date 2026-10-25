@@ -1,6 +1,9 @@
 #include "PluginProcessor.h"
 #include <DeReverbModel.h>
 #include "SelectableBackend.h"
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+#include "FastEnhancerModelFactory.h"
+#endif
 #if DEREVERB_UVR_PROTOTYPE
 #include "UvrModelFactory.h"
 #include <DeReverbUvrModel.h>
@@ -128,21 +131,26 @@ void testRealModelStateFork()
         int mode = scenario == 1 ? 1 : 0;
         const auto makeBackend = [&]
         {
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+            return dereverb::makeEmbeddedFastEnhancer ([&] { return mode; });
+#else
             return dereverb::makeSelectableBackend (
                 dereverb::makeDpdfNet2 (DeReverbModel::dpdfnet2_48khz_hr_onnx,
                     static_cast<std::size_t> (DeReverbModel::dpdfnet2_48khz_hr_onnxSize)),
                 dereverb::makeDpdfNet (DeReverbModel::dpdfnet8_48khz_hr_onnx,
                     static_cast<std::size_t> (DeReverbModel::dpdfnet8_48khz_hr_onnxSize), 8), [&] { return mode; });
+#endif
         };
         auto left = makeBackend(), rightReference = makeBackend(), forked = makeBackend();
-        std::vector<float> input (480), rightInput (480), output (480), expected (480), actual (480);
+        const auto hop = left->info().hopSize;
+        std::vector<float> input (hop), rightInput (hop), output (hop), expected (hop), actual (hop);
         for (int frame = 0; frame < 100; ++frame)
         {
             if (scenario == 2 && frame == 15) mode = 1;
             if (frame == 50) require (forked->copyStateFrom (*left), "Could not copy actual selectable model state");
-            for (int i = 0; i < 480; ++i)
+            for (int i = 0; i < hop; ++i)
             {
-                input[static_cast<std::size_t> (i)] = static_cast<float> (0.1 * std::sin (0.031 * (frame * 480 + i)));
+                input[static_cast<std::size_t> (i)] = static_cast<float> (0.1 * std::sin (0.031 * (frame * hop + i)));
                 rightInput[static_cast<std::size_t> (i)] = input[static_cast<std::size_t> (i)]
                     + (frame >= 50 && frame < 80 ? 0.02f : 0.0f);
             }
@@ -320,11 +328,15 @@ void testRepeatPlayback()
         // independently of its selectable-backend wrapper.
         dereverb::HostRateEngine reference ([mode]
         {
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+            return dereverb::makeEmbeddedFastEnhancerModel (mode);
+#else
             return mode == 0
                 ? dereverb::makeDpdfNet2 (DeReverbModel::dpdfnet2_48khz_hr_onnx,
                     static_cast<std::size_t> (DeReverbModel::dpdfnet2_48khz_hr_onnxSize))
                 : dereverb::makeDpdfNet (DeReverbModel::dpdfnet8_48khz_hr_onnx,
                     static_cast<std::size_t> (DeReverbModel::dpdfnet8_48khz_hr_onnxSize), 8);
+#endif
         }, 2, rate, false);
         juce::AudioBuffer<float> expected (2, static_cast<int> (first.size()));
         for (int i = 0; i < expected.getNumSamples(); ++i)
@@ -370,7 +382,9 @@ int main()
         processor.setNonRealtime (true);
         processor.prepareToPlay (48000, 257);
         require (processor.isReady(), processor.statusText().toRawUTF8());
-        #if DEREVERB_UVR_PROTOTYPE
+        #if DEREVERB_FASTENHANCER_PROTOTYPE
+        require (processor.getLatencySamples() == 2560, "Expected FastEnhancer 53.33 ms PDC");
+        #elif DEREVERB_UVR_PROTOTYPE
         require (processor.getLatencySamples() > 80000, "Expected UVR latency plus SRC buffering");
 #else
         require (processor.getLatencySamples() == 5760, "Expected fixed 120 ms latency");
@@ -428,8 +442,13 @@ int main()
         {
             processor.prepareToPlay (rate, 257);
             require (processor.isReady(), processor.statusText().toRawUTF8());
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+            require (processor.getLatencySamples() > rate * (2560.0 / 48000.0), "Resampling delay missing from PDC");
+            require (processor.getTailLengthSeconds() > processor.getLatencySamples() / rate + 0.021,
+#else
             require (processor.getLatencySamples() > rate * 0.120, "Resampling delay missing from PDC");
             require (processor.getTailLengthSeconds() > processor.getLatencySamples() / rate + 0.039,
+#endif
                      "Tail duration did not include filter support beyond PDC");
             #if DEREVERB_UVR_PROTOTYPE
             if (rate != 44100)

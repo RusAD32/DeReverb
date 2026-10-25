@@ -58,8 +58,9 @@ public:
         models[static_cast<std::size_t> (target)]->processHop (input, scratch.data());
         // Warm the incoming recurrent model for 300 ms while retaining the
         // existing wet signal, then crossfade for 100 ms. No dry/silent gap.
-        constexpr auto warmup = 30, fade = 10;
         const auto hop = info().hopSize;
+        const auto warmup = (info().sampleRate * 3 / 10 + hop - 1) / hop;
+        const auto fade = (info().sampleRate / 10 + hop - 1) / hop;
         if (transitionHop >= warmup)
             for (int i = 0; i < hop; ++i)
             {

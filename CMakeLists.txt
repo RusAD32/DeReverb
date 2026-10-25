@@ -1,12 +1,27 @@
 cmake_minimum_required(VERSION 3.22)
-project(DeReverb VERSION 0.7.0 LANGUAGES C CXX)
+project(DeReverb VERSION 0.8.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 option(DEREVERB_BUILD_TESTS "Build DSP, processor and inference validation tools" ON)
+option(DEREVERB_FASTENHANCER_PROTOTYPE "Compare full-cycle FastEnhancer checkpoints" ON)
 option(DEREVERB_UVR_PROTOTYPE "Build the UVR context comparison prototype" ON)
+if(DEREVERB_FASTENHANCER_PROTOTYPE)
+    set(DEREVERB_UVR_PROTOTYPE OFF)
+    foreach(model best_103000 latest_128000)
+        if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Models/fastenhancer_${model}.onnx")
+            message(FATAL_ERROR "Run scripts/prepare_fastenhancer_plugin.py, or copy the Models from the 0.8 comparison package")
+        endif()
+    endforeach()
+    file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/Models/fastenhancer_best_103000.onnx" FAST_BEST_SHA)
+    file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/Models/fastenhancer_latest_128000.onnx" FAST_LATEST_SHA)
+    if(NOT FAST_BEST_SHA STREQUAL "ff7df05537b3e517c5bf7f0c09621bd17d3290aaac79d8e226b3a72e7d8d82ca"
+       OR NOT FAST_LATEST_SHA STREQUAL "0a160bc97ff6c0a6ccbd94e439776c796f0b59bd1b42b08b3cc1ed4f97dd000b")
+        message(FATAL_ERROR "FastEnhancer model hashes differ from the benchmarked comparison weights")
+    endif()
+endif()
 if(DEREVERB_UVR_PROTOTYPE AND NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Models/uvr_dereverb_44100_wave.onnx")
     message(FATAL_ERROR "Run scripts/export_uvr_model.py in the development Python environment first")
 endif()
@@ -91,7 +106,7 @@ else()
 endif()
 set_target_properties(onnxruntime PROPERTIES IMPORTED_LOCATION "${ORT_LIBRARY}")
 
-add_library(DeReverbDSP STATIC Source/DpdfNetBackend.cpp Source/UvrBackend.cpp Source/UvrInference.cpp Source/SelectableBackend.cpp Source/StreamingEngine.cpp Source/HostRateEngine.cpp
+add_library(DeReverbDSP STATIC Source/DpdfNetBackend.cpp Source/FastEnhancerBackend.cpp Source/UvrBackend.cpp Source/UvrInference.cpp Source/SelectableBackend.cpp Source/StreamingEngine.cpp Source/HostRateEngine.cpp
     Dependencies/kissfft/kiss_fft.c Dependencies/kissfft/kiss_fftr.c)
 target_include_directories(DeReverbDSP PUBLIC Source PRIVATE Dependencies/kissfft)
 target_link_libraries(DeReverbDSP PUBLIC onnxruntime DeReverbR8brain)
@@ -122,6 +137,12 @@ juce_add_plugin(DeReverb
 juce_generate_juce_header(DeReverb)
 juce_add_binary_data(DeReverbModel NAMESPACE DeReverbModel HEADER_NAME DeReverbModel.h
     SOURCES Models/dpdfnet2_48khz_hr.onnx Models/dpdfnet8_48khz_hr.onnx)
+if(DEREVERB_FASTENHANCER_PROTOTYPE)
+    juce_add_binary_data(DeReverbFastModel NAMESPACE DeReverbFastModel HEADER_NAME DeReverbFastModel.h
+        SOURCES Models/fastenhancer_best_103000.onnx Models/fastenhancer_latest_128000.onnx)
+    target_link_libraries(DeReverb PRIVATE DeReverbFastModel)
+    target_compile_definitions(DeReverbDSP PUBLIC DEREVERB_FASTENHANCER_PROTOTYPE=1)
+endif()
 if(DEREVERB_UVR_PROTOTYPE)
     if(DEREVERB_UVR_OPENVINO)
         set(UVR_ASSETS Models/uvr_analysis.onnx Models/uvr_mask.onnx Models/uvr_synthesis.onnx)
@@ -159,11 +180,17 @@ foreach(target DeReverb_VST3 DeReverb_Standalone)
     endforeach()
     set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${DEREVERB_LICENSE_FILES})
     if(APPLE)
+        set(FRAMEWORK_CLEAN_COMMAND)
+        if(DEREVERB_FASTENHANCER_PROTOTYPE)
+            # A reused 0.7 build directory may contain unused OpenVINO dylibs.
+            set(FRAMEWORK_CLEAN_COMMAND COMMAND ${CMAKE_COMMAND} -E remove_directory "$<TARGET_BUNDLE_DIR:${target}>/Contents/Frameworks")
+        endif()
         # Ship the native runtime inside both bundles. Never rely on the build
         # machine's dependency directory when loading the finished plugin.
         set_property(TARGET ${target} PROPERTY BUILD_WITH_INSTALL_RPATH TRUE)
         set_property(TARGET ${target} PROPERTY INSTALL_RPATH "@loader_path/../Frameworks")
         add_custom_command(TARGET ${target} POST_BUILD
+            ${FRAMEWORK_CLEAN_COMMAND}
             COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_DIR:${target}>/Contents/Frameworks"
             COMMAND ${CMAKE_COMMAND} -E rm -f "$<TARGET_BUNDLE_DIR:${target}>/Contents/Frameworks/libonnxruntime.1.31.0.dylib"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ORT_LIBRARY}"
@@ -202,6 +229,9 @@ if(DEREVERB_BUILD_TESTS)
     set_tests_properties(DeReverb.Resampling PROPERTIES TIMEOUT 180)
     add_executable(DeReverbRender Tests/Render.cpp)
     target_link_libraries(DeReverbRender PRIVATE DeReverbDSP DeReverbModel juce::juce_audio_formats)
+    if(DEREVERB_FASTENHANCER_PROTOTYPE)
+        target_link_libraries(DeReverbRender PRIVATE DeReverbFastModel)
+    endif()
     if(DEREVERB_UVR_PROTOTYPE)
         target_link_libraries(DeReverbRender PRIVATE DeReverbUvrModel)
         target_compile_definitions(DeReverbRender PRIVATE DEREVERB_UVR_PROTOTYPE=1)
@@ -211,6 +241,9 @@ if(DEREVERB_BUILD_TESTS)
     target_include_directories(DeReverbProcessorTests PRIVATE
         "${CMAKE_BINARY_DIR}/DeReverb_artefacts/JuceLibraryCode" "${JUCE_MODULES_DIR}")
     target_link_libraries(DeReverbProcessorTests PRIVATE DeReverb DeReverbDSP DeReverbModel)
+    if(DEREVERB_FASTENHANCER_PROTOTYPE)
+        target_link_libraries(DeReverbProcessorTests PRIVATE DeReverbFastModel)
+    endif()
     if(DEREVERB_UVR_PROTOTYPE)
         target_link_libraries(DeReverbProcessorTests PRIVATE DeReverbUvrModel)
     endif()
@@ -219,6 +252,9 @@ if(DEREVERB_BUILD_TESTS)
     add_executable(DeReverbVST3FactoryTests Tests/VST3FactoryTests.cpp
         "${JUCE_MODULES_DIR}/juce_audio_processors_headless/format_types/VST3_SDK/pluginterfaces/base/coreiids.cpp"
         "${JUCE_MODULES_DIR}/juce_audio_processors_headless/format_types/VST3_SDK/public.sdk/source/vst/vstinitiids.cpp")
+    if(DEREVERB_FASTENHANCER_PROTOTYPE)
+        target_compile_definitions(DeReverbVST3FactoryTests PRIVATE DEREVERB_FASTENHANCER_PROTOTYPE=1)
+    endif()
     target_include_directories(DeReverbVST3FactoryTests SYSTEM PRIVATE
         "${JUCE_MODULES_DIR}/juce_audio_processors_headless/format_types/VST3_SDK")
     if(APPLE)

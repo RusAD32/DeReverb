@@ -1,5 +1,20 @@
 # Third-party notices
 
+## FastEnhancer (0.8 comparison build)
+
+Copyright (c) 2025 AHN Sung Hwan. MIT license.
+<https://github.com/aask1357/fastenhancer>
+
+Source revision: `85d98a689a85b956dec384f258b075859ca50263`.
+Full license: `Licenses/FastEnhancer-MIT.txt`.
+The native C++ frontend adapts the author's periodic Hann STFT/ISTFT and
+explicit recurrent-cache inference contract. The two embedded ONNX exports
+contain user-trained refinement weights at steps 103000/128000. Exact source
+checkpoint and deployed graph SHA256 values are in
+`Models/fastenhancer_manifest.json`. Model training-data licenses remain
+separate from the architecture's MIT license; this is a local comparison build.
+No training or evaluation audio is bundled.
+
 ## DPDFNet
 
 DPDFNet by Daniel Rika, Nino Sapir and Ido Gus / Ceva Inc.

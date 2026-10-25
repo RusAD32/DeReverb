@@ -1,6 +1,9 @@
 #include "PluginProcessor.h"
 #include <DeReverbModel.h>
 #include "SelectableBackend.h"
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+#include "FastEnhancerModelFactory.h"
+#endif
 #if DEREVERB_UVR_PROTOTYPE
 #include <DeReverbUvrModel.h>
 #include "UvrModelFactory.h"
@@ -17,7 +20,9 @@ public:
         title.setFont (juce::Font (juce::FontOptions (30.0f, juce::Font::bold)));
         subtitle.setText ("SPEECH CLEANUP  /  CPU PROTOTYPE", juce::dontSendNotification);
         subtitle.setColour (juce::Label::textColourId, juce::Colour (0xff9caebf));
-#if DEREVERB_UVR_PROTOTYPE
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+        description.setText ("FastEnhancer / 48 kHz / CPU / v0.8", juce::dontSendNotification);
+#elif DEREVERB_UVR_PROTOTYPE
         description.setText (juce::String ("UVR / ") + dereverb::uvrRuntimeName() + " / v0.7", juce::dontSendNotification);
 #else
         description.setText ("DPDFNet / CPU prototype", juce::dontSendNotification);
@@ -33,7 +38,10 @@ public:
         reverb.setTooltip ("Original minus cleaned signal: everything being removed, including noise or voice. Minimum is mute.");
         outputLabel.setText ("Output", juce::dontSendNotification);
         modeLabel.setText ("Mode", juce::dontSendNotification);
-#if DEREVERB_UVR_PROTOTYPE
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+        mode.addItem ("Best checkpoint (step 103000)", 1);
+        mode.addItem ("Latest checkpoint (step 128000)", 2);
+#elif DEREVERB_UVR_PROTOTYPE
         mode.addItem ("112 past + 32 output + 16 future", 1);
         mode.addItem ("64 past + 32 output + 64 future", 2);
 #else
@@ -127,7 +135,9 @@ auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::
         juce::ParameterID { "output", 1 }, "Output", juce::NormalisableRange<float> (-24, 12, 0.1f), 0.0f));
     result.add (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { "mode", 1 }, "Mode",
-#if DEREVERB_UVR_PROTOTYPE
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+        juce::StringArray { "Best (103000)", "Latest (128000)" }, 0));
+#elif DEREVERB_UVR_PROTOTYPE
         juce::StringArray { "112+32+16", "64+32+64" }, 0));
 #else
         juce::StringArray { "Economy", "CPU" }, 0));
@@ -182,7 +192,9 @@ void DeReverbProcessor::prepareToPlay (double rate, int blockSize)
     {
         engine = std::make_unique<dereverb::HostRateEngine> ([this]
         {
-#if DEREVERB_UVR_PROTOTYPE
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+            return dereverb::makeEmbeddedFastEnhancer ([this] { return static_cast<int> (mode->load()); });
+#elif DEREVERB_UVR_PROTOTYPE
             return dereverb::makeEmbeddedUvr ([this] { return static_cast<int> (mode->load()); });
 #else
             return dereverb::makeSelectableBackend (

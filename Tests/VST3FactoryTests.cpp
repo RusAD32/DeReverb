@@ -524,7 +524,13 @@ bool checkComponent (Steinberg::IPluginFactory& factory,
             }
             else
             {
-#if DEREVERB_UVR_PROTOTYPE
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+                const auto latency = processor->getLatencySamples();
+                const auto processingContractOk = (test.rate == 48000 ? latency == 2560
+                    : latency > test.rate * 0.05 && latency < test.rate * 0.15)
+                    && processor->getTailSamples() >= latency + test.rate * (1024.0 / 48000.0) - 1
+                    && processor->getTailSamples() < latency + test.rate;
+#elif DEREVERB_UVR_PROTOTYPE
                 const auto latency = processor->getLatencySamples();
                 const auto processingContractOk = latency >= test.rate * 1.67 && latency < test.rate * 1.75
                                                && processor->getTailSamples() >= latency + test.rate * 2.22

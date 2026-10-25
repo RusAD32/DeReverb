@@ -1,5 +1,8 @@
 #include "HostRateEngine.h"
 #include <DeReverbModel.h>
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+#include "FastEnhancerModelFactory.h"
+#endif
 #if DEREVERB_UVR_PROTOTYPE
 #include <DeReverbUvrModel.h>
 #include "UvrModelFactory.h"
@@ -30,12 +33,14 @@ int main (int argc, char** argv)
 {
     try
     {
-        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=112|64|2|8] [clean-gain=1] [reverb-gain=0] [force-independent=0] [threads=build-default]");
+        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=103000|128000|112|64|2|8] [clean-gain=1] [reverb-gain=0] [force-independent=0] [threads=build-default]");
         const auto blockSize = argc > 3 ? std::stoi (argv[3]) : 257;
         const bool realtime = argc > 4 && std::stoi (argv[4]) != 0;
         const float strength = argc > 5 ? std::stof (argv[5]) : 1.0f;
         const int variant = argc > 6 ? std::stoi (argv[6]) :
-#if DEREVERB_UVR_PROTOTYPE
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+            103000;
+#elif DEREVERB_UVR_PROTOTYPE
             112;
 #else
             2;
@@ -46,11 +51,14 @@ int main (int argc, char** argv)
         const int threads = argc > 10 ? std::stoi (argv[10]) : 0;
         if (! std::isfinite (clean) || ! std::isfinite (reverb) || clean < 0 || reverb < 0)
             throw std::runtime_error ("Stem gains must be finite and non-negative");
-#if ! DEREVERB_UVR_PROTOTYPE
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+        if (variant != 2 && variant != 8 && variant != 103000 && variant != 128000)
+            throw std::runtime_error ("This build includes models 103000, 128000, 2 and 8");
+#elif ! DEREVERB_UVR_PROTOTYPE
         if (variant != 2 && variant != 8) throw std::runtime_error ("This build only includes models 2 and 8");
 #endif
-        if (variant != 2 && variant != 8 && variant != 112 && variant != 64)
-            throw std::runtime_error ("Model must be 2, 8, 112 or 64");
+        if (variant != 2 && variant != 8 && variant != 112 && variant != 64 && variant != 103000 && variant != 128000)
+            throw std::runtime_error ("Unknown model variant");
         if (blockSize < 1 || blockSize > 65536) throw std::runtime_error ("Invalid block size");
         juce::AudioFormatManager formats; formats.registerBasicFormats();
         const auto inputFile = juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]);
@@ -64,6 +72,11 @@ int main (int argc, char** argv)
         dereverb::HostRateEngine engine ([variant, independent, threads]() -> std::unique_ptr<dereverb::EnhancementBackend>
         {
             std::unique_ptr<dereverb::EnhancementBackend> backend;
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+            if (variant == 103000 || variant == 128000)
+                backend = dereverb::makeEmbeddedFastEnhancerModel (variant == 103000 ? 0 : 1, threads);
+            else
+#endif
 #if DEREVERB_UVR_PROTOTYPE
             if (variant == 112 || variant == 64)
                 backend = dereverb::makeEmbeddedUvr ([variant] { return variant == 112 ? 0 : 1; }, threads);

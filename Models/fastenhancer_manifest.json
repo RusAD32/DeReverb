@@ -1,0 +1,23 @@
+{
+  "source_commit": "85d98a689a85b956dec384f258b075859ca50263",
+  "sample_rate": 48000,
+  "fft": 1024,
+  "hop": 512,
+  "models": [
+    {
+      "label": "best",
+      "step": 103000,
+      "file": "fastenhancer_best_103000.onnx",
+      "checkpoint_sha256": "2d8a4e5a95477c68db361d09de3f6623e0e3cfe2395f99425a57e9f07758612f",
+      "onnx_sha256": "ff7df05537b3e517c5bf7f0c09621bd17d3290aaac79d8e226b3a72e7d8d82ca"
+    },
+    {
+      "label": "latest",
+      "step": 128000,
+      "file": "fastenhancer_latest_128000.onnx",
+      "checkpoint_sha256": "c90bc39f9e82c2948485c6e50061432e5d4ba10695dffbc06fe66e7cdb4323b3",
+      "onnx_sha256": "0a160bc97ff6c0a6ccbd94e439776c796f0b59bd1b42b08b3cc1ed4f97dd000b"
+    }
+  ],
+  "note": "User-trained full-cycle refinement checkpoints. Local comparison build; no training audio included."
+}

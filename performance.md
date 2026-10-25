@@ -479,3 +479,49 @@ then `scripts/evaluate_fastenhancer_full.py`, then
 Detailed report: `validation/fastenhancer-full-comparison-2026-10-25.json`.
 Listening ZIP: `build/package/FastEnhancer-full-listening-2026-10-25.zip`.
 Checkpoints and EARS CC BY-NC 4.0 audio stay local and are excluded from Git.
+
+## FastEnhancer DAW comparison build — 0.8
+
+The plugin now embeds the completed step-103000 and step-128000 models behind
+the existing backend interface. Native analysis uses a periodic Hann, centered
+1024-point FFT with reflected startup, hop 512, and normalized overlap-add.
+All three GRU caches persist across hops. Both checkpoints share 2560 samples
+PDC at 48 kHz (53.33 ms): one hop of intrinsic transform delay and four hops
+of worker allowance. At 44.1 kHz, PDC is 4410 samples (100 ms); at 96 kHz,
+8640 samples (90 ms), including r8brain buffering. Native 48 kHz tail reporting
+is 3584 samples (74.67 ms). Mode changes warm the incoming model for 29 hops
+and crossfade for 10 hops, about 416 ms total; ordinary playback runs only one
+model per independent channel. Clean/Reverb uses this same model output.
+
+The native frontend agrees with the retained Python/ONNX benchmark WAVs across
+18 renders (nine fixtures, both checkpoints): worst peak difference 1.214e-5
+full scale and minimum signal-to-error ratio 83.61 dB. Startup is included.
+The native KissFFT and PyTorch FFT use different FP32 rounding; equivalence is
+numerical rather than bit-exact. Block sizes 257 versus 4097 and optimized
+dual-mono state forks versus independent stereo give identical 24-bit rendered
+WAVs at 44.1/48/96 kHz. Paced realtime output matches offline exactly in those
+mono checks, with no late or dropped hops.
+
+The four CTest suites pass: scheduler, host resampling, actual-model processor
+and loaded VST3 factory. Processor checks cover both checkpoint selections
+against direct backends, replay resets, stem reconstruction, bypass, silence
+sleep/wake, mode-transition state forks, state recall, and supported rates.
+The editor preview was inspected. These checks validate implementation and
+loading, not subjective sound or Linux/REAPER performance.
+
+Offline mono reference renders take about 0.26 CPU-seconds for five seconds of
+audio, consistent with the earlier network measurements. The paced renderer
+on this Mac consumed 2.26–2.33 CPU-seconds over about five seconds, much higher
+than offline; scheduling, worker execution and wakeups make the offline number
+an unreliable predictor of DAW CPU usage. The cause has not been established.
+No late/dropped hops occurred, but Intel/REAPER CPU must still be measured.
+The loaded-VST3 five-second dual-mono profile takes 0.179/0.180 CPU-seconds
+offline/prefetch and 1.616 paced realtime, with sample-identical outputs.
+
+Reproduce with `scripts/validate_fastenhancer_plugin.py` and
+`ctest --preset macos-release-arm64`. Machine-readable native results are in
+`validation/fastenhancer-0.8-macos-arm64.json`; model hashes are checked during
+preparation and CMake configuration. The local Mac package contains the model
+assets for a Linux source build, without training checkpoints or evaluation
+audio. The plugin preserves its ID: use fresh instances, and retain the 0.7
+binary for older projects whose mode values referred to UVR.

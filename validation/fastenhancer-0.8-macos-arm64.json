@@ -1,0 +1,566 @@
+{
+  "note": "Native CPU FP32 M3 Pro. Python/ONNX benchmark-reference parity, PDC-trimmed WAVs; 24-bit renderer output. No subjective quality claim.",
+  "manifest": {
+    "source_commit": "85d98a689a85b956dec384f258b075859ca50263",
+    "sample_rate": 48000,
+    "fft": 1024,
+    "hop": 512,
+    "models": [
+      {
+        "label": "best",
+        "step": 103000,
+        "file": "fastenhancer_best_103000.onnx",
+        "checkpoint_sha256": "2d8a4e5a95477c68db361d09de3f6623e0e3cfe2395f99425a57e9f07758612f",
+        "onnx_sha256": "ff7df05537b3e517c5bf7f0c09621bd17d3290aaac79d8e226b3a72e7d8d82ca"
+      },
+      {
+        "label": "latest",
+        "step": 128000,
+        "file": "fastenhancer_latest_128000.onnx",
+        "checkpoint_sha256": "c90bc39f9e82c2948485c6e50061432e5d4ba10695dffbc06fe66e7cdb4323b3",
+        "onnx_sha256": "0a160bc97ff6c0a6ccbd94e439776c796f0b59bd1b42b08b3cc1ed4f97dd000b"
+      }
+    ],
+    "note": "User-trained full-cycle refinement checkpoints. Local comparison build; no training audio included."
+  },
+  "reference_cases": [
+    {
+      "case": "p002_emo_adoration_sentences-dry",
+      "step": 103000,
+      "peak_error": 8.530914783477783e-07,
+      "rms_error": 6.922297192871097e-08,
+      "agreement_snr_db": 108.57892482332504,
+      "native": {
+        "seconds": 0.258012,
+        "channels": 1,
+        "process_cpu_seconds": 0.258011,
+        "inference_threads": 1,
+        "sample_rate": 48000,
+        "latency_samples": 2560,
+        "tail_samples": 3584,
+        "cpu_load": 0.0506595,
+        "max_hop_ms": 1.22754,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "case": "p002_emo_adoration_sentences-dry",
+      "step": 128000,
+      "peak_error": 9.424984455108643e-07,
+      "rms_error": 6.775977509123857e-08,
+      "agreement_snr_db": 108.74956379315186,
+      "native": {
+        "seconds": 0.265275,
+        "channels": 1,
+        "process_cpu_seconds": 0.265275,
+        "inference_threads": 1,
+        "sample_rate": 48000,
+        "latency_samples": 2560,
+        "tail_samples": 3584,
+        "cpu_load": 0.0523655,
+        "max_hop_ms": 1.21954,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "case": "p002_emo_adoration_sentences-early",
+      "step": 103000,
+      "peak_error": 2.775341272354126e-06,
+      "rms_error": 1.3951025415761878e-07,
+      "agreement_snr_db": 97.65615350302963,
+      "native": {
+        "seconds": 0.266723,
+        "channels": 1,
+        "process_cpu_seconds": 0.266723,
+        "inference_threads": 1,
+        "sample_rate": 48000,
+        "latency_samples": 2560,
+        "tail_samples": 3584,
+        "cpu_load": 0.0523778,
+        "max_hop_ms": 1.20842,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "case": "p002_emo_adoration_sentences-early",
+      "step": 128000,
+      "peak_error": 2.2761523723602295e-06,
+      "rms_error": 1.3310552708395463e-07,
+      "agreement_snr_db": 97.98442289852036,
+      "native": {
+        "seconds": 0.265862,
+        "channels": 1,
+        "process_cpu_seconds": 0.265862,
+        "inference_threads": 1,
+        "sample_rate": 48000,
+        "latency_samples": 2560,
+        "tail_samples": 3584,
+        "cpu_load": 0.0526536,
+        "max_hop_ms": 1.2145,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "case": "p002_emo_adoration_sentences-room",
+      "step": 103000,
+      "peak_error": 2.084299921989441e-06,
+      "rms_error": 1.5714302222299028e-07,
+      "agreement_snr_db": 95.06512841897003,
+      "native": {
+        "seconds": 0.261124,
+        "channels": 1,
+        "process_cpu_seconds": 0.261121,
+        "inference_threads": 1,
+        "sample_rate": 48000,
+        "latency_samples": 2560,
+        "tail_samples": 3584,
+        "cpu_load": 0.0507194,
+        "max_hop_ms": 1.20217,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "case": "p002_emo_adoration_sentences-room",
+      "step": 128000,
+      "peak_error": 1.6596168279647827e-06,
+      "rms_error": 1.6180396014455223e-07,
+      "agreement_snr_db": 94.64726441671363,
+      "native": {
+        "seconds": 0.266248,
+        "channels": 1,
+        "process_cpu_seconds": 0.266248,
+        "inference_threads": 1,
+        "sample_rate": 48000,
+        "latency_samples": 2560,
+        "tail_samples": 3584,
+        "cpu_load": 0.0526803,
+        "max_hop_ms": 1.20404,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "case": "p008_emo_contentment_sentences-dry",
+      "step": 103000,
+      "peak_error": 1.2139789760112762e-05,
+      "rms_error": 6.06913687414594e-07,
+      "agreement_snr_db": 87.61975048050405,
+      "native": {
+        "seconds": 0.265604,
+        "channels": 1,
+        "process_cpu_seconds": 0.265605,
+        "inference_threads": 1,
+        "sample_rate": 48000,
+        "latency_samples": 2560,
+        "tail_samples": 3584,
+        "cpu_load": 0.0522094,
+        "max_hop_ms": 1.21079,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "case": "p008_emo_contentment_sentences-dry",
+      "step": 128000,
+      "peak_error": 8.653849363327026e-06,
+      "rms_error": 5.632749382543282e-07,
+      "agreement_snr_db": 88.32317159071087,
+      "native": {
+        "seconds": 0.257907,
+        "channels": 1,
+        "process_cpu_seconds": 0.257908,
+        "inference_threads": 1,
+        "sample_rate": 48000,
+        "latency_samples": 2560,
+        "tail_samples": 3584,
+        "cpu_load": 0.0507378,
+        "max_hop_ms": 1.21679,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "case": "p008_emo_contentment_sentences-early",
+      "step": 103000,
+      "peak_error": 4.302710294723511e-06,
+      "rms_error": 1.6631402528793223e-07,
+      "agreement_snr_db": 94.71764456683954,
+      "native": {
+        "seconds": 0.267063,
+        "channels": 1,
+        "process_cpu_seconds": 0.267063,
+        "inference_threads": 1,
+        "sample_rate": 48000,
+        "latency_samples": 2560,
+        "tail_samples": 3584,
+        "cpu_load": 0.0526079,
+        "max_hop_ms": 1.20933,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "case": "p008_emo_contentment_sentences-early",
+      "step": 128000,
+      "peak_error": 4.47593629360199e-06,
+      "rms_error": 1.7745584426805423e-07,
+      "agreement_snr_db": 94.2571029353864,
+      "native": {
+        "seconds": 0.26578,
+        "channels": 1,
+        "process_cpu_seconds": 0.265776,
+        "inference_threads": 1,
+        "sample_rate": 48000,
+        "latency_samples": 2560,
+        "tail_samples": 3584,
+        "cpu_load": 0.0526594,
+        "max_hop_ms": 1.2125,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "case": "p008_emo_contentment_sentences-room",
+      "step": 103000,
+      "peak_error": 5.559995770454407e-06,
+      "rms_error": 2.842136445223836e-07,
+      "agreement_snr_db": 88.94277287222005,
+      "native": {
+        "seconds": 0.26035,
+        "channels": 1,
+        "process_cpu_seconds": 0.26035,
+        "inference_threads": 1,
+        "sample_rate": 48000,
+        "latency_samples": 2560,
+        "tail_samples": 3584,
+        "cpu_load": 0.0523838,
+        "max_hop_ms": 1.2725,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "case": "p008_emo_contentment_sentences-room",
+      "step": 128000,
+      "peak_error": 7.88271427154541e-06,
+      "rms_error": 3.752221748909121e-07,
+      "agreement_snr_db": 86.80472361494617,
+      "native": {
+        "seconds": 0.266213,
+        "channels": 1,
+        "process_cpu_seconds": 0.266213,
+        "inference_threads": 1,
+        "sample_rate": 48000,
+        "latency_samples": 2560,
+        "tail_samples": 3584,
+        "cpu_load": 0.0523484,
+        "max_hop_ms": 1.20708,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "case": "p011_emo_anger_sentences-dry",
+      "step": 103000,
+      "peak_error": 6.884336471557617e-06,
+      "rms_error": 1.5718809254166977e-07,
+      "agreement_snr_db": 100.79450071876411,
+      "native": {
+        "seconds": 0.268385,
+        "channels": 1,
+        "process_cpu_seconds": 0.268385,
+        "inference_threads": 1,
+        "sample_rate": 48000,
+        "latency_samples": 2560,
+        "tail_samples": 3584,
+        "cpu_load": 0.0528673,
+        "max_hop_ms": 1.20833,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "case": "p011_emo_anger_sentences-dry",
+      "step": 128000,
+      "peak_error": 5.692243576049805e-06,
+      "rms_error": 1.4888160719958518e-07,
+      "agreement_snr_db": 101.24073125274825,
+      "native": {
+        "seconds": 0.269042,
+        "channels": 1,
+        "process_cpu_seconds": 0.269042,
+        "inference_threads": 1,
+        "sample_rate": 48000,
+        "latency_samples": 2560,
+        "tail_samples": 3584,
+        "cpu_load": 0.0528393,
+        "max_hop_ms": 1.22375,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "case": "p011_emo_anger_sentences-early",
+      "step": 103000,
+      "peak_error": 4.096422344446182e-06,
+      "rms_error": 2.826451105638159e-07,
+      "agreement_snr_db": 91.44680864500927,
+      "native": {
+        "seconds": 0.268523,
+        "channels": 1,
+        "process_cpu_seconds": 0.268523,
+        "inference_threads": 1,
+        "sample_rate": 48000,
+        "latency_samples": 2560,
+        "tail_samples": 3584,
+        "cpu_load": 0.0526768,
+        "max_hop_ms": 1.22558,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "case": "p011_emo_anger_sentences-early",
+      "step": 128000,
+      "peak_error": 5.8943405747413635e-06,
+      "rms_error": 3.1771163270938617e-07,
+      "agreement_snr_db": 90.19878338076039,
+      "native": {
+        "seconds": 0.258388,
+        "channels": 1,
+        "process_cpu_seconds": 0.258388,
+        "inference_threads": 1,
+        "sample_rate": 48000,
+        "latency_samples": 2560,
+        "tail_samples": 3584,
+        "cpu_load": 0.0508654,
+        "max_hop_ms": 1.21942,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "case": "p011_emo_anger_sentences-room",
+      "step": 103000,
+      "peak_error": 8.828938007354736e-06,
+      "rms_error": 4.0919473841926697e-07,
+      "agreement_snr_db": 86.10902832097081,
+      "native": {
+        "seconds": 0.266579,
+        "channels": 1,
+        "process_cpu_seconds": 0.266571,
+        "inference_threads": 1,
+        "sample_rate": 48000,
+        "latency_samples": 2560,
+        "tail_samples": 3584,
+        "cpu_load": 0.0508871,
+        "max_hop_ms": 1.21171,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "case": "p011_emo_anger_sentences-room",
+      "step": 128000,
+      "peak_error": 1.0138610377907753e-05,
+      "rms_error": 5.419814760474021e-07,
+      "agreement_snr_db": 83.60609290493477,
+      "native": {
+        "seconds": 0.267864,
+        "channels": 1,
+        "process_cpu_seconds": 0.267863,
+        "inference_threads": 1,
+        "sample_rate": 48000,
+        "latency_samples": 2560,
+        "tail_samples": 3584,
+        "cpu_load": 0.0528737,
+        "max_hop_ms": 1.22333,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    }
+  ],
+  "host_cases": [
+    {
+      "rate": 44100,
+      "step": 103000,
+      "block_partition_peak_error": 0.0,
+      "dual_mono_fork_peak_error": 0.0,
+      "native": {
+        "seconds": 0.538923,
+        "channels": 2,
+        "process_cpu_seconds": 0.538923,
+        "inference_threads": 1,
+        "sample_rate": 44100,
+        "latency_samples": 4410,
+        "tail_samples": 7795,
+        "cpu_load": 0.105724,
+        "max_hop_ms": 1.241,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "rate": 44100,
+      "step": 128000,
+      "block_partition_peak_error": 0.0,
+      "dual_mono_fork_peak_error": 0.0,
+      "native": {
+        "seconds": 0.538252,
+        "channels": 2,
+        "process_cpu_seconds": 0.538251,
+        "inference_threads": 1,
+        "sample_rate": 44100,
+        "latency_samples": 4410,
+        "tail_samples": 7795,
+        "cpu_load": 0.105657,
+        "max_hop_ms": 1.28321,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "rate": 48000,
+      "step": 103000,
+      "block_partition_peak_error": 0.0,
+      "dual_mono_fork_peak_error": 0.0,
+      "native": {
+        "seconds": 0.52349,
+        "channels": 2,
+        "process_cpu_seconds": 0.52349,
+        "inference_threads": 1,
+        "sample_rate": 48000,
+        "latency_samples": 2560,
+        "tail_samples": 3584,
+        "cpu_load": 0.107953,
+        "max_hop_ms": 1.23588,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "rate": 48000,
+      "step": 128000,
+      "block_partition_peak_error": 0.0,
+      "dual_mono_fork_peak_error": 0.0,
+      "native": {
+        "seconds": 0.51277,
+        "channels": 2,
+        "process_cpu_seconds": 0.512767,
+        "inference_threads": 1,
+        "sample_rate": 48000,
+        "latency_samples": 2560,
+        "tail_samples": 3584,
+        "cpu_load": 0.10254,
+        "max_hop_ms": 1.23279,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "rate": 96000,
+      "step": 103000,
+      "block_partition_peak_error": 0.0,
+      "dual_mono_fork_peak_error": 0.0,
+      "native": {
+        "seconds": 0.54542,
+        "channels": 2,
+        "process_cpu_seconds": 0.545422,
+        "inference_threads": 1,
+        "sample_rate": 96000,
+        "latency_samples": 8640,
+        "tail_samples": 13838,
+        "cpu_load": 0.10904,
+        "max_hop_ms": 1.23842,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "rate": 96000,
+      "step": 128000,
+      "block_partition_peak_error": 0.0,
+      "dual_mono_fork_peak_error": 0.0,
+      "native": {
+        "seconds": 0.52279,
+        "channels": 2,
+        "process_cpu_seconds": 0.522791,
+        "inference_threads": 1,
+        "sample_rate": 96000,
+        "latency_samples": 8640,
+        "tail_samples": 13838,
+        "cpu_load": 0.103043,
+        "max_hop_ms": 1.23929,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "step": 103000,
+      "paced_realtime_peak_error": 0.0,
+      "native": {
+        "seconds": 5.05338,
+        "channels": 1,
+        "process_cpu_seconds": 2.32622,
+        "inference_threads": 1,
+        "sample_rate": 48000,
+        "latency_samples": 2560,
+        "tail_samples": 3584,
+        "cpu_load": 0.452862,
+        "max_hop_ms": 6.99904,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    },
+    {
+      "step": 128000,
+      "paced_realtime_peak_error": 0.0,
+      "native": {
+        "seconds": 5.0542,
+        "channels": 1,
+        "process_cpu_seconds": 2.26448,
+        "inference_threads": 1,
+        "sample_rate": 48000,
+        "latency_samples": 2560,
+        "tail_samples": 3584,
+        "cpu_load": 0.427398,
+        "max_hop_ms": 6.9345,
+        "missed_hops": 0,
+        "dropped_hops": 0
+      }
+    }
+  ],
+  "loaded_vst3_profile": {
+    "rows": [
+      {
+        "mode": "offline-unpaced",
+        "audio_seconds": 5.0,
+        "callback_wall_seconds": 0.153951,
+        "process_cpu_seconds": 0.179272
+      },
+      {
+        "mode": "prefetch-unpaced",
+        "audio_seconds": 5.0,
+        "callback_wall_seconds": 0.154724,
+        "process_cpu_seconds": 0.180014
+      },
+      {
+        "mode": "realtime-paced",
+        "audio_seconds": 5.0,
+        "callback_wall_seconds": 0.011273,
+        "process_cpu_seconds": 1.61567
+      }
+    ],
+    "prefetch_vs_offline_peak_error": 0.0,
+    "realtime_vs_offline_peak_error": 0.0
+  },
+  "ctest": {
+    "suites_passed": 4,
+    "failed": 0
+  }
+}

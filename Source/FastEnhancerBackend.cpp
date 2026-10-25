@@ -1,0 +1,174 @@
+#include "FastEnhancerBackend.h"
+#include <onnxruntime_cxx_api.h>
+#include <kiss_fftr.h>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdlib>
+#include <numbers>
+#include <stdexcept>
+#include <vector>
+
+namespace dereverb
+{
+namespace
+{
+constexpr int fftSize = 1024, hop = 512, bins = 513, stateSize = 48 * 48;
+Ort::Env& environment()
+{
+    static Ort::Env env (ORT_LOGGING_LEVEL_WARNING, "DeReverbFastEnhancer");
+    static const bool disabled = [&] { env.DisableTelemetryEvents(); return true; }();
+    (void) disabled;
+    return env;
+}
+Ort::SessionOptions options (int threads)
+{
+    if (threads == 0) threads = defaultInferenceThreads();
+    if (threads != 1 && threads != 2 && threads != 4) throw std::runtime_error ("Invalid inference threads");
+    Ort::SessionOptions opts;
+    opts.SetIntraOpNumThreads (threads);
+    opts.SetInterOpNumThreads (1);
+    opts.SetGraphOptimizationLevel (GraphOptimizationLevel::ORT_ENABLE_ALL);
+    opts.AddConfigEntry ("session.intra_op.allow_spinning", "0");
+    opts.AddConfigEntry ("session.inter_op.allow_spinning", "0");
+    return opts;
+}
+
+class FastEnhancerBackend final : public EnhancementBackend
+{
+public:
+    FastEnhancerBackend (const void* model, std::size_t bytes, int step, int threads)
+        : session (environment(), model, bytes, options (threads)),
+          memory (Ort::MemoryInfo::CreateCpu (OrtArenaAllocator, OrtMemTypeDefault)),
+          description { "FastEnhancer step " + std::to_string (step) + " (CPU)", 48000, hop, hop, 4 * hop, 2 * hop }
+    {
+        if (session.GetInputCount() != 4 || session.GetOutputCount() != 4)
+            throw std::runtime_error ("Expected spectrum and three FastEnhancer GRU caches");
+        Ort::AllocatorWithDefaultOptions allocator;
+        for (std::size_t i = 0; i < 4; ++i)
+        {
+            const auto expected = i == 0 ? std::vector<int64_t> { 1, bins, 1, 2 }
+                                         : std::vector<int64_t> { 1, 48, 48 };
+            if (session.GetInputTypeInfo (i).GetTensorTypeAndShapeInfo().GetShape() != expected
+                || session.GetOutputTypeInfo (i).GetTensorTypeAndShapeInfo().GetShape() != expected)
+                throw std::runtime_error ("Unexpected FastEnhancer tensor shape");
+            const auto in = session.GetInputNameAllocated (i, allocator);
+            const auto out = session.GetOutputNameAllocated (i, allocator);
+            if (std::string (in.get()) != inputNames[i] || std::string (out.get()) != outputNames[i])
+                throw std::runtime_error ("Unexpected FastEnhancer tensor names");
+        }
+        analysis.reset (kiss_fftr_alloc (fftSize, 0, nullptr, nullptr));
+        synthesis.reset (kiss_fftr_alloc (fftSize, 1, nullptr, nullptr));
+        if (! analysis || ! synthesis) throw std::bad_alloc();
+        for (int i = 0; i < fftSize; ++i)
+            window[i] = static_cast<float> (0.5 - 0.5 * std::cos (2.0 * std::numbers::pi * i / fftSize));
+        for (auto& s : state) s.resize (stateSize);
+        for (auto& s : nextState) s.resize (stateSize);
+        reset();
+    }
+    const BackendInfo& info() const noexcept override { return description; }
+    void reset() override
+    {
+        for (auto& s : state) std::fill (s.begin(), s.end(), 0.0f);
+        previous.fill (0);
+        overlap.fill (0);
+        started = primed = false;
+    }
+    bool copyStateFrom (const EnhancementBackend& source) override
+    {
+        const auto* other = dynamic_cast<const FastEnhancerBackend*> (&source);
+        if (! other || description.name != other->description.name) return false;
+        for (std::size_t i = 0; i < state.size(); ++i)
+            std::copy (other->state[i].begin(), other->state[i].end(), state[i].begin());
+        previous = other->previous;
+        overlap = other->overlap;
+        started = other->started;
+        primed = other->primed;
+        return true;
+    }
+    void processHop (const float* input, float* output) override
+    {
+        if (! started)
+        {
+            std::copy_n (input, hop, previous.begin());
+            std::fill_n (output, hop, 0.0f);
+            started = true;
+            return;
+        }
+        if (! primed)
+        {
+            // Reproduce torch.stft(center=True, pad_mode="reflect") exactly
+            // at startup. x[512] is available when the second hop arrives.
+            for (int i = 0; i < hop; ++i)
+            {
+                time[i] = (i == 0 ? input[0] : previous[hop - i]) * window[i];
+                time[i + hop] = previous[i] * window[i + hop];
+            }
+            infer();
+            for (int i = 0; i < hop; ++i) overlap[i] = time[i + hop] * window[i + hop] / fftSize;
+            primed = true;
+        }
+        for (int i = 0; i < hop; ++i)
+        {
+            time[i] = previous[i] * window[i];
+            time[i + hop] = input[i] * window[i + hop];
+        }
+        std::copy_n (input, hop, previous.begin());
+        infer();
+        for (int i = 0; i < hop; ++i)
+        {
+            const auto normalization = window[i] * window[i] + window[i + hop] * window[i + hop];
+            output[i] = (overlap[i] + time[i] * window[i] / fftSize) / normalization;
+            overlap[i] = time[i + hop] * window[i + hop] / fftSize;
+            if (! std::isfinite (output[i])) throw std::runtime_error ("Non-finite FastEnhancer output");
+        }
+    }
+private:
+    void infer()
+    {
+        kiss_fftr (analysis.get(), time.data(), spectrum.data());
+        for (int i = 0; i < bins; ++i)
+        {
+            inputSpectrum[2 * i] = spectrum[i].r;
+            inputSpectrum[2 * i + 1] = spectrum[i].i;
+        }
+        const std::array<int64_t, 4> specShape { 1, bins, 1, 2 };
+        const std::array<int64_t, 3> cacheShape { 1, 48, 48 };
+        std::array<Ort::Value, 4> inputs { Ort::Value { nullptr }, Ort::Value { nullptr }, Ort::Value { nullptr }, Ort::Value { nullptr } };
+        std::array<Ort::Value, 4> outputs { Ort::Value { nullptr }, Ort::Value { nullptr }, Ort::Value { nullptr }, Ort::Value { nullptr } };
+        inputs[0] = Ort::Value::CreateTensor<float> (memory, inputSpectrum.data(), inputSpectrum.size(), specShape.data(), specShape.size());
+        outputs[0] = Ort::Value::CreateTensor<float> (memory, outputSpectrum.data(), outputSpectrum.size(), specShape.data(), specShape.size());
+        for (std::size_t i = 0; i < state.size(); ++i)
+        {
+            inputs[i + 1] = Ort::Value::CreateTensor<float> (memory, state[i].data(), stateSize, cacheShape.data(), cacheShape.size());
+            outputs[i + 1] = Ort::Value::CreateTensor<float> (memory, nextState[i].data(), stateSize, cacheShape.data(), cacheShape.size());
+        }
+        session.Run (Ort::RunOptions { nullptr }, inputNames.data(), inputs.data(), 4, outputNames.data(), outputs.data(), 4);
+        for (std::size_t i = 0; i < state.size(); ++i) state[i].swap (nextState[i]);
+        for (int i = 0; i < bins; ++i)
+        {
+            spectrum[i].r = outputSpectrum[2 * i];
+            spectrum[i].i = outputSpectrum[2 * i + 1];
+        }
+        kiss_fftri (synthesis.get(), spectrum.data(), time.data());
+    }
+    struct FftDeleter { void operator() (kiss_fftr_state* p) const { std::free (p); } };
+    Ort::Session session;
+    Ort::MemoryInfo memory;
+    BackendInfo description;
+    std::unique_ptr<kiss_fftr_state, FftDeleter> analysis, synthesis;
+    std::array<float, fftSize> window {}, time {};
+    std::array<float, hop> previous {}, overlap {};
+    std::array<float, bins * 2> inputSpectrum {}, outputSpectrum {};
+    std::array<kiss_fft_cpx, bins> spectrum {};
+    std::array<std::vector<float>, 3> state, nextState;
+    bool started = false, primed = false;
+    static constexpr std::array<const char*, 4> inputNames { "spec_in", "cache_in_0", "cache_in_1", "cache_in_2" };
+    static constexpr std::array<const char*, 4> outputNames { "spec_out", "cache_out_0", "cache_out_1", "cache_out_2" };
+};
+}
+std::unique_ptr<EnhancementBackend> makeFastEnhancer (const void* model, std::size_t bytes, int step, int threads)
+{
+    return std::make_unique<FastEnhancerBackend> (model, bytes, step, threads);
+}
+}
