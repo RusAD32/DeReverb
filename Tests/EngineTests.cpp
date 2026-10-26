@@ -1,6 +1,7 @@
 #include "StreamingEngine.h"
 #include "SelectableBackend.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -172,6 +173,36 @@ int main()
     {
         testModeSwitching();
         testDualMono();
+        // A complete large callback must fit in the asynchronous allowance,
+        // including the >64-hop queues exercised by this small-hop backend.
+        {
+            constexpr int block = 4096, count = block * 8;
+            dereverb::StreamingEngine engine ([] { return std::make_unique<DelayedIdentity>(); }, 1, true, block);
+            require (engine.latencySamples() >= block + 240, "Large callback not covered by PDC");
+            std::vector<float> audio (count);
+            for (int i = 0; i < count; ++i) audio[static_cast<std::size_t> (i)] = static_cast<float> (std::sin (.017 * i));
+            const auto begin = std::chrono::steady_clock::now();
+            for (int pos = 0; pos < count; pos += block)
+            {
+                float* pointer = audio.data() + pos;
+                engine.process (&pointer, block, 1, 1, false);
+                std::this_thread::sleep_until (begin + std::chrono::microseconds ((pos + block) * 1000000LL / 48000));
+            }
+            require (engine.missedDeadlines() == 0 && engine.droppedInputs() == 0, "Large realtime callback lost work");
+            for (int i = 0; i < count; ++i)
+            {
+                const auto expected = i < engine.latencySamples() ? 0.f : static_cast<float> (std::sin (.017 * (i - engine.latencySamples())));
+                require (audio[static_cast<std::size_t> (i)] == expected, "Realtime large-block output was shifted");
+            }
+        }
+        // Destruction must wake a parked worker, including an epoch reset with
+        // no complete input hop. No periodic poll is available to rescue it.
+        for (int i = 0; i < 20; ++i)
+        {
+            dereverb::StreamingEngine parked ([] { return std::make_unique<DelayedIdentity>(); }, 1, true);
+            parked.requestReset();
+            std::this_thread::sleep_for (std::chrono::microseconds (100));
+        }
         for (const int channels : { 1, 2 })
         {
             dereverb::StreamingEngine engine ([] { return std::make_unique<DelayedIdentity>(); }, channels, false);

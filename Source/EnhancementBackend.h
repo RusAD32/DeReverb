@@ -18,6 +18,8 @@ struct BackendInfo
     int schedulingAllowance;
     // Output support beyond the nominal signal delay (e.g. deep-filter taps).
     int additionalTail = 0;
+    // Preserve the input resampler/FFT phase when a wrapper adds output delay.
+    int resamplingPhaseReference = 0;
 };
 
 class EnhancementBackend

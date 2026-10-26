@@ -50,22 +50,25 @@ public:
         count = initialCount;
         write = initialCount % static_cast<int> (samples.size());
     }
-    bool transfer (const double* input, int inputCount, float* output, int outputCount) noexcept
+    template <typename Input>
+    bool transfer (const Input* input, int inputCount, float* output, int outputCount) noexcept
     {
         const auto capacity = static_cast<int> (samples.size());
         if (inputCount < 0 || count + inputCount > capacity || count + inputCount < outputCount)
             return false; // Fail visibly; never silently drop or insert samples.
-        for (int i = 0; i < inputCount; ++i)
-        {
-            samples[static_cast<std::size_t> (write)] = static_cast<float> (input[i]);
-            write = (write + 1) % capacity;
-        }
+        const auto firstWrite = std::min (inputCount, capacity - write);
+        for (int i = 0; i < firstWrite; ++i)
+            samples[static_cast<std::size_t> (write + i)] = static_cast<float> (input[i]);
+        for (int i = firstWrite; i < inputCount; ++i)
+            samples[static_cast<std::size_t> (i - firstWrite)] = static_cast<float> (input[i]);
+        write += inputCount;
+        if (write >= capacity) write -= capacity;
         count += inputCount;
-        for (int i = 0; i < outputCount; ++i)
-        {
-            output[i] = samples[static_cast<std::size_t> (read)];
-            read = (read + 1) % capacity;
-        }
+        const auto firstRead = std::min (outputCount, capacity - read);
+        std::copy_n (samples.data() + read, firstRead, output);
+        std::copy_n (samples.data(), outputCount - firstRead, output + firstRead);
+        read += outputCount;
+        if (read >= capacity) read -= capacity;
         count -= outputCount;
         return true;
     }
@@ -77,23 +80,35 @@ private:
 struct Channel
 {
     std::unique_ptr<r8b::CDSPResampler> toModel, toHost;
-    SampleFifo modelFifo, hostFifo;
+    SampleFifo modelFifo, hostFifo, outputDelay;
     std::vector<double> input, processed;
-    std::vector<float> model, output, dry;
+    std::vector<float> model, delayedModel, output, dry;
 };
 }
 
 struct HostRateEngine::Impl
 {
-    Impl (StreamingEngine::Factory factory, int channels, double rate, bool startWorker)
+    Impl (StreamingEngine::Factory factory, int channels, double rate, bool startWorker, int maximumHostBlockSamples)
         : hostRate (rate)
     {
         if (! supportsSampleRate (rate))
             throw std::runtime_error ("Unsupported session sample rate");
-        engine = std::make_unique<StreamingEngine> (std::move (factory), channels, startWorker);
-        modelRate = engine->backendInfo().sampleRate;
+        // Inspect one backend before preparing host/model burst accounting.
+        auto firstBackend = factory();
+        modelRate = firstBackend->info().sampleRate;
+        const auto makeEngine = [&] (int maximumModelBurst)
+        {
+            // StreamingEngine consumes the factory synchronously during construction.
+            StreamingEngine::Factory preparedFactory = [&] () -> std::unique_ptr<EnhancementBackend>
+            {
+                if (firstBackend) return std::move (firstBackend);
+                return factory();
+            };
+            engine = std::make_unique<StreamingEngine> (preparedFactory, channels, startWorker, maximumModelBurst);
+        };
         if (static_cast<int> (rate) == modelRate)
         {
+            makeEngine (std::max (0, maximumHostBlockSamples));
             latency = engine->latencySamples();
             tail = latency + engine->backendInfo().additionalTail;
             return;
@@ -103,6 +118,9 @@ struct HostRateEngine::Impl
         if (divisor < 25) throw std::runtime_error ("Unsupported sample-rate ratio");
         hostQuantum = sourceRate / divisor;
         modelQuantum = modelRate / divisor;
+        const auto maximumModelBurst = maximumHostBlockSamples > 0
+            ? ((maximumHostBlockSamples + hostQuantum - 1) / hostQuantum) * modelQuantum : 0;
+        makeEngine (maximumModelBurst);
         conversion.resize (static_cast<std::size_t> (channels));
         modelPointers.resize (static_cast<std::size_t> (channels));
         for (auto& ch : conversion)
@@ -123,8 +141,15 @@ struct HostRateEngine::Impl
         // Round the model path's *combined* delay to a whole quantum. This keeps
         // host PDC integer-exact even for 11.025/22.05 kHz or future backends
         // whose intrinsic delay isn't an integer number of host samples.
-        const auto modelDelay = roundUp (upDeficit + engine->latencySamples(), modelQuantum);
-        const auto upPadding = modelDelay - engine->latencySamples();
+        // Keep the model's input/FFT phase independent of host buffer size.
+        // Put any new fractional-quantum compensation AFTER the model instead
+        // of shifting the input when the scheduling allowance changes.
+        const auto& timing = engine->backendInfo();
+        const auto baseEngineDelay = timing.resamplingPhaseReference > 0 ? timing.resamplingPhaseReference
+            : roundUp (timing.intrinsicLatency + timing.schedulingAllowance, timing.hopSize);
+        const auto upPadding = roundUp (upDeficit + baseEngineDelay, modelQuantum) - baseEngineDelay;
+        const auto modelDelay = roundUp (upPadding + engine->latencySamples(), modelQuantum);
+        modelOutputPadding = modelDelay - upPadding - engine->latencySamples();
         const auto downPadding = roundUp (downDeficit, hostQuantum);
         latency = hostQuantum + (modelDelay / modelQuantum) * hostQuantum + downPadding;
         // Include deep-filter support and a conservative full FIR-support
@@ -141,6 +166,11 @@ struct HostRateEngine::Impl
             auto& ch = conversion[i];
             ch.modelFifo.prepare (upPadding + ch.toModel->getMaxOutLen (hostQuantum) + modelQuantum + 16, upPadding);
             ch.hostFifo.prepare (downPadding + ch.toHost->getMaxOutLen (modelQuantum) + hostQuantum + 16, downPadding);
+            if (modelOutputPadding > 0)
+            {
+                ch.outputDelay.prepare (modelOutputPadding + modelQuantum + 16, modelOutputPadding);
+                ch.delayedModel.resize (static_cast<std::size_t> (modelQuantum));
+            }
             ch.dry.resize (static_cast<std::size_t> (latency), 0.0f);
             modelPointers[i] = ch.model.data();
         }
@@ -152,9 +182,11 @@ struct HostRateEngine::Impl
         {
             ch.toModel->clear(); ch.toHost->clear();
             ch.modelFifo.reset(); ch.hostFifo.reset();
+            if (modelOutputPadding > 0) ch.outputDelay.reset();
             std::fill (ch.input.begin(), ch.input.end(), 0.0);
             std::fill (ch.processed.begin(), ch.processed.end(), 0.0);
             std::fill (ch.model.begin(), ch.model.end(), 0.0f);
+            std::fill (ch.delayedModel.begin(), ch.delayedModel.end(), 0.0f);
             std::fill (ch.output.begin(), ch.output.end(), 0.0f);
             std::fill (ch.dry.begin(), ch.dry.end(), 0.0f);
         }
@@ -180,7 +212,17 @@ struct HostRateEngine::Impl
         engine->process (modelPointers.data(), modelQuantum, 1.0f, 1.0f, offline);
         for (auto& ch : conversion)
         {
-            std::transform (ch.model.begin(), ch.model.end(), ch.processed.begin(), [] (float x) { return static_cast<double> (x); });
+            const auto* modelOutput = ch.model.data();
+            if (modelOutputPadding > 0)
+            {
+                if (! ch.outputDelay.transfer (modelOutput, modelQuantum, ch.delayedModel.data(), modelQuantum))
+                {
+                    conversionFailed.store (true);
+                    return;
+                }
+                modelOutput = ch.delayedModel.data();
+            }
+            std::transform (modelOutput, modelOutput + modelQuantum, ch.processed.begin(), [] (float x) { return static_cast<double> (x); });
             double* output = nullptr;
             const auto produced = ch.toHost->process (ch.processed.data(), modelQuantum, output);
             if (! ch.hostFifo.transfer (output, produced, ch.output.data(), hostQuantum))
@@ -215,7 +257,7 @@ struct HostRateEngine::Impl
                 const auto reverb = dry - clean;
                 audio[channel][i] = (cleanGain * clean + reverbGain * reverb) * outputGain;
             }
-            dryPosition = (dryPosition + 1) % latency;
+            if (++dryPosition == latency) dryPosition = 0;
             if (++position == hostQuantum)
             {
                 if (! failed) convertQuantum (offline);
@@ -226,7 +268,7 @@ struct HostRateEngine::Impl
 
     std::unique_ptr<StreamingEngine> engine;
     double hostRate;
-    int modelRate = 48000, hostQuantum = 0, modelQuantum = 0, latency = 0, tail = 0;
+    int modelRate = 48000, hostQuantum = 0, modelQuantum = 0, latency = 0, tail = 0, modelOutputPadding = 0;
     int position = 0, dryPosition = 0;
     std::vector<Channel> conversion;
     std::vector<float*> modelPointers;
@@ -242,8 +284,8 @@ bool HostRateEngine::supportsSampleRate (double rate) noexcept
     return std::isfinite (rate) && rate >= 8000 && rate <= 384000
         && std::floor (rate) == rate && static_cast<int> (rate) % 25 == 0;
 }
-HostRateEngine::HostRateEngine (StreamingEngine::Factory f, int channels, double rate, bool worker)
-    : impl (std::make_unique<Impl> (std::move (f), channels, rate, worker)) {}
+HostRateEngine::HostRateEngine (StreamingEngine::Factory f, int channels, double rate, bool worker, int maximumBlock)
+    : impl (std::make_unique<Impl> (std::move (f), channels, rate, worker, maximumBlock)) {}
 HostRateEngine::~HostRateEngine() = default;
 void HostRateEngine::process (float* const* audio, int n, float mix, float gain, bool offline, float cleanLevel, float reverbLevel) noexcept
 { impl->process (audio, n, mix, gain, offline, cleanLevel, reverbLevel); }

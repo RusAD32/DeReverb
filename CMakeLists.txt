@@ -10,15 +10,25 @@ option(DEREVERB_FASTENHANCER_PROTOTYPE "Compare full-cycle FastEnhancer checkpoi
 option(DEREVERB_UVR_PROTOTYPE "Build the UVR context comparison prototype" ON)
 if(DEREVERB_FASTENHANCER_PROTOTYPE)
     set(DEREVERB_UVR_PROTOTYPE OFF)
-    foreach(model best_103000 latest_128000)
+    foreach(model best_3000 latest_7750)
         if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Models/fastenhancer_${model}.onnx")
             message(FATAL_ERROR "Run scripts/prepare_fastenhancer_plugin.py, or copy the Models from the 0.8 comparison package")
         endif()
     endforeach()
-    file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/Models/fastenhancer_best_103000.onnx" FAST_BEST_SHA)
-    file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/Models/fastenhancer_latest_128000.onnx" FAST_LATEST_SHA)
-    if(NOT FAST_BEST_SHA STREQUAL "ff7df05537b3e517c5bf7f0c09621bd17d3290aaac79d8e226b3a72e7d8d82ca"
-       OR NOT FAST_LATEST_SHA STREQUAL "0a160bc97ff6c0a6ccbd94e439776c796f0b59bd1b42b08b3cc1ed4f97dd000b")
+    file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/Models/fastenhancer_medium_best_36000.onnx" MEDIUM_BEST_SHA)
+    file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/Models/fastenhancer_medium_latest_46750.onnx" MEDIUM_LATEST_SHA)
+    if(NOT MEDIUM_BEST_SHA STREQUAL "2d318b9e4574432a8c9bca60c4919840b8ce9621733661dffc38bd79005f2e9c"
+       OR NOT MEDIUM_LATEST_SHA STREQUAL "96f90d51ce6fccc74d2fe2e060f107aaf5be47e51960ad50391b7a433138d2a7")
+        message(FATAL_ERROR "Medium ONNX hashes differ from validated exports")
+    endif()
+    file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/Models/fastenhancer_best_3000.onnx" FAST_BEST_SHA)
+    file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/Models/fastenhancer_latest_7750.onnx" FAST_LATEST_SHA)
+    # Explicit pins permit independently validated native-platform exports;
+    # the defaults identify this local expressive-vocal comparison build.
+    set(DEREVERB_FAST_BEST_SHA256 "c96bb73ceb5286c887acefdd5537f9cf82e3beec7cf26c8a2a379ea5728c9301" CACHE STRING "Expected verified best-checkpoint ONNX SHA256")
+    set(DEREVERB_FAST_LATEST_SHA256 "ec4e8d9f0e6f015afc16ce2f832c051bd70a9970f4b4f5c4a4acec6d9ac3e20d" CACHE STRING "Expected verified latest-checkpoint ONNX SHA256")
+    if(NOT FAST_BEST_SHA STREQUAL DEREVERB_FAST_BEST_SHA256
+       OR NOT FAST_LATEST_SHA STREQUAL DEREVERB_FAST_LATEST_SHA256)
         message(FATAL_ERROR "FastEnhancer model hashes differ from the benchmarked comparison weights")
     endif()
 endif()
@@ -106,7 +116,7 @@ else()
 endif()
 set_target_properties(onnxruntime PROPERTIES IMPORTED_LOCATION "${ORT_LIBRARY}")
 
-add_library(DeReverbDSP STATIC Source/DpdfNetBackend.cpp Source/FastEnhancerBackend.cpp Source/UvrBackend.cpp Source/UvrInference.cpp Source/SelectableBackend.cpp Source/StreamingEngine.cpp Source/HostRateEngine.cpp
+add_library(DeReverbDSP STATIC Source/DpdfNetBackend.cpp Source/FastEnhancerBackend.cpp Source/MediumEnhancerBackend.cpp Source/UvrBackend.cpp Source/UvrInference.cpp Source/SelectableBackend.cpp Source/StreamingEngine.cpp Source/HostRateEngine.cpp
     Dependencies/kissfft/kiss_fft.c Dependencies/kissfft/kiss_fftr.c)
 target_include_directories(DeReverbDSP PUBLIC Source PRIVATE Dependencies/kissfft)
 target_link_libraries(DeReverbDSP PUBLIC onnxruntime DeReverbR8brain)
@@ -139,7 +149,8 @@ juce_add_binary_data(DeReverbModel NAMESPACE DeReverbModel HEADER_NAME DeReverbM
     SOURCES Models/dpdfnet2_48khz_hr.onnx Models/dpdfnet8_48khz_hr.onnx)
 if(DEREVERB_FASTENHANCER_PROTOTYPE)
     juce_add_binary_data(DeReverbFastModel NAMESPACE DeReverbFastModel HEADER_NAME DeReverbFastModel.h
-        SOURCES Models/fastenhancer_best_103000.onnx Models/fastenhancer_latest_128000.onnx)
+        SOURCES Models/fastenhancer_best_3000.onnx Models/fastenhancer_latest_7750.onnx
+                Models/fastenhancer_medium_best_36000.onnx Models/fastenhancer_medium_latest_46750.onnx)
     target_link_libraries(DeReverb PRIVATE DeReverbFastModel)
     target_compile_definitions(DeReverbDSP PUBLIC DEREVERB_FASTENHANCER_PROTOTYPE=1)
 endif()

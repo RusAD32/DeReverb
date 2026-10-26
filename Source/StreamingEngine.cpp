@@ -1,6 +1,7 @@
 #include "StreamingEngine.h"
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -8,7 +9,8 @@
 
 namespace dereverb
 {
-StreamingEngine::Queue::Queue (int count) : packets (capacity)
+StreamingEngine::Queue::Queue (int count, int minimumPackets)
+    : capacity (std::bit_ceil (static_cast<uint32_t> (std::max (64, minimumPackets)))), packets (capacity)
 {
     for (auto& packet : packets) packet.audio.resize (static_cast<std::size_t> (count));
 }
@@ -16,18 +18,18 @@ StreamingEngine::Packet* StreamingEngine::Queue::beginWrite() noexcept
 {
     const auto w = write.load (std::memory_order_relaxed);
     if (w - read.load (std::memory_order_acquire) >= capacity) return nullptr;
-    return &packets[w % capacity];
+    return &packets[w & (capacity - 1)];
 }
 void StreamingEngine::Queue::endWrite() noexcept { write.fetch_add (1, std::memory_order_release); }
 StreamingEngine::Packet* StreamingEngine::Queue::beginRead() noexcept
 {
     const auto r = read.load (std::memory_order_relaxed);
     if (r == write.load (std::memory_order_acquire)) return nullptr;
-    return &packets[r % capacity];
+    return &packets[r & (capacity - 1)];
 }
 void StreamingEngine::Queue::endRead() noexcept { read.fetch_add (1, std::memory_order_release); }
 
-StreamingEngine::StreamingEngine (Factory factory, int channels, bool startWorker)
+StreamingEngine::StreamingEngine (Factory factory, int channels, bool startWorker, int maximumBlockSamples)
     : backends ([&]
       {
           if (channels < 1 || channels > 2) throw std::runtime_error ("Only mono/stereo layouts are supported");
@@ -37,9 +39,9 @@ StreamingEngine::StreamingEngine (Factory factory, int channels, bool startWorke
       }()),
       channelCount (channels), hop (backends.front()->info().hopSize),
       latency (((backends.front()->info().intrinsicLatency
-                 + backends.front()->info().schedulingAllowance + hop - 1) / hop) * hop),
+                 + std::max (backends.front()->info().schedulingAllowance, maximumBlockSamples) + hop - 1) / hop) * hop),
       paddingHops ((latency - backends.front()->info().intrinsicLatency) / hop),
-      inputQueue (channels * hop), outputQueue (channels * hop),
+      inputQueue (channels * hop, paddingHops + 8), outputQueue (channels * hop, paddingHops + 8),
       inputHop (static_cast<std::size_t> (channels * hop)),
       outputHop (inputHop.size()), dryDelay (static_cast<std::size_t> (channels * latency))
 {
@@ -52,8 +54,10 @@ StreamingEngine::StreamingEngine (Factory factory, int channels, bool startWorke
         {
             while (! stopping.load (std::memory_order_acquire))
             {
+                const auto generation = workGeneration.load (std::memory_order_acquire);
                 processPending();
-                std::this_thread::sleep_for (std::chrono::milliseconds (1));
+                if (! stopping.load (std::memory_order_acquire))
+                    workGeneration.wait (generation, std::memory_order_acquire);
             }
         });
 }
@@ -61,7 +65,14 @@ StreamingEngine::StreamingEngine (Factory factory, int channels, bool startWorke
 StreamingEngine::~StreamingEngine()
 {
     stopping.store (true, std::memory_order_release);
+    wakeWorker();
     if (worker.joinable()) worker.join();
+}
+
+void StreamingEngine::wakeWorker() noexcept
+{
+    workGeneration.fetch_add (1, std::memory_order_release);
+    workGeneration.notify_one();
 }
 
 std::string StreamingEngine::error() const
@@ -134,14 +145,19 @@ void StreamingEngine::processPending()
     }
 }
 
-void StreamingEngine::selectOutput() noexcept
+void StreamingEngine::selectOutput (bool offline) noexcept
 {
     validOutput = false;
     const auto wanted = timelineHop - paddingHops;
     if (wanted < 0 || failed.load()) return;
     while (auto* packet = outputQueue.beginRead())
     {
-        if (packet->epoch < audioEpoch) { outputQueue.endRead(); continue; }
+        if (packet->epoch < audioEpoch)
+        {
+            outputQueue.endRead();
+            if (! offline) wakeWorker();
+            continue;
+        }
         if (packet->epoch > audioEpoch) break;
         if (packet->sequence > wanted) break;
         if (packet->sequence == wanted)
@@ -150,6 +166,7 @@ void StreamingEngine::selectOutput() noexcept
             validOutput = true;
         }
         outputQueue.endRead();
+        if (! offline) wakeWorker(); // Freeing a full output queue can unblock pending work.
         if (validOutput) break;
     }
     // Deadlines use the original input sequence: late output is discarded,
@@ -174,7 +191,7 @@ void StreamingEngine::process (float* const* audio, int samples, float strength,
     strength = std::clamp (strength, 0.0f, 1.0f);
     for (int n = 0; n < samples; ++n)
     {
-        if (hopPosition == 0) selectOutput();
+        if (hopPosition == 0) selectOutput (offline);
         smoothedStrength += std::clamp (strength - smoothedStrength, -1.0f / 480.0f, 1.0f / 480.0f);
         smoothedClean += std::clamp (cleanLevel - smoothedClean, -1.0f / 480.0f, 1.0f / 480.0f);
         smoothedReverb += std::clamp (reverbLevel - smoothedReverb, -1.0f / 480.0f, 1.0f / 480.0f);
@@ -192,7 +209,7 @@ void StreamingEngine::process (float* const* audio, int samples, float strength,
             const auto reverb = dry - clean;
             audio[ch][n] = (smoothedClean * clean + smoothedReverb * reverb) * smoothedGain;
         }
-        dryPosition = (dryPosition + 1) % latency;
+        if (++dryPosition == latency) dryPosition = 0;
         if (++hopPosition == hop)
         {
             if (! failed.load())
@@ -208,6 +225,7 @@ void StreamingEngine::process (float* const* audio, int samples, float strength,
                 // Offline hosts need not run at wall-clock speed. Waiting here
                 // is allowed only in their explicitly non-realtime mode.
                 if (offline) processPending();
+                else wakeWorker();
             }
             ++timelineHop;
             hopPosition = 0;

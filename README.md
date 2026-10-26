@@ -1,21 +1,25 @@
 # DeReverb 0.8 — FastEnhancer checkpoint comparison
 
-CPU-only speech dereverberation VST3 and standalone, comparing the two completed
-48 kHz FastEnhancer Small checkpoints supplied on October 25:
+CPU-only speech dereverberation VST3 and standalone with four embedded FP32
+48 kHz FastEnhancer checkpoints:
 
-- **Best (103000)** — best checkpoint, step 103,000.
-- **Latest (128000)** — final checkpoint, step 128,000.
+| Model | Best | Latest |
+| --- | --- | --- |
+| Small, expressive-vocal v3 | 3,000 | 7,750 |
+| Medium, original expressive training | 36,000 | 46,750 |
 
-Both FP32 models are embedded. Playback needs no Python, downloads, GPU or
-OpenVINO. One inference thread is the default. The model runs at 48 kHz;
-r8brain converts other supported host rates. Each deployed network is 0.87 MB.
-This is a listening prototype; the full training cycle did not consistently
-solve early-reflection removal in the external smoke tests. See [performance.md](performance.md).
+Version remains **0.8.0**. Medium preservation
+refinement weights are not included. Playback needs no Python, downloads or GPU.
+One inference thread is the default; r8brain converts other supported host rates.
+Linux validation results: [four-model report](validation/medium-plugin-0.8-linux-x64.json).
 
 ## Comparing in the DAW
 
-Choose the checkpoint in **Mode**. Both modes have identical PDC: **2,560 samples
-at 48 kHz (53.33 ms)**. Other rates include resampler buffering. After switching,
+Choose **Model: Small / Medium**, then **Checkpoint: Best / Latest**. All four
+have identical PDC: **3,584 samples at 48 kHz (74.67 ms)** for normal maximum host blocks. Larger advertised blocks
+increase PDC to cover worker scheduling; other rates include resampler buffering.
+The existing Best/Latest parameter keeps its automation mapping; older 0.8
+presets select Small when the Model parameter is absent. After switching,
 allow about 420 ms of processed audio for recurrent warmup and crossfade, then
 compare. Only the active model runs during steady playback; both briefly run
 while switching. For repeatable comparisons, select a mode and restart playback
@@ -46,16 +50,16 @@ in the system plugin directory.
 Locally verified: macOS 14+, Apple Silicon. VST3:
 `build/macos-release-arm64/DeReverb_artefacts/Release/VST3/DeReverb.vst3`.
 The sibling `Standalone/DeReverb.app` is also built. The Mac bundle is ad-hoc
-signed for local testing and is not notarized. Linux/Windows builds require
-native compilation; they have not been tested on this Mac.
+signed for local testing and is not notarized. The local four-model build has been verified on Linux x86_64. Windows and
+macOS four-model builds require separate native validation.
 
 On a Linux machine with this source checkout, CMake 3.22+, Ninja, C++20 and the
 usual JUCE dependencies (ALSA, X11 extensions, fontconfig):
 
 ```sh
 python3 scripts/fetch_dependencies.py
-# Copy the two ONNX files and manifest from the 0.8 package's Models directory
-# into this checkout's Models directory. Training checkpoints are not in Git.
+# The four deployed FastEnhancer ONNX files are included in Models/.
+# Training checkpoints and training audio are not in Git.
 cmake --preset linux-release-x64 -DDEREVERB_FASTENHANCER_PROTOTYPE=ON -DDEREVERB_INFERENCE_THREADS=1
 cmake --build --preset linux-release-x64 -j 6
 ctest --preset linux-release-x64
@@ -67,14 +71,14 @@ It verifies pinned checkpoint identities and ONNX hashes. The model manifest is
 `Models/fastenhancer_manifest.json`. No training is performed during the build.
 
 ```sh
-build/macos-release-arm64/DeReverbRender input.wav best.wav 257 0 1 103000
-build/macos-release-arm64/DeReverbRender input.wav latest.wav 257 0 1 128000
+build/macos-release-arm64/DeReverbRender input.wav best.wav 257 0 1 3000
+build/macos-release-arm64/DeReverbRender input.wav latest.wav 257 0 1 7750
 .venv/bin/python scripts/validate_fastenhancer_plugin.py
 python3 scripts/package_macos.py
 ```
 
 Renderer arguments: input, output, block size, realtime (0/1), strength, model
-(103000/128000; legacy 2/8 also available), clean gain, reverb gain,
+(3000/7750/36000/46750; legacy 2/8 also available), clean gain, reverb gain,
 force independent stereo (0/1), inference threads (0 = build default). WAV
 output is trimmed for PDC and retains the input sample rate.
 
@@ -87,10 +91,11 @@ mode; this comparison uses CPU only.
 ## Implementation and licensing
 
 The native frontend reproduces the author's periodic Hann, 1024-point centered
-STFT, reflected startup, 512-sample hop, three persistent GRU caches and
-window-square-normalized overlap-add. It retains context across ordinary hops.
-There is one hop of intrinsic transform latency plus four hops of worker
-allowance. The native output is checked against the retained benchmark WAVs;
+STFT, reflected startup and window-square-normalized overlap-add. Small uses
+a 512-sample hop and three persistent GRU caches; Medium uses a 320-sample hop
+and four caches. Both retain context across ordinary hops. A buffered adapter
+aligns all four models to 1,536 samples of intrinsic latency plus 2,048 samples
+of worker allowance for normal host buffers. The native output is checked against the retained benchmark WAVs;
 KissFFT and PyTorch FFT differ slightly in FP32 rounding.
 
 FastEnhancer by AHN Sung Hwan is MIT-licensed, source revision

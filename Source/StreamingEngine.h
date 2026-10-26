@@ -18,7 +18,8 @@ class StreamingEngine final
 {
 public:
     using Factory = std::function<std::unique_ptr<EnhancementBackend>()>;
-    StreamingEngine (Factory factory, int channels, bool startWorker = true);
+    StreamingEngine (Factory factory, int channels, bool startWorker = true,
+                     int maximumBlockSamples = 0);
     ~StreamingEngine();
     StreamingEngine (const StreamingEngine&) = delete;
     StreamingEngine& operator= (const StreamingEngine&) = delete;
@@ -47,19 +48,20 @@ private:
     // share a mutex, acquired only off the realtime audio thread.
     struct Queue
     {
-        explicit Queue (int valuesPerPacket);
+        explicit Queue (int valuesPerPacket, int minimumPackets);
         Packet* beginWrite() noexcept;
         void endWrite() noexcept;
         Packet* beginRead() noexcept;
         void endRead() noexcept;
-        static constexpr uint32_t capacity = 64;
+        const uint32_t capacity;
         std::vector<Packet> packets;
         alignas (64) std::atomic<uint32_t> write { 0 };
         alignas (64) std::atomic<uint32_t> read { 0 };
     };
 
     void processPending();
-    void selectOutput() noexcept;
+    void wakeWorker() noexcept;
+    void selectOutput (bool offline) noexcept;
     std::vector<std::unique_ptr<EnhancementBackend>> backends;
     int channelCount, hop, latency, paddingHops;
     Queue inputQueue, outputQueue;
@@ -73,6 +75,7 @@ private:
     float smoothedStrength = 1.0f, smoothedGain = 1.0f;
     float smoothedClean = 1.0f, smoothedReverb = 0.0f;
     std::atomic<bool> stopping { false }, failed { false };
+    std::atomic<uint64_t> workGeneration { 0 };
     std::atomic<uint64_t> misses { 0 }, drops { 0 };
     std::atomic<double> load { 0.0 }, maxHopMs { 0.0 };
     mutable std::mutex processingMutex, errorMutex;

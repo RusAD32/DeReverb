@@ -2,20 +2,46 @@
 #include "FastEnhancerBackend.h"
 #include "SelectableBackend.h"
 #include <DeReverbFastModel.h>
+#include <array>
+#include <stdexcept>
 
 namespace dereverb
 {
+// Stable mapping: Small Best/Latest retain indices 0/1; Medium uses 2/3.
+inline FastEnhancerFactory makeEmbeddedFastEnhancerModelFactory (int mode, int threads = 0)
+{
+    FastEnhancerFactory core;
+    switch (mode)
+    {
+        case 0: core = makeFastEnhancerFactory (DeReverbFastModel::fastenhancer_best_3000_onnx,
+            static_cast<std::size_t> (DeReverbFastModel::fastenhancer_best_3000_onnxSize), 3000, threads); break;
+        case 1: core = makeFastEnhancerFactory (DeReverbFastModel::fastenhancer_latest_7750_onnx,
+            static_cast<std::size_t> (DeReverbFastModel::fastenhancer_latest_7750_onnxSize), 7750, threads); break;
+        case 2: core = makeMediumEnhancerFactory (DeReverbFastModel::fastenhancer_medium_best_36000_onnx,
+            static_cast<std::size_t> (DeReverbFastModel::fastenhancer_medium_best_36000_onnxSize), 36000, threads); break;
+        case 3: core = makeMediumEnhancerFactory (DeReverbFastModel::fastenhancer_medium_latest_46750_onnx,
+            static_cast<std::size_t> (DeReverbFastModel::fastenhancer_medium_latest_46750_onnxSize), 46750, threads); break;
+        default: throw std::runtime_error ("Unknown FastEnhancer model");
+    }
+    return [core = std::move (core)] { return makeAlignedFastEnhancer (core()); };
+}
 inline std::unique_ptr<EnhancementBackend> makeEmbeddedFastEnhancerModel (int mode, int threads = 0)
 {
-    return mode == 0
-        ? makeFastEnhancer (DeReverbFastModel::fastenhancer_best_103000_onnx,
-            static_cast<std::size_t> (DeReverbFastModel::fastenhancer_best_103000_onnxSize), 103000, threads)
-        : makeFastEnhancer (DeReverbFastModel::fastenhancer_latest_128000_onnx,
-            static_cast<std::size_t> (DeReverbFastModel::fastenhancer_latest_128000_onnxSize), 128000, threads);
+    return makeEmbeddedFastEnhancerModelFactory (mode, threads)();
 }
-inline std::unique_ptr<EnhancementBackend> makeEmbeddedFastEnhancer (std::function<int()> mode, int threads = 0)
+inline FastEnhancerFactory makeEmbeddedFastEnhancerFactory (std::function<int()> selection, int threads = 0)
 {
-    return makeSelectableBackend (makeEmbeddedFastEnhancerModel (0, threads),
-                                 makeEmbeddedFastEnhancerModel (1, threads), std::move (mode));
+    std::array<FastEnhancerFactory, 4> factories;
+    for (int i = 0; i < 4; ++i) factories[static_cast<std::size_t> (i)] = makeEmbeddedFastEnhancerModelFactory (i, threads);
+    return [factories = std::move (factories), selection = std::move (selection)]
+    {
+        std::vector<std::unique_ptr<EnhancementBackend>> models;
+        for (const auto& factory : factories) models.push_back (factory());
+        return makeSelectableBackend (std::move (models), selection);
+    };
+}
+inline std::unique_ptr<EnhancementBackend> makeEmbeddedFastEnhancer (std::function<int()> selection, int threads = 0)
+{
+    return makeEmbeddedFastEnhancerFactory (std::move (selection), threads)();
 }
 }

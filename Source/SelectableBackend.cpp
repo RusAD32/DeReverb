@@ -11,17 +11,20 @@ namespace
 class SelectableBackend final : public EnhancementBackend
 {
 public:
-    SelectableBackend (std::unique_ptr<EnhancementBackend> economy,
-                       std::unique_ptr<EnhancementBackend> cpu,
+    SelectableBackend (std::vector<std::unique_ptr<EnhancementBackend>> choices,
                        std::function<int()> selection)
-        : models { std::move (economy), std::move (cpu) }, requested (std::move (selection))
+        : models (std::move (choices)), requested (std::move (selection))
     {
+        if (models.empty()) throw std::runtime_error ("At least one selectable model is required");
         const auto& a = models[0]->info();
-        const auto& b = models[1]->info();
-        if (a.sampleRate != b.sampleRate || a.hopSize != b.hopSize
-            || a.intrinsicLatency != b.intrinsicLatency || a.schedulingAllowance != b.schedulingAllowance
-            || a.additionalTail != b.additionalTail)
-            throw std::runtime_error ("Selectable models must have identical timing");
+        for (const auto& model : models)
+        {
+            const auto& b = model->info();
+            if (a.sampleRate != b.sampleRate || a.hopSize != b.hopSize
+                || a.intrinsicLatency != b.intrinsicLatency || a.schedulingAllowance != b.schedulingAllowance
+                || a.additionalTail != b.additionalTail || a.resamplingPhaseReference != b.resamplingPhaseReference)
+                throw std::runtime_error ("Selectable models must have identical timing");
+        }
         scratch.resize (static_cast<std::size_t> (a.hopSize));
         reset();
     }
@@ -75,8 +78,8 @@ public:
         }
     }
 private:
-    int selected() const { return std::clamp (requested(), 0, 1); }
-    std::array<std::unique_ptr<EnhancementBackend>, 2> models;
+    int selected() const { return std::clamp (requested(), 0, static_cast<int> (models.size())-1); }
+    std::vector<std::unique_ptr<EnhancementBackend>> models;
     std::function<int()> requested;
     std::vector<float> scratch;
     int active = 0, target = 0, transitionHop = -1;
@@ -87,6 +90,13 @@ std::unique_ptr<EnhancementBackend> makeSelectableBackend (
     std::unique_ptr<EnhancementBackend> cpu,
     std::function<int()> requestedMode)
 {
-    return std::make_unique<SelectableBackend> (std::move (economy), std::move (cpu), std::move (requestedMode));
+    std::vector<std::unique_ptr<EnhancementBackend>> models;
+    models.push_back (std::move (economy)); models.push_back (std::move (cpu));
+    return makeSelectableBackend (std::move (models), std::move (requestedMode));
+}
+std::unique_ptr<EnhancementBackend> makeSelectableBackend (
+    std::vector<std::unique_ptr<EnhancementBackend>> models, std::function<int()> requested)
+{
+    return std::make_unique<SelectableBackend> (std::move (models), std::move (requested));
 }
 }

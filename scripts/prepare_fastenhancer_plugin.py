@@ -8,16 +8,23 @@ import shutil
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = [
-    ('best', 103000, '2d8a4e5a95477c68db361d09de3f6623e0e3cfe2395f99425a57e9f07758612f',
-     'ff7df05537b3e517c5bf7f0c09621bd17d3290aaac79d8e226b3a72e7d8d82ca'),
-    ('latest', 128000, 'c90bc39f9e82c2948485c6e50061432e5d4ba10695dffbc06fe66e7cdb4323b3',
-     '0a160bc97ff6c0a6ccbd94e439776c796f0b59bd1b42b08b3cc1ed4f97dd000b'),
+    ('best', 3000, '58103ffb46a22254593ebfc8fa54d575f86c6c2366802c5c93c4e72bb9db3588',
+     'c96bb73ceb5286c887acefdd5537f9cf82e3beec7cf26c8a2a379ea5728c9301'),
+    ('latest', 7750, 'ea8aa0d5844a3ec8e96dea7f458ca2cb48c67598b564d13665729a5e6650f9fc',
+     'ec4e8d9f0e6f015afc16ce2f832c051bd70a9970f4b4f5c4a4acec6d9ac3e20d'),
+]
+MEDIUM_MODELS = [
+    ('best', 36000, '4abe188f51cac627ebc51959ac8f12b5431ccaa6ed61b9697008bbdbfe4af740',
+     '2d318b9e4574432a8c9bca60c4919840b8ce9621733661dffc38bd79005f2e9c'),
+    ('latest', 46750, '006f9e514bb98fe765510c5c248db27d1df1eb6f1399f49b803df4d7af84ec49',
+     '96f90d51ce6fccc74d2fe2e060f107aaf5be47e51960ad50391b7a433138d2a7'),
 ]
 
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument('--exports', type=Path, default=ROOT/'validation-output/fastenhancer-full-2026-10-25/exports')
+    p.add_argument('--exports', type=Path, default=ROOT/'validation-output/expressive-plugin-20261025/exports')
+    p.add_argument('--medium-exports', type=Path, default=ROOT/'validation-output/medium-plugin-20261026/exports')
     args = p.parse_args()
     report = json.loads((args.exports/'benchmark.json').read_text())
     rows = []
@@ -29,10 +36,23 @@ def main():
         filename = f'fastenhancer_{label}_{step}.onnx'
         shutil.copyfile(source, ROOT/'Models'/filename)
         rows.append({'label': label, 'step': step, 'file': filename,
-                     'checkpoint_sha256': checkpoint_sha, 'onnx_sha256': onnx_sha})
+                     'checkpoint_sha256': checkpoint_sha, 'onnx_sha256': onnx_sha,
+                     'size': 'small', 'native_hop': 512, 'reference_label': 'New-'+label})
+    report = json.loads((args.medium_exports/'benchmark.json').read_text())
+    for label, step, checkpoint_sha, onnx_sha in MEDIUM_MODELS:
+        model = next(m for m in report['models'] if m['step'] == step)
+        assert model['checkpoint_sha256'] == checkpoint_sha and model['hop_size'] == 320
+        source = args.medium_exports/(Path(model['checkpoint']).stem+'.onnx')
+        assert hashlib.sha256(source.read_bytes()).hexdigest() == onnx_sha
+        filename = f'fastenhancer_medium_{label}_{step}.onnx'
+        shutil.copyfile(source, ROOT/'Models'/filename)
+        rows.append(dict(label=label, step=step, file=filename, checkpoint_sha256=checkpoint_sha,
+                         onnx_sha256=onnx_sha, size='medium', native_hop=320, reference_label='Medium-'+label))
     manifest = {'source_commit': '85d98a689a85b956dec384f258b075859ca50263',
                 'sample_rate': 48000, 'fft': 1024, 'hop': 512,
-                'models': rows, 'note': 'User-trained full-cycle refinement checkpoints. Local comparison build; no training audio included.'}
+                'common_intrinsic_latency': 1536, 'medium_native_hop': 320,
+                'training_stage': 'small-expressive-and-original-medium',
+                'models': rows, 'note': 'Four original Small/Medium comparison checkpoints; no later refinement weights or training audio included.'}
     (ROOT/'Models/fastenhancer_manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
     print(json.dumps(manifest, indent=2))
 

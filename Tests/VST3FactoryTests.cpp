@@ -4,6 +4,7 @@
 #include <pluginterfaces/vst/ivsteditcontroller.h>
 #include <pluginterfaces/vst/ivstmessage.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <iostream>
 #include <string>
@@ -526,7 +527,7 @@ bool checkComponent (Steinberg::IPluginFactory& factory,
             {
 #if DEREVERB_FASTENHANCER_PROTOTYPE
                 const auto latency = processor->getLatencySamples();
-                const auto processingContractOk = (test.rate == 48000 ? latency == 2560
+                const auto processingContractOk = (test.rate == 48000 ? latency == 3584
                     : latency > test.rate * 0.05 && latency < test.rate * 0.15)
                     && processor->getTailSamples() >= latency + test.rate * (1024.0 / 48000.0) - 1
                     && processor->getTailSamples() < latency + test.rate;

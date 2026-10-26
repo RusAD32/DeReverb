@@ -33,13 +33,13 @@ int main (int argc, char** argv)
 {
     try
     {
-        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=103000|128000|112|64|2|8] [clean-gain=1] [reverb-gain=0] [force-independent=0] [threads=build-default]");
+        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=3000|7750|36000|46750|112|64|2|8] [clean-gain=1] [reverb-gain=0] [force-independent=0] [threads=build-default]");
         const auto blockSize = argc > 3 ? std::stoi (argv[3]) : 257;
         const bool realtime = argc > 4 && std::stoi (argv[4]) != 0;
         const float strength = argc > 5 ? std::stof (argv[5]) : 1.0f;
         const int variant = argc > 6 ? std::stoi (argv[6]) :
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-            103000;
+            3000;
 #elif DEREVERB_UVR_PROTOTYPE
             112;
 #else
@@ -52,12 +52,12 @@ int main (int argc, char** argv)
         if (! std::isfinite (clean) || ! std::isfinite (reverb) || clean < 0 || reverb < 0)
             throw std::runtime_error ("Stem gains must be finite and non-negative");
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-        if (variant != 2 && variant != 8 && variant != 103000 && variant != 128000)
-            throw std::runtime_error ("This build includes models 103000, 128000, 2 and 8");
+        if (variant != 2 && variant != 8 && variant != 3000 && variant != 7750 && variant != 36000 && variant != 46750)
+            throw std::runtime_error ("This build includes Small 3000/7750, Medium 36000/46750, 2 and 8");
 #elif ! DEREVERB_UVR_PROTOTYPE
         if (variant != 2 && variant != 8) throw std::runtime_error ("This build only includes models 2 and 8");
 #endif
-        if (variant != 2 && variant != 8 && variant != 112 && variant != 64 && variant != 103000 && variant != 128000)
+        if (variant != 2 && variant != 8 && variant != 112 && variant != 64 && variant != 3000 && variant != 7750 && variant != 36000 && variant != 46750)
             throw std::runtime_error ("Unknown model variant");
         if (blockSize < 1 || blockSize > 65536) throw std::runtime_error ("Invalid block size");
         juce::AudioFormatManager formats; formats.registerBasicFormats();
@@ -69,12 +69,17 @@ int main (int argc, char** argv)
         const auto sampleRate = reader->sampleRate;
         const auto count = static_cast<int> (reader->lengthInSamples);
         const auto channels = static_cast<int> (reader->numChannels);
-        dereverb::HostRateEngine engine ([variant, independent, threads]() -> std::unique_ptr<dereverb::EnhancementBackend>
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+        dereverb::FastEnhancerFactory fastFactory;
+        if (variant == 3000 || variant == 7750 || variant == 36000 || variant == 46750)
+            fastFactory = dereverb::makeEmbeddedFastEnhancerModelFactory (variant == 3000 ? 0 : variant == 7750 ? 1 : variant == 36000 ? 2 : 3, threads);
+#endif
+        dereverb::HostRateEngine engine ([=]() -> std::unique_ptr<dereverb::EnhancementBackend>
         {
             std::unique_ptr<dereverb::EnhancementBackend> backend;
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-            if (variant == 103000 || variant == 128000)
-                backend = dereverb::makeEmbeddedFastEnhancerModel (variant == 103000 ? 0 : 1, threads);
+            if (variant == 3000 || variant == 7750 || variant == 36000 || variant == 46750)
+                backend = fastFactory();
             else
 #endif
 #if DEREVERB_UVR_PROTOTYPE
@@ -89,7 +94,7 @@ int main (int argc, char** argv)
                     static_cast<std::size_t> (DeReverbModel::dpdfnet8_48khz_hr_onnxSize), 8, threads);
             if (independent) return std::make_unique<IndependentBackend> (std::move (backend));
             return backend;
-        }, channels, sampleRate, realtime);
+        }, channels, sampleRate, realtime, blockSize);
         juce::AudioBuffer<float> data (channels, count + engine.latencySamples());
         data.clear(); reader->read (&data, 0, count, 0, true, true);
         const auto begin = std::chrono::steady_clock::now();

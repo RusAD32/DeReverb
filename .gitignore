@@ -1,6 +1,10 @@
 build*/
 Dependencies/
 Models/*.onnx
+!Models/fastenhancer_best_3000.onnx
+!Models/fastenhancer_latest_7750.onnx
+!Models/fastenhancer_medium_best_36000.onnx
+!Models/fastenhancer_medium_latest_46750.onnx
 .venv/
 validation-output/
 __pycache__/

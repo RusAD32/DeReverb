@@ -75,8 +75,8 @@ def stream_spectra(session,spec,states):
 
 def waveform(session,model,x,states):
     x=np.asarray(x,dtype=np.float32)
-    nfft,hop=1024,512
-    pad=(-len(x))%hop+hop
+    nfft,hop=model.stft.n_fft,model.stft.hop_size
+    pad=(-len(x))%hop+((nfft//2+hop-1)//hop)*hop
     wave=F.pad(torch.from_numpy(x)[None],(0,pad))
     spec=torch.view_as_real(torch.stft(wave,nfft,hop_length=hop,window=model.stft.window,
         normalized=False,return_complex=True)).numpy()
@@ -95,10 +95,11 @@ def main():
     ort.disable_telemetry_events();torch.set_num_threads(1);torch.set_num_interop_threads(1)
     cfg=yaml.safe_load(args.config.read_text());mod=model_module()
     assert cfg['model']=='fastenhancer.default' and cfg['data']['sampling_rate']==48000
-    assert cfg['model_kwargs']['n_fft']==1024 and cfg['model_kwargs']['hop_size']==512
+    assert cfg['model_kwargs']['n_fft']==1024 and cfg['model_kwargs']['hop_size'] in (320,512)
     rng=np.random.default_rng(53)
     signal=(.08*np.sin(np.arange(3*48000)*.031)+rng.normal(0,.01,3*48000)).astype('f')
-    input_pad=F.pad(torch.from_numpy(signal)[None],(0,(-len(signal))%512+512))
+    hop=cfg['model_kwargs']['hop_size']
+    input_pad=F.pad(torch.from_numpy(signal)[None],(0,(-len(signal))%hop+((1024//2+hop-1)//hop)*hop))
     rows=[]
     for path in args.checkpoints:
         checkpoint=load_checkpoint(path)
@@ -119,7 +120,7 @@ def main():
         deployed.remove_weight_reparameterizations()
         with torch.inference_mode():
             states=deployed.initialize_cache(torch.zeros(1))
-            spec=torch.view_as_real(torch.stft(input_pad,1024,hop_length=512,window=model.stft.window,
+            spec=torch.view_as_real(torch.stft(input_pad,1024,hop_length=hop,window=model.stft.window,
                 return_complex=True))
             output=deployed(spec,*states)
             file=args.output/(path.stem+'.onnx')
@@ -133,7 +134,7 @@ def main():
              'checkpoint_copy':str(path.resolve().relative_to(ROOT)) if path.resolve().is_relative_to(ROOT) else str(path.resolve()),
              'step':step,'parameters':parameters,'trainable_parameters':trainable,
              'deployment_parameters':sum(p.numel() for p in deployed.parameters()),'checkpoint_bytes':path.stat().st_size,'onnx_bytes':file.stat().st_size,
-             'sample_rate':48000,'fft_size':1024,'hop_size':512,'state_shapes':[list(x.shape) for x in arrays],
+             'sample_rate':48000,'fft_size':1024,'hop_size':hop,'state_shapes':[list(x.shape) for x in arrays],
              'source_commit':REV,'config_sha256':hashlib.sha256(args.config.read_bytes()).hexdigest(),'timings':[]}
         for threads in (1,2,4):
             session=ort.InferenceSession(str(file),options(threads),providers=['CPUExecutionProvider'])

@@ -39,8 +39,11 @@ public:
         outputLabel.setText ("Output", juce::dontSendNotification);
         modeLabel.setText ("Mode", juce::dontSendNotification);
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-        mode.addItem ("Best checkpoint (step 103000)", 1);
-        mode.addItem ("Latest checkpoint (step 128000)", 2);
+        modelLabel.setText ("Model", juce::dontSendNotification);
+        modeLabel.setText ("Checkpoint", juce::dontSendNotification);
+        modelSize.addItem ("Small", 1); modelSize.addItem ("Medium", 2);
+        mode.addItem ("Best checkpoint (step 3000)", 1);
+        mode.addItem ("Latest checkpoint (step 7750)", 2);
 #elif DEREVERB_UVR_PROTOTYPE
         mode.addItem ("112 past + 32 output + 16 future", 1);
         mode.addItem ("64 past + 32 output + 64 future", 2);
@@ -67,7 +70,11 @@ public:
         cleanAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.parameters, "cleanLevel", clean);
         reverbAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.parameters, "reverbLevel", reverb);
         modeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.parameters, "mode", mode);
-        footer.setText ("Mono / independent L-R  /  Equal PDC for both modes", juce::dontSendNotification);
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+        addAndMakeVisible (modelLabel); addAndMakeVisible (modelSize);
+        sizeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.parameters, "modelSize", modelSize);
+#endif
+        footer.setText ("Mono / independent L-R  /  Equal PDC across all models", juce::dontSendNotification);
         footer.setColour (juce::Label::textColourId, juce::Colour (0xff9caebf));
         setSize (640, 530);
         timerCallback();
@@ -94,12 +101,23 @@ public:
         output.setBounds (140, 315, 455, 36);
         modeLabel.setBounds (40, 376, 90, 30);
         mode.setBounds (144, 375, 365, 30);
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+        modelLabel.setBounds (40, 376, 70, 30); modelSize.setBounds (110, 375, 140, 30);
+        modeLabel.setBounds (265, 376, 80, 30); mode.setBounds (345, 375, 250, 30);
+#endif
         status.setBounds (28, 438, 584, 48);
         footer.setBounds (28, 494, 584, 22);
     }
 private:
     void timerCallback() override
     {
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+        const bool medium = owner.parameters.getRawParameterValue ("modelSize")->load() > .5f;
+        mode.changeItemText (1, medium ? "Best (step 36000)" : "Best (step 3000)");
+        mode.changeItemText (2, medium ? "Latest (step 46750)" : "Latest (step 7750)");
+        const auto selected = juce::roundToInt (owner.parameters.getRawParameterValue ("mode")->load());
+        mode.setText (mode.getItemText (selected), juce::dontSendNotification);
+#endif
         status.setText (owner.statusText(), juce::dontSendNotification);
         status.setColour (juce::Label::textColourId,
                           owner.isReady() ? juce::Colour (0xff86e8c8) : juce::Colour (0xffffc082));
@@ -107,6 +125,9 @@ private:
     DeReverbProcessor& owner;
     juce::Label title, subtitle, description, strengthLabel, outputLabel, cleanLabel, reverbLabel, modeLabel, status, footer;
     juce::ComboBox mode;
+    juce::Label modelLabel;
+    juce::ComboBox modelSize;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> sizeAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAttachment;
     juce::Slider strength, output, clean, reverb;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> strengthAttachment, outputAttachment, cleanAttachment, reverbAttachment;
@@ -121,6 +142,9 @@ DeReverbProcessor::DeReverbProcessor()
     strength = parameters.getRawParameterValue ("strength");
     output = parameters.getRawParameterValue ("output");
     mode = parameters.getRawParameterValue ("mode");
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+    modelSize = parameters.getRawParameterValue ("modelSize");
+#endif
     cleanLevel = parameters.getRawParameterValue ("cleanLevel");
     reverbLevel = parameters.getRawParameterValue ("reverbLevel");
 }
@@ -136,7 +160,7 @@ auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::
     result.add (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { "mode", 1 }, "Mode",
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-        juce::StringArray { "Best (103000)", "Latest (128000)" }, 0));
+        juce::StringArray { "Best", "Latest" }, 0));
 #elif DEREVERB_UVR_PROTOTYPE
         juce::StringArray { "112+32+16", "64+32+64" }, 0));
 #else
@@ -157,6 +181,10 @@ auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::
     result.add (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { "reverbLevel", 1 }, "Reverb level",
         juce::NormalisableRange<float> (-60, 12, 0.1f), -60.0f, levelAttributes));
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+    result.add (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { "modelSize", 1 }, "Model", juce::StringArray { "Small", "Medium" }, 0));
+#endif
     return result;
 }
 
@@ -190,11 +218,12 @@ void DeReverbProcessor::prepareToPlay (double rate, int blockSize)
     }
     try
     {
-        engine = std::make_unique<dereverb::HostRateEngine> ([this]
-        {
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-            return dereverb::makeEmbeddedFastEnhancer ([this] { return static_cast<int> (mode->load()); });
-#elif DEREVERB_UVR_PROTOTYPE
+        auto factory = dereverb::makeEmbeddedFastEnhancerFactory ([this] { return static_cast<int> (mode->load()) + 2*static_cast<int> (modelSize->load()); });
+#else
+        dereverb::StreamingEngine::Factory factory = [this]
+        {
+#if DEREVERB_UVR_PROTOTYPE
             return dereverb::makeEmbeddedUvr ([this] { return static_cast<int> (mode->load()); });
 #else
             return dereverb::makeSelectableBackend (
@@ -204,7 +233,9 @@ void DeReverbProcessor::prepareToPlay (double rate, int blockSize)
                     static_cast<std::size_t> (DeReverbModel::dpdfnet8_48khz_hr_onnxSize), 8),
                 [this] { return static_cast<int> (mode->load()); });
 #endif
-        }, getTotalNumInputChannels(), rate);
+        };
+#endif
+        engine = std::make_unique<dereverb::HostRateEngine> (std::move (factory), getTotalNumInputChannels(), rate, true, blockSize);
         setLatencySamples (engine->latencySamples());
         reportedTailSeconds.store (engine->tailSamples() / rate);
         silenceDrainSamples = engine->tailSamples();
@@ -355,7 +386,8 @@ void DeReverbProcessor::setStateInformation (const void* data, int bytes)
         // its current delta-monitor levels (or a newer model selection).
         for (const auto defaultValue : { std::pair { "cleanLevel", 0.0f },
                                          std::pair { "reverbLevel", -60.0f },
-                                         std::pair { "mode", 0.0f } })
+                                         std::pair { "mode", 0.0f },
+                                         std::pair { "modelSize", 0.0f } })
             if (! state.getChildWithProperty ("id", defaultValue.first).isValid())
             {
                 juce::ValueTree parameter ("PARAM");

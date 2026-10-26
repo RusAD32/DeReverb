@@ -126,13 +126,16 @@ void testUvrComparison()
 void testRealModelStateFork()
 {
     // Cover Economy, CPU and a fork halfway through an active mode crossfade.
-    for (const int scenario : { 0, 1, 2 })
+    for (const int scenario : { 0, 1, 2, 3, 4, 5 })
     {
-        int mode = scenario == 1 ? 1 : 0;
+        int mode = scenario < 4 ? scenario : 0;
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+        const auto sharedFactory = dereverb::makeEmbeddedFastEnhancerFactory ([&] { return mode; });
+#endif
         const auto makeBackend = [&]
         {
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-            return dereverb::makeEmbeddedFastEnhancer ([&] { return mode; });
+            return sharedFactory();
 #else
             return dereverb::makeSelectableBackend (
                 dereverb::makeDpdfNet2 (DeReverbModel::dpdfnet2_48khz_hr_onnx,
@@ -146,7 +149,7 @@ void testRealModelStateFork()
         std::vector<float> input (hop), rightInput (hop), output (hop), expected (hop), actual (hop);
         for (int frame = 0; frame < 100; ++frame)
         {
-            if (scenario == 2 && frame == 15) mode = 1;
+            if (scenario >= 4 && frame == 15) mode = scenario == 4 ? 2 : 3;
             if (frame == 50) require (forked->copyStateFrom (*left), "Could not copy actual selectable model state");
             for (int i = 0; i < hop; ++i)
             {
@@ -189,7 +192,9 @@ void testDigitalSilence()
                 auto* reverb = p.parameters.getParameter ("reverbLevel");
                 reverb->setValueNotifyingHost (reverb->convertTo0to1 (0));
             }
-            p.prepareToPlay (rate, block);
+            // Compare callback partitioning with the same declared maximum:
+            // large preparation now intentionally advertises additional PDC.
+            p.prepareToPlay (rate, 4097);
             require (p.isReady(), p.statusText().toRawUTF8());
             juce::AudioBuffer<float> result (2, count);
             juce::MidiBuffer midi;
@@ -235,6 +240,41 @@ void testDigitalSilence()
                     require (std::abs (small.getSample (ch, i) - large.getSample (ch, i)) < 1e-7f,
                              "Sleep/wake depends on host block partitioning");
         }
+    }
+}
+
+void testBufferSizePreparation()
+{
+    for (const int rate : { 44100, 48000, 96000 })
+    {
+        const int count = rate / 3;
+        const auto render = [&] (int maximum)
+        {
+            DeReverbProcessor processor;
+            processor.setNonRealtime (true);
+            processor.prepareToPlay (rate, maximum);
+            require (processor.isReady(), "Buffer preparation failed");
+            const auto latency = processor.getLatencySamples();
+            std::vector<float> result (static_cast<std::size_t> (count * 2));
+            juce::MidiBuffer midi;
+            for (int pos = 0; pos < count + latency; pos += 257)
+            {
+                const auto n = std::min (257, count + latency - pos);
+                juce::AudioBuffer<float> audio (2, n);
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < n; ++i)
+                        audio.setSample (ch, i, pos + i < count ? static_cast<float> (.1 * std::sin (.031 * (pos+i) + .2*ch)) : 0.f);
+                processor.processBlock (audio, midi);
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < n; ++i)
+                        if (pos+i >= latency && pos+i-latency < count)
+                            result[static_cast<std::size_t> (ch*count+pos+i-latency)] = audio.getSample (ch, i);
+            }
+            return result;
+        };
+        const auto normal = render (257), large = render (4097);
+        for (std::size_t i = 0; i < normal.size(); ++i)
+            require (std::abs (normal[i]-large[i]) < 1e-7f, "Maximum host block changed model/resampler phase after PDC trimming");
     }
 }
 
@@ -370,12 +410,52 @@ int main()
     juce::ScopedJuceInitialiser_GUI gui;
     try
     {
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+        const auto snapshot = juce::SystemStats::getEnvironmentVariable ("DEREVERB_EDITOR_SNAPSHOT", {});
+        if (snapshot.isNotEmpty())
+        {
+            DeReverbProcessor p;
+            p.prepareToPlay (48000, 512);
+            auto* editor = p.createEditor();
+            juce::DocumentWindow window ("DeReverb editor check", juce::Colours::black, juce::DocumentWindow::closeButton);
+            window.setContentOwned (editor, true);
+            window.setVisible (true);
+            juce::ComboBox* size = nullptr;
+            juce::ComboBox* checkpoint = nullptr;
+            for (auto* child : editor->getChildren())
+                if (auto* combo = dynamic_cast<juce::ComboBox*> (child))
+                {
+                    if (combo->getItemText (0) == "Small") size = combo;
+                    else checkpoint = combo;
+                }
+            require (size && checkpoint, "Editor selectors missing");
+            size->setSelectedId (2, juce::sendNotificationSync);
+            checkpoint->setSelectedId (2, juce::sendNotificationSync);
+            require (p.parameters.getRawParameterValue ("modelSize")->load() == 1.f
+                     && p.parameters.getRawParameterValue ("mode")->load() == 1.f, "Editor selectors did not update both parameters");
+            checkpoint->setSelectedId (1, juce::sendNotificationSync);
+            juce::Thread::sleep (300);
+            juce::Timer::callPendingTimersSynchronously();
+            require (checkpoint->getItemText (0).contains ("36000"), "Medium checkpoint labels did not update");
+            require (checkpoint->getText().contains ("36000"), "Selected Medium checkpoint text did not update");
+            const auto image = editor->createComponentSnapshot (editor->getLocalBounds());
+            auto stream = juce::File (snapshot).createOutputStream();
+            require (stream != nullptr, "Cannot write editor snapshot");
+            stream->setPosition (0);
+            stream->truncate();
+            juce::PNGImageFormat png;
+            require (png.writeImageToStream (image, *stream), "Cannot encode editor snapshot");
+            std::cout << "PASS: native editor Small/Medium and Best/Latest attachments and labels\n";
+            return 0;
+        }
+#endif
 #if DEREVERB_UVR_PROTOTYPE
         testUvrComparison();
 #else
         testRepeatPlayback();
         testStemControls();
         testRealModelStateFork();
+        testBufferSizePreparation();
         testDigitalSilence();
 #endif
         DeReverbProcessor processor;
@@ -383,7 +463,7 @@ int main()
         processor.prepareToPlay (48000, 257);
         require (processor.isReady(), processor.statusText().toRawUTF8());
         #if DEREVERB_FASTENHANCER_PROTOTYPE
-        require (processor.getLatencySamples() == 2560, "Expected FastEnhancer 53.33 ms PDC");
+        require (processor.getLatencySamples() == 3584, "Expected common four-model 74.67 ms PDC");
         #elif DEREVERB_UVR_PROTOTYPE
         require (processor.getLatencySamples() > 80000, "Expected UVR latency plus SRC buffering");
 #else
@@ -414,6 +494,9 @@ int main()
         processor.parameters.getParameter ("strength")->setValueNotifyingHost (0.37f);
         processor.parameters.getParameter ("output")->setValueNotifyingHost (0.5f);
         processor.parameters.getParameter ("mode")->setValueNotifyingHost (1.0f);
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+        processor.parameters.getParameter ("modelSize")->setValueNotifyingHost (1.0f);
+#endif
         processor.parameters.getParameter ("cleanLevel")->setValueNotifyingHost (0.0f);
         processor.parameters.getParameter ("reverbLevel")->setValueNotifyingHost (1.0f);
         juce::MemoryBlock state;
@@ -424,11 +507,14 @@ int main()
                  "Parameter state did not round-trip");
         require (restored.parameters.getRawParameterValue ("mode")->load() == 1.0f,
                  "Mode did not round-trip");
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+        require (restored.parameters.getRawParameterValue ("modelSize")->load() == 1.f, "Model size did not round-trip");
+#endif
         require (restored.parameters.getRawParameterValue ("cleanLevel")->load() == -60.0f
                  && restored.parameters.getRawParameterValue ("reverbLevel")->load() == 12.0f,
                  "Stem controls did not round-trip");
         auto legacy = processor.parameters.copyState();
-        for (const auto* id : { "cleanLevel", "reverbLevel", "mode" })
+        for (const auto* id : { "cleanLevel", "reverbLevel", "mode", "modelSize" })
             legacy.removeChild (legacy.getChildWithProperty ("id", id), nullptr);
         juce::MemoryBlock legacyState;
         juce::AudioProcessor::copyXmlToBinary (*legacy.createXml(), legacyState);
@@ -437,6 +523,10 @@ int main()
                  && std::abs (restored.parameters.getRawParameterValue ("reverbLevel")->load() + 60.0f) < 1e-6f
                  && restored.parameters.getRawParameterValue ("mode")->load() < 0.5f,
                  "Legacy preset retained delta monitor or newer model selection");
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+        require (restored.parameters.getRawParameterValue ("modelSize")->load() < .5f,
+                 "Legacy preset did not select Small");
+#endif
         processor.releaseResources();
         for (const double rate : { 44100.0, 96000.0, 192000.0 })
         {

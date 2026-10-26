@@ -1,6 +1,7 @@
 #pragma once
 #include "EnhancementBackend.h"
 #include <functional>
+#include <vector>
 
 namespace dereverb
 {
@@ -9,5 +10,8 @@ namespace dereverb
 std::unique_ptr<EnhancementBackend> makeSelectableBackend (
     std::unique_ptr<EnhancementBackend> economy,
     std::unique_ptr<EnhancementBackend> cpu,
+    std::function<int()> requestedMode);
+std::unique_ptr<EnhancementBackend> makeSelectableBackend (
+    std::vector<std::unique_ptr<EnhancementBackend>> models,
     std::function<int()> requestedMode);
 }
