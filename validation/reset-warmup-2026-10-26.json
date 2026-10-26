@@ -1,0 +1,1208 @@
+{
+  "note": "Reference inference startup experiment. Cache-one-step primes only recurrent state; prepend-one-hop also primes STFT history with silence. Cropping removes the extra hop. Not deployed automatically.",
+  "rows": [
+    {
+      "step": 3000,
+      "case": "p012_rainbow_05_whisper-dry",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": 13.07038873430777,
+      "snr_db": 13.179915834579637,
+      "projection_gain": 0.942077516930234,
+      "projection_gain_db": -0.5182672139942248,
+      "stoi": 0.9854788883900172,
+      "spectral_convergence": 0.2369646579027176,
+      "active_log_spectral_distance_db": 2.267765522003174
+    },
+    {
+      "step": 3000,
+      "case": "p012_rainbow_05_whisper-dry",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 16.06773219898568,
+      "snr_db": 16.04139055112356,
+      "projection_gain": 0.9559202199517379,
+      "projection_gain_db": -0.39156703900790174,
+      "stoi": 0.9963520697979893,
+      "spectral_convergence": 0.17125210165977478,
+      "active_log_spectral_distance_db": 0.5039499402046204
+    },
+    {
+      "step": 3000,
+      "case": "p012_rainbow_05_whisper-dry",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 17.163766058782002,
+      "snr_db": 17.096308920458114,
+      "projection_gain": 0.961281982001012,
+      "projection_gain_db": -0.34298395810408727,
+      "stoi": 0.9967618947882572,
+      "spectral_convergence": 0.15165361762046814,
+      "active_log_spectral_distance_db": 0.4348934292793274
+    },
+    {
+      "step": 3000,
+      "case": "p016_rainbow_03_regular-dry",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": 26.610286261061844,
+      "snr_db": 26.45193644987137,
+      "projection_gain": 0.9958851075249093,
+      "projection_gain_db": -0.035815240483488234,
+      "stoi": 0.9937955499170736,
+      "spectral_convergence": 0.05621940642595291,
+      "active_log_spectral_distance_db": 0.9692755341529846
+    },
+    {
+      "step": 3000,
+      "case": "p016_rainbow_03_regular-dry",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 23.82022245897456,
+      "snr_db": 23.64058660969766,
+      "projection_gain": 0.9941494819293567,
+      "projection_gain_db": -0.050966189394924456,
+      "stoi": 0.9920261607277663,
+      "spectral_convergence": 0.07790996879339218,
+      "active_log_spectral_distance_db": 1.4701967239379883
+    },
+    {
+      "step": 3000,
+      "case": "p016_rainbow_03_regular-dry",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 23.99440601871929,
+      "snr_db": 23.814744775656514,
+      "projection_gain": 0.9943088724688451,
+      "projection_gain_db": -0.04957370497577517,
+      "stoi": 0.9920881374722648,
+      "spectral_convergence": 0.07635178416967392,
+      "active_log_spectral_distance_db": 1.4141699075698853
+    },
+    {
+      "step": 3000,
+      "case": "p014_rainbow_04_loud-dry_loud",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": 36.18211820441414,
+      "snr_db": 36.180461225755344,
+      "projection_gain": 0.9995098007140247,
+      "projection_gain_db": -0.004258860829211177,
+      "stoi": 0.9983932169887478,
+      "spectral_convergence": 0.01879328116774559,
+      "active_log_spectral_distance_db": 1.6214332580566406
+    },
+    {
+      "step": 3000,
+      "case": "p014_rainbow_04_loud-dry_loud",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 35.41314192213302,
+      "snr_db": 35.410047487951736,
+      "projection_gain": 0.9994829365106445,
+      "projection_gain_db": -0.004492317911315024,
+      "stoi": 0.9982309000043535,
+      "spectral_convergence": 0.020713848993182182,
+      "active_log_spectral_distance_db": 1.8472020626068115
+    },
+    {
+      "step": 3000,
+      "case": "p014_rainbow_04_loud-dry_loud",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 35.419552262662705,
+      "snr_db": 35.416499675582465,
+      "projection_gain": 0.9994889614405535,
+      "projection_gain_db": -0.00443995911995712,
+      "stoi": 0.9982695015075495,
+      "spectral_convergence": 0.02071000076830387,
+      "active_log_spectral_distance_db": 1.8508083820343018
+    },
+    {
+      "step": 3000,
+      "case": "p020_freeform_speech_01-early",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": 1.9276507831761844,
+      "snr_db": 3.952015386157348,
+      "projection_gain": 0.5245900963324015,
+      "projection_gain_db": -5.603598253136272,
+      "stoi": 0.9260530399206458,
+      "spectral_convergence": 0.5151816010475159,
+      "active_log_spectral_distance_db": 6.641365051269531
+    },
+    {
+      "step": 3000,
+      "case": "p020_freeform_speech_01-early",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 1.9631746672762627,
+      "snr_db": 3.8853766143357724,
+      "projection_gain": 0.5008093064643491,
+      "projection_gain_db": -6.006552185866312,
+      "stoi": 0.9246521943132008,
+      "spectral_convergence": 0.5423125624656677,
+      "active_log_spectral_distance_db": 6.807498931884766
+    },
+    {
+      "step": 3000,
+      "case": "p020_freeform_speech_01-early",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 1.9918603029922721,
+      "snr_db": 3.905749253355533,
+      "projection_gain": 0.5031956432468699,
+      "projection_gain_db": -5.9652625548342275,
+      "stoi": 0.9248044190860987,
+      "spectral_convergence": 0.5407105088233948,
+      "active_log_spectral_distance_db": 6.779072284698486
+    },
+    {
+      "step": 3000,
+      "case": "p014_rainbow_04_loud-short_room",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": 4.883762414186777,
+      "snr_db": 5.696688114405576,
+      "projection_gain": 0.8899065865458551,
+      "projection_gain_db": -1.0131115766940244,
+      "stoi": 0.8834185386765984,
+      "spectral_convergence": 0.42872676253318787,
+      "active_log_spectral_distance_db": 6.672696113586426
+    },
+    {
+      "step": 3000,
+      "case": "p014_rainbow_04_loud-short_room",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 4.676785435821723,
+      "snr_db": 5.13308284489265,
+      "projection_gain": 0.9439299149591587,
+      "projection_gain_db": -0.5012050012513112,
+      "stoi": 0.8814132686756743,
+      "spectral_convergence": 0.46342992782592773,
+      "active_log_spectral_distance_db": 6.3985748291015625
+    },
+    {
+      "step": 3000,
+      "case": "p014_rainbow_04_loud-short_room",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 4.6498686891314165,
+      "snr_db": 5.08013387427585,
+      "projection_gain": 0.9474042030597697,
+      "projection_gain_db": -0.46929385803381907,
+      "stoi": 0.8812481984304693,
+      "spectral_convergence": 0.4669044613838196,
+      "active_log_spectral_distance_db": 6.373183250427246
+    },
+    {
+      "step": 3000,
+      "case": "p017_rainbow_08_fast-long_room",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": -0.17294862781236064,
+      "snr_db": 2.908225307851204,
+      "projection_gain": 0.5208521672983528,
+      "projection_gain_db": -5.665710487445951,
+      "stoi": 0.7986604750333294,
+      "spectral_convergence": 0.5048868656158447,
+      "active_log_spectral_distance_db": 8.43332290649414
+    },
+    {
+      "step": 3000,
+      "case": "p017_rainbow_08_fast-long_room",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 0.020489678328345886,
+      "snr_db": 3.0195660511863505,
+      "projection_gain": 0.4936337726944399,
+      "projection_gain_db": -6.131902701008437,
+      "stoi": 0.8016357680866854,
+      "spectral_convergence": 0.5140019655227661,
+      "active_log_spectral_distance_db": 8.651442527770996
+    },
+    {
+      "step": 3000,
+      "case": "p017_rainbow_08_fast-long_room",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 0.014162697997357063,
+      "snr_db": 3.016980453019289,
+      "projection_gain": 0.4959884535437493,
+      "projection_gain_db": -6.090568672639739,
+      "stoi": 0.8013608173575296,
+      "spectral_convergence": 0.5129095315933228,
+      "active_log_spectral_distance_db": 8.613492965698242
+    },
+    {
+      "step": 3000,
+      "case": "user-full",
+      "strategy": "current",
+      "clean_reference": false,
+      "levels_db": {
+        "0.36-0.40": -0.2024394287892879,
+        "5.72-5.80": -0.002974569286198345,
+        "5.76-5.80": -0.005056764266107746
+      }
+    },
+    {
+      "step": 3000,
+      "case": "user-full",
+      "strategy": "cache-one-step",
+      "clean_reference": false,
+      "levels_db": {
+        "0.36-0.40": -0.2004170047931336,
+        "5.72-5.80": -0.003010445069090751,
+        "5.76-5.80": -0.0051398163194739145
+      }
+    },
+    {
+      "step": 3000,
+      "case": "user-full",
+      "strategy": "prepend-one-hop",
+      "clean_reference": false,
+      "levels_db": {
+        "0.36-0.40": -0.2004170047931336,
+        "5.72-5.80": -0.003010445069090751,
+        "5.76-5.80": -0.0051398163194739145
+      }
+    },
+    {
+      "step": 3000,
+      "case": "user-aspiration-at-start",
+      "strategy": "current",
+      "clean_reference": false,
+      "levels_db": {
+        "0.42-0.50": -0.1616595670342864,
+        "0.46-0.50": -0.15512540700906544
+      }
+    },
+    {
+      "step": 3000,
+      "case": "user-aspiration-at-start",
+      "strategy": "cache-one-step",
+      "clean_reference": false,
+      "levels_db": {
+        "0.42-0.50": -0.11802660269728857,
+        "0.46-0.50": -0.12186714802551565
+      }
+    },
+    {
+      "step": 3000,
+      "case": "user-aspiration-at-start",
+      "strategy": "prepend-one-hop",
+      "clean_reference": false,
+      "levels_db": {
+        "0.42-0.50": -0.11870954853286331,
+        "0.46-0.50": -0.1225930486581134
+      }
+    },
+    {
+      "step": 7750,
+      "case": "p012_rainbow_05_whisper-dry",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": 12.825369077077243,
+      "snr_db": 12.954198223976585,
+      "projection_gain": 0.9337087399352797,
+      "projection_gain_db": -0.5957715196345823,
+      "stoi": 0.9780399628413262,
+      "spectral_convergence": 0.24235039949417114,
+      "active_log_spectral_distance_db": 3.656442403793335
+    },
+    {
+      "step": 7750,
+      "case": "p012_rainbow_05_whisper-dry",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 13.108030494083254,
+      "snr_db": 13.212035743195385,
+      "projection_gain": 0.9294486947014319,
+      "projection_gain_db": -0.6354915631997669,
+      "stoi": 0.9962772333014068,
+      "spectral_convergence": 0.23722180724143982,
+      "active_log_spectral_distance_db": 1.0874695777893066
+    },
+    {
+      "step": 7750,
+      "case": "p012_rainbow_05_whisper-dry",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 13.180505827405486,
+      "snr_db": 13.281499116703186,
+      "projection_gain": 0.9302903291464977,
+      "projection_gain_db": -0.6276298747469667,
+      "stoi": 0.9963437408799236,
+      "spectral_convergence": 0.23533543944358826,
+      "active_log_spectral_distance_db": 1.050931453704834
+    },
+    {
+      "step": 7750,
+      "case": "p016_rainbow_03_regular-dry",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": 27.069669948074075,
+      "snr_db": 26.9391106404964,
+      "projection_gain": 0.9950279439445183,
+      "projection_gain_db": -0.043294450804173004,
+      "stoi": 0.9943234833826323,
+      "spectral_convergence": 0.05306880176067352,
+      "active_log_spectral_distance_db": 0.9968839883804321
+    },
+    {
+      "step": 7750,
+      "case": "p016_rainbow_03_regular-dry",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 23.38123971088543,
+      "snr_db": 23.197314813033007,
+      "projection_gain": 0.9924703297282387,
+      "projection_gain_db": -0.06564935533545606,
+      "stoi": 0.9916548900074751,
+      "spectral_convergence": 0.08200614154338837,
+      "active_log_spectral_distance_db": 1.6960138082504272
+    },
+    {
+      "step": 7750,
+      "case": "p016_rainbow_03_regular-dry",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 23.538556194220924,
+      "snr_db": 23.35488457365564,
+      "projection_gain": 0.9926254290911896,
+      "projection_gain_db": -0.06429206468962033,
+      "stoi": 0.991877275125226,
+      "spectral_convergence": 0.08053683489561081,
+      "active_log_spectral_distance_db": 1.6605993509292603
+    },
+    {
+      "step": 7750,
+      "case": "p014_rainbow_04_loud-dry_loud",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": 35.38401155975299,
+      "snr_db": 35.28562209082001,
+      "projection_gain": 0.9971578131262361,
+      "projection_gain_db": -0.024722070554301867,
+      "stoi": 0.9974921912338298,
+      "spectral_convergence": 0.02046443521976471,
+      "active_log_spectral_distance_db": 2.1406617164611816
+    },
+    {
+      "step": 7750,
+      "case": "p014_rainbow_04_loud-dry_loud",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 34.47435508996564,
+      "snr_db": 34.3743178295357,
+      "projection_gain": 0.9967758399917093,
+      "projection_gain_db": -0.028049941094631072,
+      "stoi": 0.9971651610697373,
+      "spectral_convergence": 0.022870982065796852,
+      "active_log_spectral_distance_db": 2.3172810077667236
+    },
+    {
+      "step": 7750,
+      "case": "p014_rainbow_04_loud-dry_loud",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 34.49810131105915,
+      "snr_db": 34.39913181448877,
+      "projection_gain": 0.9968023296270597,
+      "projection_gain_db": -0.027819113878797146,
+      "stoi": 0.997210939743416,
+      "spectral_convergence": 0.022829154506325722,
+      "active_log_spectral_distance_db": 2.3074557781219482
+    },
+    {
+      "step": 7750,
+      "case": "p020_freeform_speech_01-early",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": 1.9003379649190184,
+      "snr_db": 3.8701890325774353,
+      "projection_gain": 0.503397352043123,
+      "projection_gain_db": -5.961781464910238,
+      "stoi": 0.9265600509332513,
+      "spectral_convergence": 0.5324406027793884,
+      "active_log_spectral_distance_db": 6.8678131103515625
+    },
+    {
+      "step": 7750,
+      "case": "p020_freeform_speech_01-early",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 1.7119100256399735,
+      "snr_db": 3.6555418172539333,
+      "projection_gain": 0.4673227421224268,
+      "projection_gain_db": -6.607661672989121,
+      "stoi": 0.9240785642002037,
+      "spectral_convergence": 0.5655738711357117,
+      "active_log_spectral_distance_db": 7.158183574676514
+    },
+    {
+      "step": 7750,
+      "case": "p020_freeform_speech_01-early",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 1.7270495344713739,
+      "snr_db": 3.665804708375976,
+      "projection_gain": 0.4684833567744673,
+      "projection_gain_db": -6.586116662841009,
+      "stoi": 0.9242421828144609,
+      "spectral_convergence": 0.564688503742218,
+      "active_log_spectral_distance_db": 7.14776086807251
+    },
+    {
+      "step": 7750,
+      "case": "p014_rainbow_04_loud-short_room",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": 4.4663977728212645,
+      "snr_db": 5.501631749682344,
+      "projection_gain": 0.6204720209455326,
+      "projection_gain_db": -4.145555948830472,
+      "stoi": 0.8878602872498804,
+      "spectral_convergence": 0.4694922864437103,
+      "active_log_spectral_distance_db": 8.843401908874512
+    },
+    {
+      "step": 7750,
+      "case": "p014_rainbow_04_loud-short_room",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 5.051621004157468,
+      "snr_db": 5.991462087673334,
+      "projection_gain": 0.6602589601539524,
+      "projection_gain_db": -3.605713928312041,
+      "stoi": 0.888900239912976,
+      "spectral_convergence": 0.435497522354126,
+      "active_log_spectral_distance_db": 8.538273811340332
+    },
+    {
+      "step": 7750,
+      "case": "p014_rainbow_04_loud-short_room",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 5.106258171302789,
+      "snr_db": 6.039701998589923,
+      "projection_gain": 0.6642973825414753,
+      "projection_gain_db": -3.552749175165198,
+      "stoi": 0.8890016949202538,
+      "spectral_convergence": 0.4322168529033661,
+      "active_log_spectral_distance_db": 8.509465217590332
+    },
+    {
+      "step": 7750,
+      "case": "p017_rainbow_08_fast-long_room",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": -0.15655083055189428,
+      "snr_db": 2.932729915583234,
+      "projection_gain": 0.49049049915463594,
+      "projection_gain_db": -6.18738801051967,
+      "stoi": 0.8080584392877487,
+      "spectral_convergence": 0.5102185010910034,
+      "active_log_spectral_distance_db": 8.860857009887695
+    },
+    {
+      "step": 7750,
+      "case": "p017_rainbow_08_fast-long_room",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 0.02161254408718914,
+      "snr_db": 2.995372663282476,
+      "projection_gain": 0.4626856639161622,
+      "projection_gain_db": -6.694279133778064,
+      "stoi": 0.8093792785947977,
+      "spectral_convergence": 0.5280125141143799,
+      "active_log_spectral_distance_db": 9.16423225402832
+    },
+    {
+      "step": 7750,
+      "case": "p017_rainbow_08_fast-long_room",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 0.020992236471608115,
+      "snr_db": 2.9972207742286323,
+      "projection_gain": 0.46430625643876194,
+      "projection_gain_db": -6.66390928517214,
+      "stoi": 0.8090803088867841,
+      "spectral_convergence": 0.5268361568450928,
+      "active_log_spectral_distance_db": 9.121149063110352
+    },
+    {
+      "step": 7750,
+      "case": "user-full",
+      "strategy": "current",
+      "clean_reference": false,
+      "levels_db": {
+        "0.36-0.40": -0.16782860718640313,
+        "5.72-5.80": -0.008395198116088342,
+        "5.76-5.80": -0.00860584033507642
+      }
+    },
+    {
+      "step": 7750,
+      "case": "user-full",
+      "strategy": "cache-one-step",
+      "clean_reference": false,
+      "levels_db": {
+        "0.36-0.40": -0.16770481665221285,
+        "5.72-5.80": -0.00834923453712909,
+        "5.76-5.80": -0.0086147312537627
+      }
+    },
+    {
+      "step": 7750,
+      "case": "user-full",
+      "strategy": "prepend-one-hop",
+      "clean_reference": false,
+      "levels_db": {
+        "0.36-0.40": -0.16770481665221285,
+        "5.72-5.80": -0.00834923453712909,
+        "5.76-5.80": -0.0086147312537627
+      }
+    },
+    {
+      "step": 7750,
+      "case": "user-aspiration-at-start",
+      "strategy": "current",
+      "clean_reference": false,
+      "levels_db": {
+        "0.42-0.50": -0.147950767787592,
+        "0.46-0.50": -0.17103795812816464
+      }
+    },
+    {
+      "step": 7750,
+      "case": "user-aspiration-at-start",
+      "strategy": "cache-one-step",
+      "clean_reference": false,
+      "levels_db": {
+        "0.42-0.50": -0.1063637125343837,
+        "0.46-0.50": -0.1261825679680307
+      }
+    },
+    {
+      "step": 7750,
+      "case": "user-aspiration-at-start",
+      "strategy": "prepend-one-hop",
+      "clean_reference": false,
+      "levels_db": {
+        "0.42-0.50": -0.1077684770871743,
+        "0.46-0.50": -0.12765141198402746
+      }
+    },
+    {
+      "step": 36000,
+      "case": "p012_rainbow_05_whisper-dry",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": 12.244365049027587,
+      "snr_db": 12.451753102731946,
+      "projection_gain": 0.9293452815598182,
+      "projection_gain_db": -0.6364580340917323,
+      "stoi": 0.9777460932576434,
+      "spectral_convergence": 0.2555931806564331,
+      "active_log_spectral_distance_db": 3.714162588119507
+    },
+    {
+      "step": 36000,
+      "case": "p012_rainbow_05_whisper-dry",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 16.92865738743585,
+      "snr_db": 16.917362787045803,
+      "projection_gain": 0.9628139061888257,
+      "projection_gain_db": -0.3291529143162044,
+      "stoi": 0.9842663930286346,
+      "spectral_convergence": 0.15399356186389923,
+      "active_log_spectral_distance_db": 2.04522705078125
+    },
+    {
+      "step": 36000,
+      "case": "p012_rainbow_05_whisper-dry",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 15.556601993953683,
+      "snr_db": 15.588756917460243,
+      "projection_gain": 0.9561661838511738,
+      "projection_gain_db": -0.38933239595727065,
+      "stoi": 0.9829521746487758,
+      "spectral_convergence": 0.17951218783855438,
+      "active_log_spectral_distance_db": 2.136509418487549
+    },
+    {
+      "step": 36000,
+      "case": "p016_rainbow_03_regular-dry",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": 25.252878979762386,
+      "snr_db": 25.04961791012992,
+      "projection_gain": 0.9917304877361709,
+      "projection_gain_db": -0.07212670998016238,
+      "stoi": 0.9954546720388757,
+      "spectral_convergence": 0.06428602337837219,
+      "active_log_spectral_distance_db": 1.1401342153549194
+    },
+    {
+      "step": 36000,
+      "case": "p016_rainbow_03_regular-dry",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 21.501245865174173,
+      "snr_db": 21.205153078508484,
+      "projection_gain": 0.9797167809267585,
+      "projection_gain_db": -0.1779890628361217,
+      "stoi": 0.992863470551626,
+      "spectral_convergence": 0.09868013858795166,
+      "active_log_spectral_distance_db": 1.7547708749771118
+    },
+    {
+      "step": 36000,
+      "case": "p016_rainbow_03_regular-dry",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 21.538172873301352,
+      "snr_db": 21.244690753406445,
+      "projection_gain": 0.9803025643700868,
+      "projection_gain_db": -0.17279722582262086,
+      "stoi": 0.9928613239247979,
+      "spectral_convergence": 0.09831678867340088,
+      "active_log_spectral_distance_db": 1.7741546630859375
+    },
+    {
+      "step": 36000,
+      "case": "p014_rainbow_04_loud-dry_loud",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": 37.40981422839283,
+      "snr_db": 37.28526625710066,
+      "projection_gain": 0.997513280038479,
+      "projection_gain_db": -0.021626275550311977,
+      "stoi": 0.9991039290311987,
+      "spectral_convergence": 0.015852244570851326,
+      "active_log_spectral_distance_db": 1.2497822046279907
+    },
+    {
+      "step": 36000,
+      "case": "p014_rainbow_04_loud-dry_loud",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 35.06917143493813,
+      "snr_db": 34.93204840402528,
+      "projection_gain": 0.9965217161028321,
+      "projection_gain_db": -0.030264655158161215,
+      "stoi": 0.9983503978795485,
+      "spectral_convergence": 0.020666740834712982,
+      "active_log_spectral_distance_db": 1.6966166496276855
+    },
+    {
+      "step": 36000,
+      "case": "p014_rainbow_04_loud-dry_loud",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 35.069277671468775,
+      "snr_db": 34.9355228115939,
+      "projection_gain": 0.9965599972377052,
+      "projection_gain_db": -0.029930995268009887,
+      "stoi": 0.9983505508087208,
+      "spectral_convergence": 0.020678184926509857,
+      "active_log_spectral_distance_db": 1.7026262283325195
+    },
+    {
+      "step": 36000,
+      "case": "p020_freeform_speech_01-early",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": 5.257454780352518,
+      "snr_db": 6.307008461023288,
+      "projection_gain": 0.7117369057088863,
+      "projection_gain_db": -2.953610282164199,
+      "stoi": 0.9514412223889552,
+      "spectral_convergence": 0.4359256327152252,
+      "active_log_spectral_distance_db": 6.2259135246276855
+    },
+    {
+      "step": 36000,
+      "case": "p020_freeform_speech_01-early",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 5.168108194876134,
+      "snr_db": 6.179363432223823,
+      "projection_gain": 0.6894715523291598,
+      "projection_gain_db": -3.229672963115575,
+      "stoi": 0.9511017681566188,
+      "spectral_convergence": 0.44734448194503784,
+      "active_log_spectral_distance_db": 6.497426509857178
+    },
+    {
+      "step": 36000,
+      "case": "p020_freeform_speech_01-early",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 5.17143668470516,
+      "snr_db": 6.174183376771123,
+      "projection_gain": 0.6875213494328061,
+      "projection_gain_db": -3.2542762249533173,
+      "stoi": 0.9508545663852879,
+      "spectral_convergence": 0.44781893491744995,
+      "active_log_spectral_distance_db": 6.5023722648620605
+    },
+    {
+      "step": 36000,
+      "case": "p014_rainbow_04_loud-short_room",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": 6.9748558367617095,
+      "snr_db": 7.500298866800472,
+      "projection_gain": 0.738714394344455,
+      "projection_gain_db": -2.6304687675575016,
+      "stoi": 0.9172713051498257,
+      "spectral_convergence": 0.3614005744457245,
+      "active_log_spectral_distance_db": 7.989140510559082
+    },
+    {
+      "step": 36000,
+      "case": "p014_rainbow_04_loud-short_room",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 6.983152931687721,
+      "snr_db": 7.4881481326451365,
+      "projection_gain": 0.7356439915298975,
+      "projection_gain_db": -2.6666461567209243,
+      "stoi": 0.9172137259381326,
+      "spectral_convergence": 0.36283063888549805,
+      "active_log_spectral_distance_db": 8.165156364440918
+    },
+    {
+      "step": 36000,
+      "case": "p014_rainbow_04_loud-short_room",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 6.982646816050099,
+      "snr_db": 7.483836882686753,
+      "projection_gain": 0.7349432495527378,
+      "projection_gain_db": -2.6749238947142895,
+      "stoi": 0.9172109398960583,
+      "spectral_convergence": 0.36315831542015076,
+      "active_log_spectral_distance_db": 8.171674728393555
+    },
+    {
+      "step": 36000,
+      "case": "p017_rainbow_08_fast-long_room",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": 4.234581924646102,
+      "snr_db": 5.241998242751825,
+      "projection_gain": 0.5908238559455052,
+      "projection_gain_db": -4.57083954626996,
+      "stoi": 0.9037227153533803,
+      "spectral_convergence": 0.4453722834587097,
+      "active_log_spectral_distance_db": 10.078413009643555
+    },
+    {
+      "step": 36000,
+      "case": "p017_rainbow_08_fast-long_room",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 4.28883877926412,
+      "snr_db": 5.218836792741094,
+      "projection_gain": 0.5825231054652201,
+      "projection_gain_db": -4.693736878071959,
+      "stoi": 0.9036806492028052,
+      "spectral_convergence": 0.450575590133667,
+      "active_log_spectral_distance_db": 10.346202850341797
+    },
+    {
+      "step": 36000,
+      "case": "p017_rainbow_08_fast-long_room",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 4.283502478355178,
+      "snr_db": 5.205116872072467,
+      "projection_gain": 0.5805488063844473,
+      "projection_gain_db": -4.723225270362056,
+      "stoi": 0.9036599555297398,
+      "spectral_convergence": 0.45194974541664124,
+      "active_log_spectral_distance_db": 10.372651100158691
+    },
+    {
+      "step": 36000,
+      "case": "user-full",
+      "strategy": "current",
+      "clean_reference": false,
+      "levels_db": {
+        "0.36-0.40": -0.21202120883253933,
+        "5.72-5.80": -0.018356091176912517,
+        "5.76-5.80": -0.03244302659499751
+      }
+    },
+    {
+      "step": 36000,
+      "case": "user-full",
+      "strategy": "cache-one-step",
+      "clean_reference": false,
+      "levels_db": {
+        "0.36-0.40": -0.21168312646370258,
+        "5.72-5.80": -0.01836144861221762,
+        "5.76-5.80": -0.03244820704210427
+      }
+    },
+    {
+      "step": 36000,
+      "case": "user-full",
+      "strategy": "prepend-one-hop",
+      "clean_reference": false,
+      "levels_db": {
+        "0.36-0.40": -0.21168312646370258,
+        "5.72-5.80": -0.01836144861221762,
+        "5.76-5.80": -0.03244820704210427
+      }
+    },
+    {
+      "step": 36000,
+      "case": "user-aspiration-at-start",
+      "strategy": "current",
+      "clean_reference": false,
+      "levels_db": {
+        "0.42-0.50": -0.14932282812924313,
+        "0.46-0.50": -0.17191710957564815
+      }
+    },
+    {
+      "step": 36000,
+      "case": "user-aspiration-at-start",
+      "strategy": "cache-one-step",
+      "clean_reference": false,
+      "levels_db": {
+        "0.42-0.50": -0.9101967761186223,
+        "0.46-0.50": -1.1411259764165784
+      }
+    },
+    {
+      "step": 36000,
+      "case": "user-aspiration-at-start",
+      "strategy": "prepend-one-hop",
+      "clean_reference": false,
+      "levels_db": {
+        "0.42-0.50": -1.2280737149382646,
+        "0.46-0.50": -1.518320395501119
+      }
+    },
+    {
+      "step": 46750,
+      "case": "p012_rainbow_05_whisper-dry",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": 11.870388730957089,
+      "snr_db": 12.098241378110682,
+      "projection_gain": 0.9223286704901607,
+      "projection_gain_db": -0.7022858230779032,
+      "stoi": 0.9834419771455651,
+      "spectral_convergence": 0.26554688811302185,
+      "active_log_spectral_distance_db": 3.37030291557312
+    },
+    {
+      "step": 46750,
+      "case": "p012_rainbow_05_whisper-dry",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 16.12659475891671,
+      "snr_db": 16.132803422787994,
+      "projection_gain": 0.9585609284323567,
+      "projection_gain_db": -0.3676055421870802,
+      "stoi": 0.9900151137767937,
+      "spectral_convergence": 0.16851592063903809,
+      "active_log_spectral_distance_db": 1.5617457628250122
+    },
+    {
+      "step": 46750,
+      "case": "p012_rainbow_05_whisper-dry",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 14.72904033746632,
+      "snr_db": 14.793379382527723,
+      "projection_gain": 0.950973088215242,
+      "projection_gain_db": -0.43663546156702093,
+      "stoi": 0.9880723831978463,
+      "spectral_convergence": 0.19660158455371857,
+      "active_log_spectral_distance_db": 1.7658486366271973
+    },
+    {
+      "step": 46750,
+      "case": "p016_rainbow_03_regular-dry",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": 22.974077266548214,
+      "snr_db": 22.688426116342868,
+      "projection_gain": 0.9826259356309994,
+      "projection_gain_db": -0.15223554384119675,
+      "stoi": 0.9943748890145837,
+      "spectral_convergence": 0.08403287082910538,
+      "active_log_spectral_distance_db": 1.545397400856018
+    },
+    {
+      "step": 46750,
+      "case": "p016_rainbow_03_regular-dry",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 20.149442181249277,
+      "snr_db": 19.80684161887311,
+      "projection_gain": 0.9675084748051468,
+      "projection_gain_db": -0.28690444256364234,
+      "stoi": 0.9924766988820838,
+      "spectral_convergence": 0.11770724505186081,
+      "active_log_spectral_distance_db": 1.9202282428741455
+    },
+    {
+      "step": 46750,
+      "case": "p016_rainbow_03_regular-dry",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 20.166436623181294,
+      "snr_db": 19.826005701860407,
+      "projection_gain": 0.9680880189604649,
+      "projection_gain_db": -0.2817030932740372,
+      "stoi": 0.9924343851669326,
+      "spectral_convergence": 0.11753363162279129,
+      "active_log_spectral_distance_db": 1.968747854232788
+    },
+    {
+      "step": 46750,
+      "case": "p014_rainbow_04_loud-dry_loud",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": 36.96331058971258,
+      "snr_db": 36.29617148638975,
+      "projection_gain": 0.9940155102647484,
+      "projection_gain_db": -0.05213677946138806,
+      "stoi": 0.9991290313557845,
+      "spectral_convergence": 0.017527122050523758,
+      "active_log_spectral_distance_db": 1.2974928617477417
+    },
+    {
+      "step": 46750,
+      "case": "p014_rainbow_04_loud-dry_loud",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 35.413508901433474,
+      "snr_db": 34.88776077934059,
+      "projection_gain": 0.9936232897030639,
+      "projection_gain_db": -0.05556475093874694,
+      "stoi": 0.9986810182803171,
+      "spectral_convergence": 0.02073688805103302,
+      "active_log_spectral_distance_db": 1.523135781288147
+    },
+    {
+      "step": 46750,
+      "case": "p014_rainbow_04_loud-dry_loud",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 35.390846118279526,
+      "snr_db": 34.869257396894355,
+      "projection_gain": 0.9936313424683219,
+      "projection_gain_db": -0.055494356909537156,
+      "stoi": 0.998677268234341,
+      "spectral_convergence": 0.020781565457582474,
+      "active_log_spectral_distance_db": 1.534092903137207
+    },
+    {
+      "step": 46750,
+      "case": "p020_freeform_speech_01-early",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": 5.271600453486415,
+      "snr_db": 6.345764507015957,
+      "projection_gain": 0.7231806396018118,
+      "projection_gain_db": -2.8150641790456525,
+      "stoi": 0.9525217756332707,
+      "spectral_convergence": 0.4304197430610657,
+      "active_log_spectral_distance_db": 6.3895673751831055
+    },
+    {
+      "step": 46750,
+      "case": "p020_freeform_speech_01-early",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 5.220905405198124,
+      "snr_db": 6.270869209894042,
+      "projection_gain": 0.7073414316581951,
+      "projection_gain_db": -3.007418058100948,
+      "stoi": 0.9521690235446216,
+      "spectral_convergence": 0.43801072239875793,
+      "active_log_spectral_distance_db": 6.549614906311035
+    },
+    {
+      "step": 46750,
+      "case": "p020_freeform_speech_01-early",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 5.222716235184861,
+      "snr_db": 6.264959072801219,
+      "projection_gain": 0.7049911065952672,
+      "projection_gain_db": -3.036327231263156,
+      "stoi": 0.9520007087064671,
+      "spectral_convergence": 0.438743531703949,
+      "active_log_spectral_distance_db": 6.572160720825195
+    },
+    {
+      "step": 46750,
+      "case": "p014_rainbow_04_loud-short_room",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": 7.254808259227321,
+      "snr_db": 7.775913214129606,
+      "projection_gain": 0.7571133621212566,
+      "projection_gain_db": -2.41678177967476,
+      "stoi": 0.9196438632115976,
+      "spectral_convergence": 0.34660160541534424,
+      "active_log_spectral_distance_db": 7.785760402679443
+    },
+    {
+      "step": 46750,
+      "case": "p014_rainbow_04_loud-short_room",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 7.2670496026052,
+      "snr_db": 7.789255271990122,
+      "projection_gain": 0.7581531797240709,
+      "projection_gain_db": -2.4048607847737955,
+      "stoi": 0.9196814027950679,
+      "spectral_convergence": 0.3461672365665436,
+      "active_log_spectral_distance_db": 7.883184909820557
+    },
+    {
+      "step": 46750,
+      "case": "p014_rainbow_04_loud-short_room",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 7.266152202782776,
+      "snr_db": 7.785865413688918,
+      "projection_gain": 0.7576139239414988,
+      "projection_gain_db": -2.411041043469731,
+      "stoi": 0.9196660249133012,
+      "spectral_convergence": 0.34642845392227173,
+      "active_log_spectral_distance_db": 7.893571376800537
+    },
+    {
+      "step": 46750,
+      "case": "p017_rainbow_08_fast-long_room",
+      "strategy": "current",
+      "clean_reference": true,
+      "si_sdr_db": 4.26993377562769,
+      "snr_db": 5.381861221215277,
+      "projection_gain": 0.615383041940585,
+      "projection_gain_db": -4.217089514813205,
+      "stoi": 0.9074310609540639,
+      "spectral_convergence": 0.43049317598342896,
+      "active_log_spectral_distance_db": 9.875990867614746
+    },
+    {
+      "step": 46750,
+      "case": "p017_rainbow_08_fast-long_room",
+      "strategy": "cache-one-step",
+      "clean_reference": true,
+      "si_sdr_db": 4.319120632491165,
+      "snr_db": 5.396228006750966,
+      "projection_gain": 0.6133655807757512,
+      "projection_gain_db": -4.245611965132719,
+      "stoi": 0.9074353585464343,
+      "spectral_convergence": 0.43128156661987305,
+      "active_log_spectral_distance_db": 10.01779556274414
+    },
+    {
+      "step": 46750,
+      "case": "p017_rainbow_08_fast-long_room",
+      "strategy": "prepend-one-hop",
+      "clean_reference": true,
+      "si_sdr_db": 4.3156276196457295,
+      "snr_db": 5.3910346628015375,
+      "projection_gain": 0.6126365773077816,
+      "projection_gain_db": -4.255941546321588,
+      "stoi": 0.9074266337274396,
+      "spectral_convergence": 0.4318203330039978,
+      "active_log_spectral_distance_db": 10.028319358825684
+    },
+    {
+      "step": 46750,
+      "case": "user-full",
+      "strategy": "current",
+      "clean_reference": false,
+      "levels_db": {
+        "0.36-0.40": -0.1472416472031225,
+        "5.72-5.80": -0.05683483287802515,
+        "5.76-5.80": -0.07078157712051418
+      }
+    },
+    {
+      "step": 46750,
+      "case": "user-full",
+      "strategy": "cache-one-step",
+      "clean_reference": false,
+      "levels_db": {
+        "0.36-0.40": -0.1472580040492127,
+        "5.72-5.80": -0.05685518852847152,
+        "5.76-5.80": -0.07080541311424157
+      }
+    },
+    {
+      "step": 46750,
+      "case": "user-full",
+      "strategy": "prepend-one-hop",
+      "clean_reference": false,
+      "levels_db": {
+        "0.36-0.40": -0.1472580040492127,
+        "5.72-5.80": -0.05685518852847152,
+        "5.76-5.80": -0.07080541311424157
+      }
+    },
+    {
+      "step": 46750,
+      "case": "user-aspiration-at-start",
+      "strategy": "current",
+      "clean_reference": false,
+      "levels_db": {
+        "0.42-0.50": -0.055585917299666956,
+        "0.46-0.50": -0.0657725177396334
+      }
+    },
+    {
+      "step": 46750,
+      "case": "user-aspiration-at-start",
+      "strategy": "cache-one-step",
+      "clean_reference": false,
+      "levels_db": {
+        "0.42-0.50": -0.1564797211598613,
+        "0.46-0.50": -0.18379977078996887
+      }
+    },
+    {
+      "step": 46750,
+      "case": "user-aspiration-at-start",
+      "strategy": "prepend-one-hop",
+      "clean_reference": false,
+      "levels_db": {
+        "0.42-0.50": -0.24436445765065024,
+        "0.46-0.50": -0.2870929969557644
+      }
+    }
+  ],
+  "summary": {
+    "current": {
+      "mean_stoi": 0.944975694099576,
+      "mean_si_sdr_db": 14.332023463997063
+    },
+    "cache-one-step": {
+      "mean_stoi": 0.9462375312197896,
+      "mean_si_sdr_db": 14.089421304400359
+    },
+    "prepend-one-hop": {
+      "mean_stoi": 0.9461023344229975,
+      "mean_si_sdr_db": 14.041564039982966
+    }
+  },
+  "deployment_decision": "Keep existing reset initialization. One-frame priming modestly improves Small aspiration in an isolated crop, but worsens Medium Best 40ms aspiration from -0.17 dB to -1.14 dB (GRU-only) or -1.52 dB (prepend audio hop). Aggregate intelligibility changes are small and SI-SDR slightly worsens. Full user clip is essentially unchanged."
+}

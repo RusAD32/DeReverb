@@ -529,8 +529,8 @@ bool checkComponent (Steinberg::IPluginFactory& factory,
                 const auto latency = processor->getLatencySamples();
                 const auto processingContractOk = (test.rate == 48000 ? latency == 3584
                     : latency > test.rate * 0.05 && latency < test.rate * 0.15)
-                    && processor->getTailSamples() >= latency + test.rate * (1024.0 / 48000.0) - 1
-                    && processor->getTailSamples() < latency + test.rate;
+                    && processor->getTailSamples() >= latency + test.rate * (2.0 + 1024.0 / 48000.0) - 1
+                    && processor->getTailSamples() < latency + test.rate * 3;
 #elif DEREVERB_UVR_PROTOTYPE
                 const auto latency = processor->getLatencySamples();
                 const auto processingContractOk = latency >= test.rate * 1.67 && latency < test.rate * 1.75

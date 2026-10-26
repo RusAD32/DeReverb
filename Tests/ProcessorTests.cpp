@@ -362,6 +362,80 @@ void testStemControls()
 }
 
 #if DEREVERB_FASTENHANCER_PROTOTYPE
+void testHostSilenceResume()
+{
+    for (const int selection : { 0, 1, 2, 3 })
+      for (const double rate : { 48000.0, 44100.0 })
+      for (const int silence : { 1, 2 })
+    {
+        const auto render = [&] (bool hostPause)
+        {
+            DeReverbProcessor p;
+            TestPlayHead head;
+            p.setPlayHead (&head);
+            p.setNonRealtime (true);
+            p.parameters.getParameter ("mode")->setValueNotifyingHost (static_cast<float> (selection % 2));
+            p.parameters.getParameter ("modelSize")->setValueNotifyingHost (static_cast<float> (selection / 2));
+            p.parameters.getParameter ("silenceMode")->setValueNotifyingHost (silence / 2.f);
+            p.prepareToPlay (rate, 257);
+            require (p.isReady(), p.statusText().toRawUTF8());
+            const auto tail = p.getTailLengthSeconds();
+            require (tail >= 2.0 + p.getLatencySamples()/rate + 2048.0/48000.0 - 1e-9,
+                     "Host tail omits two-second neural drain");
+            require (tail < 3.0, "Unreasonably long host tail");
+            // Conservative constant tail remains valid if a host caches it.
+            p.parameters.getParameter ("silenceMode")->setValueNotifyingHost (0.f);
+            require (p.getTailLengthSeconds() == tail, "Silence choice changed the cached host tail");
+            p.parameters.getParameter ("silenceMode")->setValueNotifyingHost (silence / 2.f);
+            const int resume = static_cast<int> (std::ceil ((tail + .6)*rate));
+            const int count = resume + 12000 + p.getLatencySamples();
+            juce::MidiBuffer midi;
+            std::vector<float> result;
+            for (int pos = 0; pos < count;)
+            {
+                const int n = std::min ({ 257, count-pos, pos < resume ? resume-pos : count-pos });
+                juce::AudioBuffer<float> audio (2, n); audio.clear();
+                for (int i = 0; i < n; ++i)
+                {
+                    const int at = pos+i;
+                    const float value = at < 12000 ? static_cast<float> (.1*std::sin (.031*at))
+                        : at >= resume && at < resume+10000
+                            ? static_cast<float> (.08*std::sin (.047*(at-resume))+.03*std::sin (.173*(at-resume))) : 0.f;
+                    audio.setSample (0, i, value); audio.setSample (1, i, value);
+                }
+                head.cursor = 123456 + pos + (hostPause && pos >= resume ? static_cast<juce::int64> (rate*7.123) : 0);
+                p.processBlock (audio, midi);
+                if (pos >= resume)
+                    result.insert (result.end(), audio.getReadPointer (0), audio.getReadPointer (0)+n);
+                pos += n;
+            }
+            require (p.statusText().contains ("Late hops 0") && p.statusText().contains ("Dropped 0"),
+                     "Host silence resume caused scheduler errors");
+            // A jump while the resumed phrase has not drained is a seek.
+            // Both directions must still discard the old stream.
+            for (const auto jump : { static_cast<juce::int64> (rate*10), -static_cast<juce::int64> (rate*20) })
+            {
+                head.cursor += jump;
+                juce::AudioBuffer<float> seek (2, 257);
+                for (int ch = 0; ch < 2; ++ch) std::fill_n (seek.getWritePointer (ch), 257, .1f);
+                p.processBlock (seek, midi);
+                require (seek.getMagnitude (0, 257) == 0, "Seek retained pre-jump audio");
+            }
+            p.setPlayHead (nullptr);
+            return result;
+        };
+        const auto expected = render (false), resumed = render (true);
+        require (expected.size() == resumed.size(), "Host resume length changed");
+        double energy = 0;
+        for (std::size_t i = 0; i < expected.size(); ++i)
+        {
+            require (std::abs (expected[i]-resumed[i]) < 1e-7f, "Host silence resume reset the frozen stream");
+            energy += std::abs (resumed[i]);
+        }
+        require (energy > .01, "Host resume lost the phrase");
+    }
+}
+
 void testLongSilencePause()
 {
     for (const int selection : { 0, 1, 2, 3 })
@@ -496,12 +570,13 @@ int main (int argc, char** argv)
 #if DEREVERB_FASTENHANCER_PROTOTYPE
         if (argc > 1 && juce::String (argv[1]) == "--render-input")
         {
-            require (argc >= 5, "Usage: --render-input input output selection[0..3] [block=257] [realtime=0] [zero-floor=0] [silence=0|1|2]");
+            require (argc >= 5, "Usage: --render-input input output selection[0..3] [block=257] [realtime=0] [zero-floor=0] [silence=0|1|2] [simulate-host-suspend=0]");
             const int selection = std::stoi (argv[4]);
             const int block = argc > 5 ? std::stoi (argv[5]) : 257;
             const bool realtime = argc > 6 && std::stoi (argv[6]) != 0;
             const float floor = argc > 7 ? std::stof (argv[7]) : 0.0f;
             const int silence = argc > 8 ? std::stoi (argv[8]) : 2;
+            const bool hostSuspend = argc > 9 && std::stoi (argv[9]) != 0;
             require (selection >= 0 && selection < 4 && block > 0, "Invalid render options");
             require (silence >= 0 && silence <= 2, "Invalid silence mode");
             juce::AudioFormatManager formats; formats.registerBasicFormats();
@@ -531,12 +606,24 @@ int main (int argc, char** argv)
             juce::MidiBuffer midi;
             const auto begin = juce::Time::getMillisecondCounterHiRes();
             const auto cpuBegin = std::clock();
+            juce::int64 zeros = 0, skipped = 0;
+            bool outputZero = false;
+            const auto drain = static_cast<juce::int64> (std::ceil (p.getTailLengthSeconds()*reader->sampleRate));
             for (int pos = 0; pos < data.getNumSamples(); pos += block)
             {
                 const auto n = std::min (block, data.getNumSamples() - pos);
                 juce::AudioBuffer<float> audio (data.getArrayOfWritePointers(), channels, pos, n);
+                bool inputZero = true;
+                for (int ch = 0; inputZero && ch < channels; ++ch)
+                    for (int i = 0; inputZero && i < n; ++i) inputZero = audio.getSample (ch, i) == 0;
+                const bool skip = hostSuspend && silence > 0 && inputZero && outputZero && zeros >= drain;
+                zeros = inputZero ? std::min (zeros+n, drain) : 0;
                 playHead.cursor = 123456 + pos;
-                p.processBlock (audio, midi);
+                if (skip) skipped += n;
+                else p.processBlock (audio, midi);
+                outputZero = true;
+                for (int ch = 0; outputZero && ch < channels; ++ch)
+                    for (int i = 0; outputZero && i < n; ++i) outputZero = audio.getSample (ch, i) == 0;
                 if (realtime)
                     juce::Thread::sleep (std::max (0, static_cast<int> (begin + 1000.0 * (pos+n) / reader->sampleRate
                         - juce::Time::getMillisecondCounterHiRes())));
@@ -555,11 +642,14 @@ int main (int argc, char** argv)
             object->setProperty ("status", p.statusText());
             object->setProperty ("zero_floor", floor);
             object->setProperty ("silence_mode", silence);
+            object->setProperty ("reported_tail_seconds", p.getTailLengthSeconds());
+            object->setProperty ("host_skipped_samples", skipped);
             object->setProperty ("process_cpu_seconds", processCpu);
             std::cout << juce::JSON::toString (juce::var (object.release()), true) << '\n';
             return 0;
         }
         testLongSilencePause();
+        testHostSilenceResume();
         const auto snapshot = juce::SystemStats::getEnvironmentVariable ("DEREVERB_EDITOR_SNAPSHOT", {});
         if (snapshot.isNotEmpty())
         {

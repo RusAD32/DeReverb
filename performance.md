@@ -776,3 +776,60 @@ has not been validated. Linux 0.8.1 has not been built here. Reports:
 `validation/silence-policy-0.8.1-macos-arm64.json`, and
 `validation/silence-strategy-quality-2026-10-26.json`. Local listening files
 are packaged separately and user audio is excluded from Git.
+
+
+## 0.8.2: host tail and callback suspension — 2026-10-26
+
+0.8.1 left host tail reporting at the old pipeline-only value (117.33 ms at
+48 kHz). It therefore did not ensure a host would feed the neural silence tail
+before automatic suspension. 0.8.2 reports **two seconds plus pipeline drain**:
+2.11733 s at 48 kHz with normal maximum blocks. This is a stable conservative
+maximum across all Silence choices, including the one-second choice; it avoids
+hosts caching an unsafe shorter value when parameters change. PDC is unchanged.
+
+The processor counts consecutive exact-zero INPUT samples before in-place
+processing. After the reported tail and a zero OUTPUT block, a forward timeline
+gap during uninterrupted playback preserves the stream. There is no replay of
+the missing silence and no catch-up inference burst. Both neural memory and
+pipeline buffers remain frozen during omitted callbacks. Unlike internal-only
+pause, transform/resampler phase can therefore differ after a non-aligned gap;
+quality is measured separately from waveform identity.
+
+Stop/start, backward jumps, explicit resets and jumps before the tail drains
+still discard the old stream. A forward seek from drained silence is ambiguous
+without an explicit host reset, so it retains the state. Deactivation or
+re-preparation still resets the instance. This is not a guarantee that every
+host's suspension implementation preserves state. Continuous mode continues
+all supplied callbacks; disable host auto-bypass to guarantee every silent
+frame is supplied in that comparison.
+
+All four CTest suites pass. Processor tests cover all four checkpoints at
+48/44.1 kHz, both pause modes, stable tail across parameter changes, exact
+state retention across a forward callback gap, and seek resets. The loaded
+VST3 factory verifies the exported tail at 48/44.1/96/192 kHz.
+
+An additional 64 native renders simulate a host omitting callbacks after tail
+and zero-output drain. The user's extended-gap aspiration remains within
+0.04 dB of input for Small Best and 0.05 dB for Medium Best at 48/44.1 kHz in
+default mode, with no late/dropped hops. Sixteen known-clean comparisons use
+whisper and early-echo speech, four checkpoints and both pause modes. Relative
+to always supplying callbacks under the same internal pause policy, STOI
+changes range from -0.00161 to +0.00101 and SI-SDR changes from -0.157 to
++0.405 dB. These support resuming safely on the tested material; they do not
+establish universal transparency or actual REAPER/Linux integration.
+Paced realtime checks for Small Best and Medium Best also match the offline
+suspend/resume output exactly, with no late/dropped hops.
+Report: `validation/host-silence-0.8.2-macos-arm64.json`.
+
+### One silent frame after reset
+
+The user's proposed initialization was tested in reference inference as (a)
+one zero-spectrum GRU update before audio, and (b) one zero audio hop through
+the complete frontend, cropped from the result. Across 24 clean-reference
+pairs, mean STOI is 0.94498/0.94624/0.94610 for current/cache-step/audio-hop;
+mean SI-SDR is 14.33/14.09/14.04 dB. The full user recording is essentially
+unchanged. In the isolated aspiration crop, Small improves by about 0.03–0.04
+dB, but Medium Best's key 40 ms changes from -0.17 dB to -1.14/-1.52 dB.
+Consequently no warmup is added to production. Startup priming is separate
+from preserving state across host suspension; it would not substitute for
+correct tail reporting. Report: `validation/reset-warmup-2026-10-26.json`.

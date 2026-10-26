@@ -54,6 +54,7 @@ private:
     bool wasTransportRunning = false;
     juce::int64 silentInputSamples = 0;
     int silenceDrainSamples = 0;
+    bool hostSilenceDrained = false;
     std::atomic<bool> silenceSuspended { false };
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DeReverbProcessor)
 };

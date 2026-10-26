@@ -21,7 +21,7 @@ public:
         subtitle.setText ("SPEECH CLEANUP  /  CPU PROTOTYPE", juce::dontSendNotification);
         subtitle.setColour (juce::Label::textColourId, juce::Colour (0xff9caebf));
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-        description.setText ("FastEnhancer / 48 kHz / CPU / v0.8.1", juce::dontSendNotification);
+        description.setText ("FastEnhancer / 48 kHz / CPU / v0.8.2", juce::dontSendNotification);
 #elif DEREVERB_UVR_PROTOTYPE
         description.setText (juce::String ("UVR / ") + dereverb::uvrRuntimeName() + " / v0.7", juce::dontSendNotification);
 #else
@@ -233,6 +233,7 @@ void DeReverbProcessor::prepareToPlay (double rate, int blockSize)
     silentInputSamples = 0;
     silenceSuspended.store (false);
     silenceDrainSamples = 0;
+    hostSilenceDrained = false;
     setLatencySamples (0);
     reportedTailSeconds.store (0);
     if (! dereverb::HostRateEngine::supportsSampleRate (rate))
@@ -263,7 +264,10 @@ void DeReverbProcessor::prepareToPlay (double rate, int blockSize)
 #endif
         engine = std::make_unique<dereverb::HostRateEngine> (std::move (factory), getTotalNumInputChannels(), rate, true, blockSize);
         setLatencySamples (engine->latencySamples());
-        reportedTailSeconds.store (engine->tailSamples() / rate);
+        // Keep a stable maximum tail across parameter changes. This covers
+        // either pause choice even if a host caches getTailLengthSeconds().
+        const auto neuralTail = engine->backendInfo().handlesSilenceInternally ? 2.0 : 0.0;
+        reportedTailSeconds.store (neuralTail + engine->tailSamples() / rate);
         silenceDrainSamples = engine->tailSamples();
         ready.store (true);
     }
@@ -289,6 +293,7 @@ void DeReverbProcessor::reset()
     silentInputSamples = 0;
     silenceSuspended.store (false);
     expectedHostSample.reset();
+    hostSilenceDrained = false;
 }
 
 void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
@@ -304,7 +309,15 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
                 bool needsReset = ! wasTransportRunning;
                 if (const auto sample = position->getTimeInSamples())
                 {
-                    needsReset = needsReset || (expectedHostSample && *sample != *expectedHostSample);
+                    const bool jumped = expectedHostSample && *sample != *expectedHostSample;
+                    // Hosts may omit callbacks after the declared silent tail.
+                    // Preserve the whole frozen stream on a forward resume.
+                    // Stop/start, backward jumps and jumps before drain reset.
+                    // A forward seek from drained silence is indistinguishable
+                    // from auto-bypass unless the host explicitly calls reset().
+                    const bool silentResume = jumped && *sample > *expectedHostSample
+                        && hostSilenceDrained && silenceMode && silenceMode->load() > 0;
+                    needsReset = needsReset || (jumped && ! silentResume);
                     expectedHostSample = *sample + audio.getNumSamples();
                 }
                 if (needsReset && engine)
@@ -312,9 +325,14 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
                     engine->requestReset();
                     silentInputSamples = 0;
                     silenceSuspended.store (false);
+                    hostSilenceDrained = false;
                 }
             }
-            else expectedHostSample.reset();
+            else
+            {
+                expectedHostSample.reset();
+                hostSilenceDrained = false;
+            }
             wasTransportRunning = running;
         }
     if (! engine || audio.getNumSamples() == 0) return;
@@ -333,7 +351,21 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
     {
         // The backend may pause neural inference, while its analysis grid and
         // the resampler clock continue. Resetting here was clipping aspiration.
+        // Inspect the INPUT before in-place processing. A quiet output alone
+        // cannot establish that the neural tail has been fed digital zeroes.
+        const auto drain = static_cast<juce::int64> (std::ceil (getTailLengthSeconds() * preparedSampleRate));
+        for (int i = 0; i < audio.getNumSamples(); ++i)
+        {
+            bool zero = true;
+            for (int ch = 0; ch < audio.getNumChannels(); ++ch)
+                zero = zero && audio.getSample (ch, i) == 0;
+            silentInputSamples = zero ? std::min (silentInputSamples + 1, drain) : 0;
+        }
         processSpan (0, audio.getNumSamples());
+        hostSilenceDrained = silenceMode && silenceMode->load() > 0 && silentInputSamples >= drain;
+        for (int ch = 0; hostSilenceDrained && ch < audio.getNumChannels(); ++ch)
+            for (int i = 0; hostSilenceDrained && i < audio.getNumSamples(); ++i)
+                hostSilenceDrained = audio.getSample (ch, i) == 0;
         return;
     }
     const auto isZero = [&] (int sample)

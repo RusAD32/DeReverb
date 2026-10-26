@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build/macos-release-arm64"
-NAME = "DeReverb-0.8.1-macos-arm64-silence-state-fix"
+NAME = "DeReverb-0.8.2-macos-arm64-host-silence-fix"
 
 
 def main():
@@ -24,7 +24,7 @@ def main():
     for filename in ["README.md", "THIRD_PARTY_NOTICES.md", "performance.md"]:
         shutil.copyfile(ROOT / filename, stage / filename)
     shutil.copytree(ROOT / "Licenses", stage / "Licenses")
-    for report in ["exact-input-silence-fix-2026-10-26.json", "silence-policy-0.8.1-macos-arm64.json", "silence-strategy-quality-2026-10-26.json"]:
+    for report in ["exact-input-silence-fix-2026-10-26.json", "silence-policy-0.8.1-macos-arm64.json", "silence-strategy-quality-2026-10-26.json", "host-silence-0.8.2-macos-arm64.json", "reset-warmup-2026-10-26.json"]:
         shutil.copyfile(ROOT / "validation" / report, stage / report)
     # Include the exact four assets named by the current manifest.
     (stage / "Models").mkdir()

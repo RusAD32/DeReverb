@@ -1,4 +1,4 @@
-# DeReverb 0.8.1 — FastEnhancer checkpoint comparison
+# DeReverb 0.8.2 — FastEnhancer checkpoint comparison
 
 CPU-only speech dereverberation VST3 and standalone with four embedded FP32
 48 kHz FastEnhancer checkpoints:
@@ -8,8 +8,10 @@ CPU-only speech dereverberation VST3 and standalone with four embedded FP32
 | Small, expressive-vocal v3 | 3,000 | 7,750 |
 | Medium, original expressive training | 36,000 | 46,750 |
 
-Version **0.8.1** fixes phrase-onset damage caused by resetting after digital
-silence and adds CPU-saving pause modes. The four weights are unchanged.
+Version **0.8.2** reports a two-second silent tail plus pipeline drain and
+preserves the frozen stream when a host resumes callbacks after drained silence.
+It includes the 0.8.1 phrase-onset fix and CPU-saving pause modes. The four
+weights are unchanged.
 Medium preservation refinement weights are not included. Playback needs no
 Python, downloads or GPU.
 One inference thread is the default; r8brain converts other supported host rates.
@@ -48,14 +50,24 @@ complete recurrent history. Transport changes reset histories. Realtime inferenc
 a worker; offline and VST3 prefetch drain synchronously. Late/dropped counters
 remain visible; missed deadlines fall back to aligned dry audio.
 
-For testing, let the plugin handle pauses: disable REAPER's automatic FX bypass
-on silence for this instance. A host that stops callbacks can bypass this policy
-and change temporal context; that host behaviour has not been validated here.
-Pause quality is not identical in every test: intelligibility stayed comparable,
-but some clean-reference distortion scores worsened. See the final section of
-[performance.md](performance.md) for quality and CPU results.
-The 1/2 s setting changes silent CPU work, not audio latency. Restart playback
-from the same point when comparing policies.
+For the pause modes, a host may auto-bypass after the reported tail: **2.1173 s
+at 48 kHz** for normal maximum blocks. The report stays conservatively at the
+two-second maximum for either pause choice, so cached host values remain safe.
+Other rates/block sizes include their own pipeline/filter drain. This does not
+increase PDC. After enough exact-zero input and a zero output block, a forward
+timeline gap resumes the saved stream instead of resetting it. While the host
+omits callbacks the entire pipeline freezes, so analysis phase can differ from
+continuously clocked processing. Known-clean and annotated-aspiration checks
+found only small metric changes; see [performance.md](performance.md).
+
+Stop/start, backward jumps, jumps before drain and explicit host resets still
+reset state. A forward seek from drained silence cannot be distinguished from
+auto-bypass without an explicit host reset; it retains state. Host deactivation
+or re-preparation can also reset the plugin. The tests simulate omitted
+callbacks; actual REAPER/Linux behavior needs confirmation. To compare truly
+continuous inference through every silent frame, disable host auto-bypass and
+select Continuous. The 1/2 s setting changes silent CPU work, not latency.
+Restart playback from the same point when comparing policies.
 
 **Use a fresh instance.** This prototype retains the DeReverb plugin ID and
 parameter IDs while replacing the previous UVR mode meanings. Keep the 0.7
@@ -68,8 +80,8 @@ Locally verified: macOS 14+, Apple Silicon. VST3:
 `build/macos-release-arm64/DeReverb_artefacts/Release/VST3/DeReverb.vst3`.
 The sibling `Standalone/DeReverb.app` is also built. The Mac bundle is ad-hoc
 signed for local testing and is not notarized. The earlier 0.8.0 four-model build
-was verified on Linux x86_64; the 0.8.1 fix/pause policy is validated on this Mac.
-Linux 0.8.1 and Windows require separate native validation.
+was verified on Linux x86_64; the 0.8.2 fix/pause/host-tail policy is validated on this Mac.
+Linux 0.8.2 and Windows require separate native validation.
 
 On a Linux machine with this source checkout, CMake 3.22+, Ninja, C++20 and the
 usual JUCE dependencies (ALSA, X11 extensions, fontconfig):
@@ -94,6 +106,8 @@ build/macos-release-arm64/DeReverbRender input.wav latest.wav 257 0 1 7750
 .venv/bin/python scripts/validate_fastenhancer_plugin.py
 .venv/bin/python scripts/check_exact_plugin_input.py
 .venv/bin/python scripts/validate_silence_policy.py
+.venv/bin/python scripts/validate_host_silence.py
+.venv/bin/python scripts/probe_reset_warmup.py
 python3 scripts/package_macos.py
 ```
 
