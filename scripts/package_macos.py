@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build/macos-release-arm64"
-NAME = "DeReverb-0.8.0-macos-arm64-fastenhancer-comparison"
+NAME = "DeReverb-0.8.1-macos-arm64-silence-state-fix"
 
 
 def main():
@@ -24,11 +24,14 @@ def main():
     for filename in ["README.md", "THIRD_PARTY_NOTICES.md", "performance.md"]:
         shutil.copyfile(ROOT / filename, stage / filename)
     shutil.copytree(ROOT / "Licenses", stage / "Licenses")
-    shutil.copyfile(ROOT / "validation/fastenhancer-0.8-macos-arm64.json", stage / "fastenhancer-validation.json")
-    # These small assets let the Linux machine build the same private weights
-    # after pulling the source. They are not added to the Git repository.
+    for report in ["exact-input-silence-fix-2026-10-26.json", "silence-policy-0.8.1-macos-arm64.json", "silence-strategy-quality-2026-10-26.json"]:
+        shutil.copyfile(ROOT / "validation" / report, stage / report)
+    # Include the exact four assets named by the current manifest.
     (stage / "Models").mkdir()
-    for name in ["fastenhancer_best_103000.onnx", "fastenhancer_latest_128000.onnx", "fastenhancer_manifest.json"]:
+    manifest = json.loads((ROOT / "Models/fastenhancer_manifest.json").read_text())
+    for model in manifest["models"]:
+        assert hashlib.sha256((ROOT / "Models" / model["file"]).read_bytes()).hexdigest() == model["onnx_sha256"]
+    for name in [m["file"] for m in manifest["models"]] + ["fastenhancer_manifest.json"]:
         shutil.copyfile(ROOT / "Models" / name, stage / "Models" / name)
     subprocess.run(["codesign", "--verify", "--deep", "--strict", str(plugin)], check=True)
     # Loading the relocated bundle catches missing runtime libraries and rpaths.

@@ -10994,5 +10994,10 @@
     "accessed": "2026-10-26",
     "statement": "Official page describes deep-learning dialogue dereverberation and a separate statistical early-reflections filter. Architecture, training recipe and runtime cost are not disclosed."
   },
-  "tested_git_commit": "7c6d839d05da61ef64de5458de0588edcf62753c"
+  "tested_git_commit": "7c6d839d05da61ef64de5458de0588edcf62753c",
+  "follow_up_exact_input": {
+    "report": "validation/exact-input-silence-fix-2026-10-26.json",
+    "finding": "The supplied raw plugin input reproduces the aspiration loss in the full pre-fix processor but not continuous inference. Reset-and-suspend during digital silence caused that discrepancy; old DAW render attenuation must not be attributed solely to trained weights.",
+    "fixed_version": "0.8.1"
+  }
 }

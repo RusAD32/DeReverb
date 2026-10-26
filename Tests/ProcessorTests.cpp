@@ -10,6 +10,7 @@
 #endif
 #include <iostream>
 #include <stdexcept>
+#include <ctime>
 
 static void require (bool value, const char* message) { if (! value) throw std::runtime_error (message); }
 
@@ -170,6 +171,9 @@ void testRealModelStateFork()
 
 void testDigitalSilence()
 {
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+    for (const int selection : { 0, 1, 2, 3 })
+#endif
     for (const double rate : { 48000.0, 44100.0 })
     {
         const auto count = static_cast<int> (rate * 2.2);
@@ -187,6 +191,10 @@ void testDigitalSilence()
         {
             DeReverbProcessor p;
             p.setNonRealtime (true);
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+            p.parameters.getParameter ("mode")->setValueNotifyingHost (static_cast<float> (selection % 2));
+            p.parameters.getParameter ("modelSize")->setValueNotifyingHost (static_cast<float> (selection / 2));
+#endif
             if (reconstruct)
             {
                 auto* reverb = p.parameters.getParameter ("reverbLevel");
@@ -210,7 +218,11 @@ void testDigitalSilence()
                     result.copyFrom (ch, pos, audio, ch, 0, n);
                 if (! checkedSleep && pos + n >= rate * 0.9)
                 {
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+                    require (! p.statusText().contains ("Sleeping"), "FastEnhancer reset its history during digital silence");
+#else
                     require (p.statusText().contains ("Sleeping"), "Digital-zero gap did not suspend inference");
+#endif
                     checkedSleep = true;
                 }
                 if (! checkedQuiet && pos + n >= rate * 1.6)
@@ -219,7 +231,24 @@ void testDigitalSilence()
                     checkedQuiet = true;
                 }
             }
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+            require (! p.statusText().contains ("Sleeping"), "Final digital silence reset FastEnhancer");
+            if (! reconstruct)
+            {
+                dereverb::HostRateEngine reference (dereverb::makeEmbeddedFastEnhancerModelFactory (selection),
+                    2, rate, false, 4097);
+                juce::AudioBuffer<float> expected (2, count);
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < count; ++i) expected.setSample (ch, i, source (i, ch));
+                reference.process (expected.getArrayOfWritePointers(), count, 1, 1, true);
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < count; ++i)
+                        require (std::abs (result.getSample (ch, i) - expected.getSample (ch, i)) < 1e-6f,
+                            "Digital silence changed audio versus continuous model inference");
+            }
+#else
             require (p.statusText().contains ("Sleeping"), "Final digital-zero gap did not suspend");
+#endif
             if (reconstruct)
                 for (int ch = 0; ch < 2; ++ch)
                     for (int i = 0; i < count; ++i)
@@ -332,6 +361,60 @@ void testStemControls()
     }
 }
 
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+void testLongSilencePause()
+{
+    for (const int selection : { 0, 1, 2, 3 })
+      for (const int silence : { 1, 2 })
+    {
+        std::vector<float> resumed[2];
+        for (int trial = 0; trial < 2; ++trial)
+        {
+            DeReverbProcessor p;
+            p.setNonRealtime (true);
+            p.parameters.getParameter ("mode")->setValueNotifyingHost (static_cast<float> (selection % 2));
+            p.parameters.getParameter ("modelSize")->setValueNotifyingHost (static_cast<float> (selection / 2));
+            p.parameters.getParameter ("silenceMode")->setValueNotifyingHost (static_cast<float> (silence) / 2);
+            p.prepareToPlay (48000, 512);
+            require (p.isReady(), p.statusText().toRawUTF8());
+            const auto second = 24000 + (trial == 0 ? 100 : 200) * 2560;
+            const auto count = second + 12000 + p.getLatencySamples();
+            juce::MidiBuffer midi;
+            resumed[trial].resize (10000);
+            for (int pos = 0; pos < count; pos += 257)
+            {
+                const auto n = std::min (257, count-pos);
+                juce::AudioBuffer<float> audio (2, n);
+                for (int i = 0; i < n; ++i)
+                {
+                    const auto sample = pos+i;
+                    float value = 0;
+                    if (sample >= 4800 && sample < 19200) value = static_cast<float> (.1*std::sin (.031*(sample-4800)));
+                    if (sample >= second && sample < second+10000) value = static_cast<float> (.1*std::sin (.037*(sample-second))+.02*std::sin (.173*(sample-second)));
+                    audio.setSample (0, i, value); audio.setSample (1, i, value);
+                }
+                p.processBlock (audio, midi);
+                for (int i = 0; i < n; ++i)
+                {
+                    require (std::isfinite (audio.getSample (0, i)), "Pause produced non-finite output");
+                    require (audio.getSample (0, i) == audio.getSample (1, i), "Pause diverged dual mono");
+                    const auto index = pos+i-second-p.getLatencySamples();
+                    if (index >= 0 && index < 10000) resumed[trial][static_cast<std::size_t> (index)] = audio.getSample (0, i);
+                }
+            }
+            require (p.statusText().contains ("Late hops 0") && p.statusText().contains ("Dropped 0"), "Long pause caused scheduler errors");
+        }
+        double energy = 0;
+        for (std::size_t i = 0; i < resumed[0].size(); ++i)
+        {
+            require (std::abs (resumed[0][i]-resumed[1][i]) < 1e-6f, "Resumed phrase changed with pause duration on the same analysis grid");
+            energy += std::abs (resumed[0][i]);
+        }
+        require (energy > .01, "Pause lost the resumed phrase");
+    }
+}
+#endif
+
 void testRepeatPlayback()
 {
     for (const int mode : { 0, 1 })
@@ -405,12 +488,78 @@ void testRepeatPlayback()
 }
 }
 
-int main()
+int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
     try
     {
 #if DEREVERB_FASTENHANCER_PROTOTYPE
+        if (argc > 1 && juce::String (argv[1]) == "--render-input")
+        {
+            require (argc >= 5, "Usage: --render-input input output selection[0..3] [block=257] [realtime=0] [zero-floor=0] [silence=0|1|2]");
+            const int selection = std::stoi (argv[4]);
+            const int block = argc > 5 ? std::stoi (argv[5]) : 257;
+            const bool realtime = argc > 6 && std::stoi (argv[6]) != 0;
+            const float floor = argc > 7 ? std::stof (argv[7]) : 0.0f;
+            const int silence = argc > 8 ? std::stoi (argv[8]) : 2;
+            require (selection >= 0 && selection < 4 && block > 0, "Invalid render options");
+            require (silence >= 0 && silence <= 2, "Invalid silence mode");
+            juce::AudioFormatManager formats; formats.registerBasicFormats();
+            std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (juce::File (argv[2])));
+            require (reader && reader->numChannels >= 1 && reader->numChannels <= 2, "Cannot read input");
+            TestPlayHead playHead;
+            DeReverbProcessor p;
+            auto layout = p.getBusesLayout();
+            const auto channels = static_cast<int> (reader->numChannels);
+            layout.inputBuses.set (0, channels == 1 ? juce::AudioChannelSet::mono() : juce::AudioChannelSet::stereo());
+            layout.outputBuses.set (0, layout.inputBuses[0]);
+            require (p.setBusesLayout (layout), "Cannot set render layout");
+            p.parameters.getParameter ("mode")->setValueNotifyingHost (static_cast<float> (selection % 2));
+            p.parameters.getParameter ("modelSize")->setValueNotifyingHost (static_cast<float> (selection / 2));
+            p.parameters.getParameter ("silenceMode")->setValueNotifyingHost (static_cast<float> (silence) / 2);
+            p.setNonRealtime (! realtime);
+            p.setPlayHead (&playHead);
+            p.prepareToPlay (reader->sampleRate, block);
+            require (p.isReady(), p.statusText().toRawUTF8());
+            const auto length = static_cast<int> (reader->lengthInSamples);
+            juce::AudioBuffer<float> data (channels, length + p.getLatencySamples());
+            data.clear(); reader->read (&data, 0, length, 0, true, true);
+            if (floor != 0)
+                for (int ch = 0; ch < channels; ++ch)
+                    for (int i = 0; i < data.getNumSamples(); ++i)
+                        if (data.getSample (ch, i) == 0) data.setSample (ch, i, floor);
+            juce::MidiBuffer midi;
+            const auto begin = juce::Time::getMillisecondCounterHiRes();
+            const auto cpuBegin = std::clock();
+            for (int pos = 0; pos < data.getNumSamples(); pos += block)
+            {
+                const auto n = std::min (block, data.getNumSamples() - pos);
+                juce::AudioBuffer<float> audio (data.getArrayOfWritePointers(), channels, pos, n);
+                playHead.cursor = 123456 + pos;
+                p.processBlock (audio, midi);
+                if (realtime)
+                    juce::Thread::sleep (std::max (0, static_cast<int> (begin + 1000.0 * (pos+n) / reader->sampleRate
+                        - juce::Time::getMillisecondCounterHiRes())));
+            }
+            p.setPlayHead (nullptr);
+            const auto processCpu = static_cast<double> (std::clock()-cpuBegin)/CLOCKS_PER_SEC;
+            require (p.isReady(), p.statusText().toRawUTF8());
+            const auto output = juce::File (argv[3]); output.deleteFile();
+            std::unique_ptr<juce::OutputStream> stream = output.createOutputStream();
+            juce::WavAudioFormat wav;
+            auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions()
+                .withSampleRate (reader->sampleRate).withNumChannels (channels).withBitsPerSample (24));
+            require (writer && writer->writeFromAudioSampleBuffer (data, p.getLatencySamples(), length), "Cannot write render");
+            auto object = std::make_unique<juce::DynamicObject>();
+            object->setProperty ("latency_samples", p.getLatencySamples());
+            object->setProperty ("status", p.statusText());
+            object->setProperty ("zero_floor", floor);
+            object->setProperty ("silence_mode", silence);
+            object->setProperty ("process_cpu_seconds", processCpu);
+            std::cout << juce::JSON::toString (juce::var (object.release()), true) << '\n';
+            return 0;
+        }
+        testLongSilencePause();
         const auto snapshot = juce::SystemStats::getEnvironmentVariable ("DEREVERB_EDITOR_SNAPSHOT", {});
         if (snapshot.isNotEmpty())
         {
@@ -426,7 +575,7 @@ int main()
                 if (auto* combo = dynamic_cast<juce::ComboBox*> (child))
                 {
                     if (combo->getItemText (0) == "Small") size = combo;
-                    else checkpoint = combo;
+                    else if (combo->getItemText (0).startsWith ("Best")) checkpoint = combo;
                 }
             require (size && checkpoint, "Editor selectors missing");
             size->setSelectedId (2, juce::sendNotificationSync);
@@ -496,6 +645,7 @@ int main()
         processor.parameters.getParameter ("mode")->setValueNotifyingHost (1.0f);
 #if DEREVERB_FASTENHANCER_PROTOTYPE
         processor.parameters.getParameter ("modelSize")->setValueNotifyingHost (1.0f);
+        processor.parameters.getParameter ("silenceMode")->setValueNotifyingHost (0.0f);
 #endif
         processor.parameters.getParameter ("cleanLevel")->setValueNotifyingHost (0.0f);
         processor.parameters.getParameter ("reverbLevel")->setValueNotifyingHost (1.0f);
@@ -509,12 +659,13 @@ int main()
                  "Mode did not round-trip");
 #if DEREVERB_FASTENHANCER_PROTOTYPE
         require (restored.parameters.getRawParameterValue ("modelSize")->load() == 1.f, "Model size did not round-trip");
+        require (restored.parameters.getRawParameterValue ("silenceMode")->load() == 0.f, "Silence mode did not round-trip");
 #endif
         require (restored.parameters.getRawParameterValue ("cleanLevel")->load() == -60.0f
                  && restored.parameters.getRawParameterValue ("reverbLevel")->load() == 12.0f,
                  "Stem controls did not round-trip");
         auto legacy = processor.parameters.copyState();
-        for (const auto* id : { "cleanLevel", "reverbLevel", "mode", "modelSize" })
+        for (const auto* id : { "cleanLevel", "reverbLevel", "mode", "modelSize", "silenceMode" })
             legacy.removeChild (legacy.getChildWithProperty ("id", id), nullptr);
         juce::MemoryBlock legacyState;
         juce::AudioProcessor::copyXmlToBinary (*legacy.createXml(), legacyState);
@@ -526,6 +677,8 @@ int main()
 #if DEREVERB_FASTENHANCER_PROTOTYPE
         require (restored.parameters.getRawParameterValue ("modelSize")->load() < .5f,
                  "Legacy preset did not select Small");
+        require (restored.parameters.getRawParameterValue ("silenceMode")->load() == 2.f,
+                 "Legacy preset did not select the default two-second pause");
 #endif
         processor.releaseResources();
         for (const double rate : { 44100.0, 96000.0, 192000.0 })

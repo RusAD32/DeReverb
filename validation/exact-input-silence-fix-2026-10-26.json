@@ -1,0 +1,626 @@
+{
+  "note": "Exact user plugin-input recording, not an anechoic target. Processor/direct inference compared before downstream EQ/compression/de-essing.",
+  "input": {
+    "file": "snippet_clean.flac",
+    "sha256": "1069e40274195bf465c84480ea718085d9c8c88b671e3e315672b7d012fe136a",
+    "samples": 520660,
+    "sample_rate": 48000
+  },
+  "models": {
+    "source_commit": "85d98a689a85b956dec384f258b075859ca50263",
+    "sample_rate": 48000,
+    "fft": 1024,
+    "hop": 512,
+    "common_intrinsic_latency": 1536,
+    "medium_native_hop": 320,
+    "training_stage": "small-expressive-and-original-medium",
+    "models": [
+      {
+        "label": "best",
+        "step": 3000,
+        "file": "fastenhancer_best_3000.onnx",
+        "checkpoint_sha256": "58103ffb46a22254593ebfc8fa54d575f86c6c2366802c5c93c4e72bb9db3588",
+        "onnx_sha256": "c96bb73ceb5286c887acefdd5537f9cf82e3beec7cf26c8a2a379ea5728c9301",
+        "size": "small",
+        "native_hop": 512,
+        "reference_label": "New-best"
+      },
+      {
+        "label": "latest",
+        "step": 7750,
+        "file": "fastenhancer_latest_7750.onnx",
+        "checkpoint_sha256": "ea8aa0d5844a3ec8e96dea7f458ca2cb48c67598b564d13665729a5e6650f9fc",
+        "onnx_sha256": "ec4e8d9f0e6f015afc16ce2f832c051bd70a9970f4b4f5c4a4acec6d9ac3e20d",
+        "size": "small",
+        "native_hop": 512,
+        "reference_label": "New-latest"
+      },
+      {
+        "label": "best",
+        "step": 36000,
+        "file": "fastenhancer_medium_best_36000.onnx",
+        "checkpoint_sha256": "4abe188f51cac627ebc51959ac8f12b5431ccaa6ed61b9697008bbdbfe4af740",
+        "onnx_sha256": "2d318b9e4574432a8c9bca60c4919840b8ce9621733661dffc38bd79005f2e9c",
+        "size": "medium",
+        "native_hop": 320,
+        "reference_label": "Medium-best"
+      },
+      {
+        "label": "latest",
+        "step": 46750,
+        "file": "fastenhancer_medium_latest_46750.onnx",
+        "checkpoint_sha256": "006f9e514bb98fe765510c5c248db27d1df1eb6f1399f49b803df4d7af84ec49",
+        "onnx_sha256": "96f90d51ce6fccc74d2fe2e060f107aaf5be47e51960ad50391b7a433138d2a7",
+        "size": "medium",
+        "native_hop": 320,
+        "reference_label": "Medium-latest"
+      }
+    ],
+    "note": "Four original Small/Medium comparison checkpoints; no later refinement weights or training audio included."
+  },
+  "baseline": [
+    {
+      "model": "Small-best",
+      "captured_before_fix": true,
+      "levels_db": {
+        "0.36-0.40": -8.088100243964726,
+        "5.72-5.76": -6.350461319221411,
+        "5.76-5.80": -11.955117480203509,
+        "3.60-3.70": -0.032078452139419816
+      },
+      "sha256": "e7c9d03f5206a494ff3d8360230e203b61ed6acc711b26fd22d12c12033c6cb2",
+      "zero_floor_control_levels_db": {
+        "0.36-0.40": -0.20244097992189197,
+        "5.72-5.76": 0.0014732272902766603,
+        "5.76-5.80": -0.005055716979974019,
+        "3.60-3.70": -0.005257184758119238
+      }
+    },
+    {
+      "model": "Medium-best",
+      "captured_before_fix": true,
+      "levels_db": {
+        "0.36-0.40": -1.6634324240754856,
+        "5.72-5.76": -4.682558462307249,
+        "5.76-5.80": -9.002613317626253,
+        "3.60-3.70": -0.15157186423466118
+      },
+      "sha256": "7f0e577696253742d9165e7165a8f7bda5f658c83c43aad9598218bd5a9c81f9",
+      "zero_floor_control_levels_db": {
+        "0.36-0.40": -0.2120201964317905,
+        "5.72-5.76": 0.011603841503302402,
+        "5.76-5.80": -0.032444714021817686,
+        "3.60-3.70": -0.05781135544920567
+      }
+    }
+  ],
+  "fixed": [
+    {
+      "model": "Small-best",
+      "step": 3000,
+      "block": 257,
+      "realtime": false,
+      "peak_error_vs_continuous": 1.1920928955078125e-07,
+      "levels_db": {
+        "0.36-0.40": -0.2024418778377807,
+        "5.72-5.76": 0.0014742562417724247,
+        "5.76-5.80": -0.005054313664911431,
+        "3.60-3.70": -0.005257184758119238
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 5.5%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 0.612047
+      }
+    },
+    {
+      "model": "Small-best",
+      "step": 3000,
+      "block": 4097,
+      "realtime": false,
+      "peak_error_vs_continuous": 1.1920928955078125e-07,
+      "levels_db": {
+        "0.36-0.40": -0.2024418778377807,
+        "5.72-5.76": 0.0014742562417724247,
+        "5.76-5.80": -0.005054313664911431,
+        "3.60-3.70": -0.005257184758119238
+      },
+      "processor": {
+        "latency_samples": 6144,
+        "status": "48.0 kHz host/model / direct\nInference budget 5.5%  |  Latency 128.0 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 0.605621
+      }
+    },
+    {
+      "model": "Small-best",
+      "step": 3000,
+      "block": 257,
+      "realtime": true,
+      "peak_error_vs_continuous": 1.1920928955078125e-07,
+      "levels_db": {
+        "0.36-0.40": -0.2024418778377807,
+        "5.72-5.76": 0.0014742562417724247,
+        "5.76-5.80": -0.005054313664911431,
+        "3.60-3.70": -0.005257184758119238
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 20.2%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 2.200471
+      }
+    },
+    {
+      "model": "Small-latest",
+      "step": 7750,
+      "block": 257,
+      "realtime": false,
+      "peak_error_vs_continuous": 1.1920928955078125e-07,
+      "levels_db": {
+        "0.36-0.40": -0.16782959365510253,
+        "5.72-5.76": -0.007943440827418949,
+        "5.76-5.80": -0.008605545921911883,
+        "3.60-3.70": -0.050960205662955935
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 5.5%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 0.607243
+      }
+    },
+    {
+      "model": "Small-latest",
+      "step": 7750,
+      "block": 4097,
+      "realtime": false,
+      "peak_error_vs_continuous": 1.1920928955078125e-07,
+      "levels_db": {
+        "0.36-0.40": -0.16782959365510253,
+        "5.72-5.76": -0.007943440827418949,
+        "5.76-5.80": -0.008605545921911883,
+        "3.60-3.70": -0.050960205662955935
+      },
+      "processor": {
+        "latency_samples": 6144,
+        "status": "48.0 kHz host/model / direct\nInference budget 5.5%  |  Latency 128.0 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 0.60687
+      }
+    },
+    {
+      "model": "Medium-best",
+      "step": 36000,
+      "block": 257,
+      "realtime": false,
+      "peak_error_vs_continuous": 1.1920928955078125e-07,
+      "levels_db": {
+        "0.36-0.40": -0.21202101868096,
+        "5.72-5.76": 0.011603676410290854,
+        "5.76-5.80": -0.032444246872756446,
+        "3.60-3.70": -0.057813957346360585
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 21.0%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 2.260627
+      }
+    },
+    {
+      "model": "Medium-best",
+      "step": 36000,
+      "block": 4097,
+      "realtime": false,
+      "peak_error_vs_continuous": 1.1920928955078125e-07,
+      "levels_db": {
+        "0.36-0.40": -0.21202101868096,
+        "5.72-5.76": 0.011603676410290854,
+        "5.76-5.80": -0.032444246872756446,
+        "3.60-3.70": -0.057813957346360585
+      },
+      "processor": {
+        "latency_samples": 6144,
+        "status": "48.0 kHz host/model / direct\nInference budget 20.7%  |  Latency 128.0 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 2.266724
+      }
+    },
+    {
+      "model": "Medium-best",
+      "step": 36000,
+      "block": 257,
+      "realtime": true,
+      "peak_error_vs_continuous": 1.1920928955078125e-07,
+      "levels_db": {
+        "0.36-0.40": -0.21202101868096,
+        "5.72-5.76": 0.011603676410290854,
+        "5.76-5.80": -0.032444246872756446,
+        "3.60-3.70": -0.057813957346360585
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 42.8%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 4.267289
+      }
+    },
+    {
+      "model": "Medium-latest",
+      "step": 46750,
+      "block": 257,
+      "realtime": false,
+      "peak_error_vs_continuous": 1.1920928955078125e-07,
+      "levels_db": {
+        "0.36-0.40": -0.14723987713874725,
+        "5.72-5.76": -0.027172394314956078,
+        "5.76-5.80": -0.07078122671250302,
+        "3.60-3.70": -0.11169321957867893
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 20.5%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 2.266118
+      }
+    },
+    {
+      "model": "Medium-latest",
+      "step": 46750,
+      "block": 4097,
+      "realtime": false,
+      "peak_error_vs_continuous": 1.1920928955078125e-07,
+      "levels_db": {
+        "0.36-0.40": -0.14723987713874725,
+        "5.72-5.76": -0.027172394314956078,
+        "5.76-5.80": -0.07078122671250302,
+        "3.60-3.70": -0.11169321957867893
+      },
+      "processor": {
+        "latency_samples": 6144,
+        "status": "48.0 kHz host/model / direct\nInference budget 20.3%  |  Latency 128.0 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 2.287205
+      }
+    }
+  ],
+  "freeze-probe.json": [
+    {
+      "model": "Small-best",
+      "warm_silent_frames": null,
+      "skipped": 0,
+      "inferences": null,
+      "intervals": {
+        "0.36-0.4": -0.2024394287892879,
+        "5.72-5.76": 0.0014726360292931905,
+        "5.76-5.8": -0.005056764266107746
+      }
+    },
+    {
+      "model": "Small-best",
+      "warm_silent_frames": 0,
+      "skipped": 58,
+      "inferences": 961,
+      "intervals": {
+        "0.36-0.4": -9.434144024241656,
+        "5.72-5.76": -0.004957315171385126,
+        "5.76-5.8": 0.0009180503126061137
+      }
+    },
+    {
+      "model": "Small-best",
+      "warm_silent_frames": 19,
+      "skipped": 1,
+      "inferences": 1018,
+      "intervals": {
+        "0.36-0.4": -0.2024394287892879,
+        "5.72-5.76": 0.0014726360292931905,
+        "5.76-5.8": -0.005056764266107746
+      }
+    },
+    {
+      "model": "Medium-best",
+      "warm_silent_frames": null,
+      "skipped": 0,
+      "inferences": null,
+      "intervals": {
+        "0.36-0.4": -0.21202120883253933,
+        "5.72-5.76": 0.011601431717583856,
+        "5.76-5.8": -0.03244302659499751
+      }
+    },
+    {
+      "model": "Medium-best",
+      "warm_silent_frames": 0,
+      "skipped": 92,
+      "inferences": 1539,
+      "intervals": {
+        "0.36-0.4": -1.9445160031766697,
+        "5.72-5.76": 0.014026212991193606,
+        "5.76-5.8": -0.023076163636877308
+      }
+    },
+    {
+      "model": "Medium-best",
+      "warm_silent_frames": 30,
+      "skipped": 1,
+      "inferences": 1630,
+      "intervals": {
+        "0.36-0.4": -0.21202120883253933,
+        "5.72-5.76": 0.011601431717583856,
+        "5.76-5.8": -0.03244302659499751
+      }
+    }
+  ],
+  "silent-state-probe.json": [
+    {
+      "model": "fastenhancer_best_3000.onnx",
+      "stationary_frame": null,
+      "last_max_delta": 0.0017960071563720703
+    },
+    {
+      "model": "fastenhancer_latest_7750.onnx",
+      "stationary_frame": null,
+      "last_max_delta": 0.005518130958080292
+    },
+    {
+      "model": "fastenhancer_medium_best_36000.onnx",
+      "stationary_frame": null,
+      "last_max_delta": 0.005838170647621155
+    },
+    {
+      "model": "fastenhancer_medium_latest_46750.onnx",
+      "stationary_frame": null,
+      "last_max_delta": 0.0039990246295928955
+    }
+  ],
+  "extended_silent_gap_checks": [
+    {
+      "model": "Small-best",
+      "step": 3000,
+      "silence_mode": 0,
+      "added_silence_seconds": 5.013333333333334,
+      "aspiration_40ms_gain_db": -1.1437951374254889,
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 5.5%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 0,
+        "process_cpu_seconds": 0.879158
+      }
+    },
+    {
+      "model": "Small-best",
+      "step": 3000,
+      "silence_mode": 1,
+      "added_silence_seconds": 5.013333333333334,
+      "aspiration_40ms_gain_db": -0.027695878308083583,
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 5.6%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 1,
+        "process_cpu_seconds": 0.674044
+      }
+    },
+    {
+      "model": "Small-best",
+      "step": 3000,
+      "silence_mode": 2,
+      "added_silence_seconds": 5.013333333333334,
+      "aspiration_40ms_gain_db": -0.03458575734734329,
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 5.5%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 0.710523
+      }
+    },
+    {
+      "model": "Small-latest",
+      "step": 7750,
+      "silence_mode": 0,
+      "added_silence_seconds": 5.013333333333334,
+      "aspiration_40ms_gain_db": -3.9565175595619455,
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 5.6%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 0,
+        "process_cpu_seconds": 0.883561
+      }
+    },
+    {
+      "model": "Small-latest",
+      "step": 7750,
+      "silence_mode": 1,
+      "added_silence_seconds": 5.013333333333334,
+      "aspiration_40ms_gain_db": -0.05859532400833706,
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 5.5%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 1,
+        "process_cpu_seconds": 0.653845
+      }
+    },
+    {
+      "model": "Small-latest",
+      "step": 7750,
+      "silence_mode": 2,
+      "added_silence_seconds": 5.013333333333334,
+      "aspiration_40ms_gain_db": -0.3563689493150256,
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 5.5%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 0.713702
+      }
+    },
+    {
+      "model": "Medium-best",
+      "step": 36000,
+      "silence_mode": 0,
+      "added_silence_seconds": 5.013333333333334,
+      "aspiration_40ms_gain_db": -0.060651355657422065,
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 20.3%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 0,
+        "process_cpu_seconds": 3.329608
+      }
+    },
+    {
+      "model": "Medium-best",
+      "step": 36000,
+      "silence_mode": 1,
+      "added_silence_seconds": 5.013333333333334,
+      "aspiration_40ms_gain_db": -0.03430404537117089,
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 20.6%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 1,
+        "process_cpu_seconds": 2.436032
+      }
+    },
+    {
+      "model": "Medium-best",
+      "step": 36000,
+      "silence_mode": 2,
+      "added_silence_seconds": 5.013333333333334,
+      "aspiration_40ms_gain_db": -0.041487306821043006,
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 20.4%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 2.650745
+      }
+    },
+    {
+      "model": "Medium-latest",
+      "step": 46750,
+      "silence_mode": 0,
+      "added_silence_seconds": 5.013333333333334,
+      "aspiration_40ms_gain_db": -0.08609385732559281,
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 20.4%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 0,
+        "process_cpu_seconds": 3.293395
+      }
+    },
+    {
+      "model": "Medium-latest",
+      "step": 46750,
+      "silence_mode": 1,
+      "added_silence_seconds": 5.013333333333334,
+      "aspiration_40ms_gain_db": -0.0654361019739787,
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 20.4%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 1,
+        "process_cpu_seconds": 2.427045
+      }
+    },
+    {
+      "model": "Medium-latest",
+      "step": 46750,
+      "silence_mode": 2,
+      "added_silence_seconds": 5.013333333333334,
+      "aspiration_40ms_gain_db": -0.059123543675278674,
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 20.4%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 2.639745
+      }
+    }
+  ],
+  "conclusion": "Reset-and-suspend caused the observed processor/direct discrepancy. FastEnhancer now keeps the analysis/resampler timeline running; the default holds existing neural memory after two seconds of exactly zero analysis frames. Continuous and one-second options are available. No model weights changed. Original short-gap input matches continuous; extended gaps validate aspiration separately.",
+  "rejected_neutral_state_experiment": [
+    {
+      "step": 3000,
+      "inserted_silence_seconds": 5.013333333333334,
+      "aspiration_interval_seconds": [
+        10.733333333333334,
+        10.813333333333333
+      ],
+      "aspiration_gain_db": -0.16105974880769697,
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 5.4%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 0.697034
+      }
+    },
+    {
+      "step": 7750,
+      "inserted_silence_seconds": 5.013333333333334,
+      "aspiration_interval_seconds": [
+        10.733333333333334,
+        10.813333333333333
+      ],
+      "aspiration_gain_db": -0.11821761598133135,
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 5.5%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 0.703612
+      }
+    },
+    {
+      "step": 36000,
+      "inserted_silence_seconds": 5.013333333333334,
+      "aspiration_interval_seconds": [
+        10.733333333333334,
+        10.813333333333333
+      ],
+      "aspiration_gain_db": -1.592988343004069,
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 21.4%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 2.757829
+      }
+    },
+    {
+      "step": 46750,
+      "inserted_silence_seconds": 5.013333333333334,
+      "aspiration_interval_seconds": [
+        10.733333333333334,
+        10.813333333333333
+      ],
+      "aspiration_gain_db": -0.18626681856752464,
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 21.2%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 2.76966
+      }
+    }
+  ]
+}

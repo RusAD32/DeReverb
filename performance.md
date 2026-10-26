@@ -694,3 +694,85 @@ fixtures. RE-USE setup: `scripts/fetch_reuse_benchmark.py`; environment pins:
 `scripts/requirements-public-benchmark.txt`. Model hashes, per-case coverage,
 source identities, adapter qualifications and the user's level probe are in
 the machine-readable report.
+
+
+## 0.8.1: exact-input bug fix and silence suspension — 2026-10-26
+
+The exact pre-slot `snippet_clean.flac` supplied after the comparison above
+reveals a processor bug. The old silence path reset the transforms/recurrent
+state and restarted its analysis grid at phrase boundaries. With no late or
+dropped hops, Small Best attenuated the annotated aspiration at 5.76–5.80 s
+by 11.96 dB and Medium Best by 9.00 dB. Continuous inference attenuated it by
+only 0.005/0.032 dB. Changing only digital zeroes to 1e-12 prevented suspension
+and matched continuous to one 24-bit step. This supersedes the earlier
+uncertain diagnosis of that deletion; it does not prove residual reverb or
+all preservation errors are solved, or establish parity with Acon.
+
+The fix removes processor resets at zero boundaries for FastEnhancer. A new
+Silence control selects Continuous, Pause after 1 s, or Pause after 2 s
+(default). Pause feeds complete zero analysis frames through the network for
+the selected tail, then skips neural inference and holds the existing GRU
+memory. Transform history, overlap-add, resamplers and FIFO timing continue.
+The next nonzero analysis frame resumes inference without an extra wake delay
+or amplitude threshold. PDC remains 3,584 samples at 48 kHz for normal blocks.
+Weights and active-speech inference are unchanged. Other backends retain their
+existing silence handling.
+
+### Validation against content and clean targets
+
+All four checkpoints reproduce continuous inference on the original input to
+one 24-bit step (blocks 257/4097; both Best checkpoints also paced realtime).
+This recording is plugin input, not an anechoic target. An inserted 5.013 s
+zero gap tests the annotated aspiration with enough silence to activate pause;
+its report separately records continuous and one/two-second hold levels.
+
+A separate diagnostic uses six clean-reference cases per checkpoint: dry
+whisper, regular/loud speech, early echoes, short room and long room. Across
+24 pairs, mean STOI is 0.9419 for hold-2s versus 0.9407/0.9410 for continuous
+5/60 s. Mean SI-SDR is 11.68 dB versus 12.15/13.58 dB. Hold-2s has 611 active
+40 ms frames over 6 dB below target, versus 484/322 for continuous 5/60 s
+(see JSON for authoritative counts). These are mixed quality results, not
+proof of transparent suspension. Quiet-frame energy measures also include
+intended dereverberation; no single score determines success.
+
+Replacing memory with a cached 200 ms neutral warm state improved average
+synthetic scores (STOI 0.9477, SI-SDR 18.67 dB), but the native extended user
+clip showed Medium Best aspiration attenuation of 1.59 dB versus about 0.03 dB
+with hold-2s. That alternative was rejected for deployment. The default is the
+conservative tested hold policy; Continuous remains available for comparison
+and material where suspension sounds worse. Broader acted-vocalization listening
+is still needed. No subjective listening judgment by the agent is claimed.
+
+Native one/two-second hold tests across 5/10/30/60 s gaps produce identical
+resumed phrases on a common-hop-aligned frame grid. This answers the long-gap
+consistency question under controlled alignment; arbitrary gap lengths can
+change the transform phase. Native output also agrees with an independent
+Python policy reference. CTest passes engine, resampling, processor and VST3
+factory suites; processor checks cover all four checkpoints, mono/dual-mono,
+state persistence, non-finite output and scheduler counters.
+
+### CPU savings
+
+M3 Pro, mono 48 kHz, one inference thread; mean process CPU seconds over two
+30 s digital-zero renders, excluding preparation and output encoding:
+
+| Checkpoint | Continuous | Pause 1 s | Pause 2 s | Pause 2 s saving |
+|---|---:|---:|---:|---:|
+| Small Best | 1.672 | 0.069 | 0.125 | 92.5% |
+| Small Latest | 1.668 | 0.070 | 0.137 | 91.8% |
+| Medium Best | 6.207 | 0.225 | 0.431 | 93.1% |
+| Medium Latest | 6.233 | 0.232 | 0.432 | 93.1% |
+
+Ten-second paced silent checks save about 77% (Small Best) and 86% (Medium Best)
+of measured process CPU, with no late/dropped hops. Paced scheduler overhead
+varies; these are local measurements, not predictions of REAPER percentages
+on the Intel machine. Active-speech CPU is unchanged. Short gaps under the
+selected tail receive continuous inference and provide no neural CPU saving.
+
+For validation, disable REAPER automatic FX bypass on this instance: a host
+that stops callbacks bypasses the internal timing policy, and that behavior
+has not been validated. Linux 0.8.1 has not been built here. Reports:
+`validation/exact-input-silence-fix-2026-10-26.json`,
+`validation/silence-policy-0.8.1-macos-arm64.json`, and
+`validation/silence-strategy-quality-2026-10-26.json`. Local listening files
+are packaged separately and user audio is excluded from Git.

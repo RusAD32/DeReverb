@@ -31,10 +31,12 @@ Ort::Env& mediumEnvironment()
 class MediumBackend final : public EnhancementBackend
 {
 public:
-    MediumBackend (std::shared_ptr<Ort::Session> shared, int step)
+    MediumBackend (std::shared_ptr<Ort::Session> shared, int step, SilenceTail tail)
         : session (std::move (shared)), memory (Ort::MemoryInfo::CreateCpu (OrtArenaAllocator, OrtMemTypeDefault)),
-          description { "FastEnhancer Medium step " + std::to_string (step) + " (CPU)", 48000, hop, latency, 4*hop, 2048 }
+          description { "FastEnhancer Medium step " + std::to_string (step) + " (CPU)", 48000, hop, latency, 4*hop, 2048 },
+          silenceTail (std::move (tail))
     {
+        description.handlesSilenceInternally = true;
         if (session->GetInputCount() != tensors || session->GetOutputCount() != tensors)
             throw std::runtime_error ("Expected Medium spectrum and four GRU caches");
         Ort::AllocatorWithDefaultOptions allocator;
@@ -76,6 +78,7 @@ public:
         for (auto& value : state) std::fill (value.begin(), value.end(), 0.f);
         history.fill (0); accumulation.fill (0); weights.fill (0);
         received = nextCenter = 0;
+        silentFrames = 0;
     }
     bool copyStateFrom (const EnhancementBackend& other) override
     {
@@ -85,6 +88,7 @@ public:
             std::copy (source->state[i].begin(), source->state[i].end(), state[i].begin());
         history = source->history; accumulation = source->accumulation; weights = source->weights;
         received = source->received; nextCenter = source->nextCenter;
+        silentFrames = source->silentFrames;
         return true;
     }
     void processHop (const float* input, float* output) override
@@ -126,6 +130,15 @@ public:
 private:
     void infer()
     {
+        const bool zeroFrame = std::all_of (time.begin(), time.end(), [] (float x) { return x == 0; });
+        silentFrames = zeroFrame ? silentFrames + 1 : 0;
+        const auto tailMs = silenceTail ? std::max (0, silenceTail()) : 0;
+        const auto tailFrames = (static_cast<int64_t> (tailMs) * 48000 + 1000 * hop - 1) / (1000 * hop);
+        if (zeroFrame && tailFrames > 0 && silentFrames > tailFrames)
+        {
+            time.fill (0);
+            return;
+        }
         kiss_fftr (analysis.get(), time.data(), spectrum.data());
         for (int i = 0; i < bins; ++i) { inputSpectrum[2*i] = spectrum[i].r; inputSpectrum[2*i+1] = spectrum[i].i; }
         session->Run (Ort::RunOptions { nullptr }, inputNames.data(), inputs[tensorBank].data(), tensors,
@@ -139,12 +152,14 @@ private:
     std::shared_ptr<Ort::Session> session;
     Ort::MemoryInfo memory;
     BackendInfo description;
+    SilenceTail silenceTail;
     std::unique_ptr<kiss_fftr_state, FftDeleter> analysis, synthesis;
     std::array<float, fftSize> window {}, time {};
     std::array<float, ringSize> history {}, accumulation {}, weights {};
     std::array<float, bins*2> inputSpectrum {}, outputSpectrum {};
     std::array<kiss_fft_cpx, bins> spectrum {};
     std::array<std::vector<float>, 4> state, nextState;
+    int64_t silentFrames = 0;
     std::array<Values, 2> inputs { emptyValues(), emptyValues() }, outputs { emptyValues(), emptyValues() };
     std::size_t tensorBank = 0;
     int64_t received = 0, nextCenter = 0;
@@ -202,7 +217,7 @@ private:
     int chunkPosition = 0, read = 0, write = 0, count = 0;
 };
 }
-FastEnhancerFactory makeMediumEnhancerFactory (const void* model, std::size_t bytes, int step, int threads)
+FastEnhancerFactory makeMediumEnhancerFactory (const void* model, std::size_t bytes, int step, int threads, SilenceTail tail)
 {
     if (threads == 0) threads = defaultInferenceThreads();
     if (threads != 1 && threads != 2 && threads != 4) throw std::runtime_error ("Invalid inference threads");
@@ -212,7 +227,7 @@ FastEnhancerFactory makeMediumEnhancerFactory (const void* model, std::size_t by
     options.AddConfigEntry ("session.intra_op.allow_spinning", "0");
     options.AddConfigEntry ("session.inter_op.allow_spinning", "0");
     auto session = std::make_shared<Ort::Session> (mediumEnvironment(), model, bytes, options);
-    return [session = std::move (session), step] { return std::make_unique<MediumBackend> (session, step); };
+    return [session = std::move (session), step, tail = std::move (tail)] { return std::make_unique<MediumBackend> (session, step, tail); };
 }
 std::unique_ptr<EnhancementBackend> makeAlignedFastEnhancer (std::unique_ptr<EnhancementBackend> backend)
 {

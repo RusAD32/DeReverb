@@ -37,11 +37,13 @@ Ort::SessionOptions options (int threads)
 class FastEnhancerBackend final : public EnhancementBackend
 {
 public:
-    FastEnhancerBackend (std::shared_ptr<Ort::Session> sharedSession, int step)
+    FastEnhancerBackend (std::shared_ptr<Ort::Session> sharedSession, int step, SilenceTail tail)
         : session (std::move (sharedSession)),
           memory (Ort::MemoryInfo::CreateCpu (OrtArenaAllocator, OrtMemTypeDefault)),
-          description { "FastEnhancer step " + std::to_string (step) + " (CPU)", 48000, hop, hop, 4 * hop, 2 * hop }
+          description { "FastEnhancer step " + std::to_string (step) + " (CPU)", 48000, hop, hop, 4 * hop, 2 * hop },
+          silenceTail (std::move (tail))
     {
+        description.handlesSilenceInternally = true;
         if (session->GetInputCount() != 4 || session->GetOutputCount() != 4)
             throw std::runtime_error ("Expected spectrum and three FastEnhancer GRU caches");
         Ort::AllocatorWithDefaultOptions allocator;
@@ -90,6 +92,7 @@ public:
         previous.fill (0);
         overlap.fill (0);
         started = primed = false;
+        silentFrames = 0;
     }
     bool copyStateFrom (const EnhancementBackend& source) override
     {
@@ -101,6 +104,7 @@ public:
         overlap = other->overlap;
         started = other->started;
         primed = other->primed;
+        silentFrames = other->silentFrames;
         return true;
     }
     void processHop (const float* input, float* output) override
@@ -142,6 +146,17 @@ public:
 private:
     void infer()
     {
+        const bool zeroFrame = std::all_of (time.begin(), time.end(), [] (float x) { return x == 0; });
+        silentFrames = zeroFrame ? silentFrames + 1 : 0;
+        const auto tailMs = silenceTail ? std::max (0, silenceTail()) : 0;
+        const auto tailFrames = (static_cast<int64_t> (tailMs) * 48000 + 1000 * hop - 1) / (1000 * hop);
+        if (zeroFrame && tailFrames > 0 && silentFrames > tailFrames)
+        {
+            // Keep the existing GRU state. Only neural inference is paused;
+            // processHop still advances analysis history and overlap-add.
+            time.fill (0);
+            return;
+        }
         kiss_fftr (analysis.get(), time.data(), spectrum.data());
         for (int i = 0; i < bins; ++i)
         {
@@ -163,12 +178,14 @@ private:
     std::shared_ptr<Ort::Session> session;
     Ort::MemoryInfo memory;
     BackendInfo description;
+    SilenceTail silenceTail;
     std::unique_ptr<kiss_fftr_state, FftDeleter> analysis, synthesis;
     std::array<float, fftSize> window {}, time {};
     std::array<float, hop> previous {}, overlap {}, normalization {};
     std::array<float, bins * 2> inputSpectrum {}, outputSpectrum {};
     std::array<kiss_fft_cpx, bins> spectrum {};
     std::array<std::vector<float>, 3> state, nextState;
+    int64_t silentFrames = 0;
     std::array<Ort::Value, 8> boundInputs { Ort::Value { nullptr }, Ort::Value { nullptr }, Ort::Value { nullptr }, Ort::Value { nullptr }, Ort::Value { nullptr }, Ort::Value { nullptr }, Ort::Value { nullptr }, Ort::Value { nullptr } };
     std::array<Ort::Value, 8> boundOutputs { Ort::Value { nullptr }, Ort::Value { nullptr }, Ort::Value { nullptr }, Ort::Value { nullptr }, Ort::Value { nullptr }, Ort::Value { nullptr }, Ort::Value { nullptr }, Ort::Value { nullptr } };
     std::size_t tensorBank = 0;
@@ -177,16 +194,16 @@ private:
     static constexpr std::array<const char*, 4> outputNames { "spec_out", "cache_out_0", "cache_out_1", "cache_out_2" };
 };
 }
-std::unique_ptr<EnhancementBackend> makeFastEnhancer (const void* model, std::size_t bytes, int step, int threads)
+std::unique_ptr<EnhancementBackend> makeFastEnhancer (const void* model, std::size_t bytes, int step, int threads, SilenceTail tail)
 {
-    return std::make_unique<FastEnhancerBackend> (std::make_shared<Ort::Session> (environment(), model, bytes, options (threads)), step);
+    return std::make_unique<FastEnhancerBackend> (std::make_shared<Ort::Session> (environment(), model, bytes, options (threads)), step, std::move (tail));
 }
-FastEnhancerFactory makeFastEnhancerFactory (const void* model, std::size_t bytes, int step, int threads)
+FastEnhancerFactory makeFastEnhancerFactory (const void* model, std::size_t bytes, int step, int threads, SilenceTail tail)
 {
     auto session = std::make_shared<Ort::Session> (environment(), model, bytes, options (threads));
-    return [session = std::move (session), step]
+    return [session = std::move (session), step, tail = std::move (tail)]
     {
-        return std::make_unique<FastEnhancerBackend> (session, step);
+        return std::make_unique<FastEnhancerBackend> (session, step, tail);
     };
 }
 }

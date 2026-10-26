@@ -1,0 +1,929 @@
+{
+  "note": "M3 Pro, mono 48k. Native gap consistency uses common-hop-rounded silence. Quality compares dry whisper with its clean target. CPU excludes preparation/output encoding.",
+  "gap_checks": [
+    {
+      "step": 3000,
+      "tail_seconds": 1,
+      "gap_seconds_requested": 5,
+      "gap_seconds_actual": 5.013333333333334,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 12.57928679245892,
+        "snr_db": 12.740184862204487,
+        "projection_gain": 0.9219748835954377,
+        "projection_gain_db": -0.7056181963782122,
+        "stoi": 0.9865445781692171,
+        "spectral_convergence": 0.24943568740057628,
+        "active_log_spectral_distance_db": 2.6190640997586154
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 1.0%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 1,
+        "process_cpu_seconds": 0.612252
+      },
+      "python_peak_error": 2.0461156964302063e-06,
+      "python_agreement_snr_db": 102.4233468626347
+    },
+    {
+      "step": 3000,
+      "tail_seconds": 1,
+      "gap_seconds_requested": 10,
+      "gap_seconds_actual": 10.026666666666667,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 12.57928679245892,
+        "snr_db": 12.740184862204487,
+        "projection_gain": 0.9219748835954377,
+        "projection_gain_db": -0.7056181963782122,
+        "stoi": 0.9865445781692171,
+        "spectral_convergence": 0.24943568740057628,
+        "active_log_spectral_distance_db": 2.6190640997586154
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 1.0%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 1,
+        "process_cpu_seconds": 0.615901
+      }
+    },
+    {
+      "step": 3000,
+      "tail_seconds": 1,
+      "gap_seconds_requested": 30,
+      "gap_seconds_actual": 29.973333333333333,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 12.57928679245892,
+        "snr_db": 12.740184862204487,
+        "projection_gain": 0.9219748835954377,
+        "projection_gain_db": -0.7056181963782122,
+        "stoi": 0.9865445781692171,
+        "spectral_convergence": 0.24943568740057628,
+        "active_log_spectral_distance_db": 2.6190640997586154
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 1.0%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 1,
+        "process_cpu_seconds": 0.622069
+      }
+    },
+    {
+      "step": 3000,
+      "tail_seconds": 1,
+      "gap_seconds_requested": 60,
+      "gap_seconds_actual": 60.0,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 12.57928679245892,
+        "snr_db": 12.740184862204487,
+        "projection_gain": 0.9219748835954377,
+        "projection_gain_db": -0.7056181963782122,
+        "stoi": 0.9865445781692171,
+        "spectral_convergence": 0.24943568740057628,
+        "active_log_spectral_distance_db": 2.6190640997586154
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 1.0%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 1,
+        "process_cpu_seconds": 0.640835
+      }
+    },
+    {
+      "step": 3000,
+      "tail_seconds": 2,
+      "gap_seconds_requested": 5,
+      "gap_seconds_actual": 5.013333333333334,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 13.158091275613085,
+        "snr_db": 13.276062575032652,
+        "projection_gain": 0.9288123337185511,
+        "projection_gain_db": -0.6414405245123125,
+        "stoi": 0.9812944637178103,
+        "spectral_convergence": 0.23416709839657462,
+        "active_log_spectral_distance_db": 3.7224513152315457
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 5.5%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 0.69317
+      },
+      "python_peak_error": 2.0461156964302063e-06,
+      "python_agreement_snr_db": 102.71307785237323
+    },
+    {
+      "step": 3000,
+      "tail_seconds": 2,
+      "gap_seconds_requested": 10,
+      "gap_seconds_actual": 10.026666666666667,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 13.158091275613085,
+        "snr_db": 13.276062575032652,
+        "projection_gain": 0.9288123337185511,
+        "projection_gain_db": -0.6414405245123125,
+        "stoi": 0.9812944637178103,
+        "spectral_convergence": 0.23416709839657462,
+        "active_log_spectral_distance_db": 3.7224513152315457
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 5.5%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 0.694514
+      }
+    },
+    {
+      "step": 3000,
+      "tail_seconds": 2,
+      "gap_seconds_requested": 30,
+      "gap_seconds_actual": 29.973333333333333,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 13.158091275613085,
+        "snr_db": 13.276062575032652,
+        "projection_gain": 0.9288123337185511,
+        "projection_gain_db": -0.6414405245123125,
+        "stoi": 0.9812944637178103,
+        "spectral_convergence": 0.23416709839657462,
+        "active_log_spectral_distance_db": 3.7224513152315457
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 5.5%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 0.697337
+      }
+    },
+    {
+      "step": 3000,
+      "tail_seconds": 2,
+      "gap_seconds_requested": 60,
+      "gap_seconds_actual": 60.0,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 13.158091275613085,
+        "snr_db": 13.276062575032652,
+        "projection_gain": 0.9288123337185511,
+        "projection_gain_db": -0.6414405245123125,
+        "stoi": 0.9812944637178103,
+        "spectral_convergence": 0.23416709839657462,
+        "active_log_spectral_distance_db": 3.7224513152315457
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 5.5%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 0.710883
+      }
+    },
+    {
+      "step": 7750,
+      "tail_seconds": 1,
+      "gap_seconds_requested": 5,
+      "gap_seconds_actual": 5.013333333333334,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 9.930693644744066,
+        "snr_db": 10.28927292558178,
+        "projection_gain": 0.8779214431945167,
+        "projection_gain_db": -1.13088686441746,
+        "stoi": 0.9745831190212224,
+        "spectral_convergence": 0.3300548549165854,
+        "active_log_spectral_distance_db": 4.302463207679176
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 1.0%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 1,
+        "process_cpu_seconds": 0.609618
+      },
+      "python_peak_error": 2.195127308368683e-06,
+      "python_agreement_snr_db": 102.98190657718649
+    },
+    {
+      "step": 7750,
+      "tail_seconds": 1,
+      "gap_seconds_requested": 10,
+      "gap_seconds_actual": 10.026666666666667,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 9.930693644744066,
+        "snr_db": 10.28927292558178,
+        "projection_gain": 0.8779214431945167,
+        "projection_gain_db": -1.13088686441746,
+        "stoi": 0.9745831190212224,
+        "spectral_convergence": 0.3300548549165854,
+        "active_log_spectral_distance_db": 4.302463207679176
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 1.0%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 1,
+        "process_cpu_seconds": 0.61351
+      }
+    },
+    {
+      "step": 7750,
+      "tail_seconds": 1,
+      "gap_seconds_requested": 30,
+      "gap_seconds_actual": 29.973333333333333,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 9.930693644744066,
+        "snr_db": 10.28927292558178,
+        "projection_gain": 0.8779214431945167,
+        "projection_gain_db": -1.13088686441746,
+        "stoi": 0.9745831190212224,
+        "spectral_convergence": 0.3300548549165854,
+        "active_log_spectral_distance_db": 4.302463207679176
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 1.0%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 1,
+        "process_cpu_seconds": 0.630013
+      }
+    },
+    {
+      "step": 7750,
+      "tail_seconds": 1,
+      "gap_seconds_requested": 60,
+      "gap_seconds_actual": 60.0,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 9.930693644744066,
+        "snr_db": 10.28927292558178,
+        "projection_gain": 0.8779214431945167,
+        "projection_gain_db": -1.13088686441746,
+        "stoi": 0.9745831190212224,
+        "spectral_convergence": 0.3300548549165854,
+        "active_log_spectral_distance_db": 4.302463207679176
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 1.0%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 1,
+        "process_cpu_seconds": 0.63925
+      }
+    },
+    {
+      "step": 7750,
+      "tail_seconds": 2,
+      "gap_seconds_requested": 5,
+      "gap_seconds_actual": 5.013333333333334,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 10.816625908052725,
+        "snr_db": 11.09890671417835,
+        "projection_gain": 0.8959818450444879,
+        "projection_gain_db": -0.9540158040092583,
+        "stoi": 0.9715017496495721,
+        "spectral_convergence": 0.3007311478545583,
+        "active_log_spectral_distance_db": 5.137479939044216
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 5.5%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 0.682242
+      },
+      "python_peak_error": 2.195127308368683e-06,
+      "python_agreement_snr_db": 103.00444311423682
+    },
+    {
+      "step": 7750,
+      "tail_seconds": 2,
+      "gap_seconds_requested": 10,
+      "gap_seconds_actual": 10.026666666666667,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 10.816625908052725,
+        "snr_db": 11.09890671417835,
+        "projection_gain": 0.8959818450444879,
+        "projection_gain_db": -0.9540158040092583,
+        "stoi": 0.9715017496495721,
+        "spectral_convergence": 0.3007311478545583,
+        "active_log_spectral_distance_db": 5.137479939044216
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 5.5%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 0.687444
+      }
+    },
+    {
+      "step": 7750,
+      "tail_seconds": 2,
+      "gap_seconds_requested": 30,
+      "gap_seconds_actual": 29.973333333333333,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 10.816625908052725,
+        "snr_db": 11.09890671417835,
+        "projection_gain": 0.8959818450444879,
+        "projection_gain_db": -0.9540158040092583,
+        "stoi": 0.9715017496495721,
+        "spectral_convergence": 0.3007311478545583,
+        "active_log_spectral_distance_db": 5.137479939044216
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 5.5%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 0.699291
+      }
+    },
+    {
+      "step": 7750,
+      "tail_seconds": 2,
+      "gap_seconds_requested": 60,
+      "gap_seconds_actual": 60.0,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 10.816625908052725,
+        "snr_db": 11.09890671417835,
+        "projection_gain": 0.8959818450444879,
+        "projection_gain_db": -0.9540158040092583,
+        "stoi": 0.9715017496495721,
+        "spectral_convergence": 0.3007311478545583,
+        "active_log_spectral_distance_db": 5.137479939044216
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 5.5%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 0.719954
+      }
+    },
+    {
+      "step": 36000,
+      "tail_seconds": 1,
+      "gap_seconds_requested": 5,
+      "gap_seconds_actual": 5.013333333333334,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 11.262799904848631,
+        "snr_db": 11.502675478933051,
+        "projection_gain": 0.9016901486332078,
+        "projection_gain_db": -0.8988535031968979,
+        "stoi": 0.9817556250672833,
+        "spectral_convergence": 0.28707770710549685,
+        "active_log_spectral_distance_db": 3.3695855590110435
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 4.0%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 1,
+        "process_cpu_seconds": 2.283996
+      },
+      "python_peak_error": 1.037493348121643e-06,
+      "python_agreement_snr_db": 106.84384090331001
+    },
+    {
+      "step": 36000,
+      "tail_seconds": 1,
+      "gap_seconds_requested": 10,
+      "gap_seconds_actual": 10.026666666666667,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 11.262799904848631,
+        "snr_db": 11.502675478933051,
+        "projection_gain": 0.9016901486332078,
+        "projection_gain_db": -0.8988535031968979,
+        "stoi": 0.9817556250672833,
+        "spectral_convergence": 0.28707770710549685,
+        "active_log_spectral_distance_db": 3.3695855590110435
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 4.0%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 1,
+        "process_cpu_seconds": 2.280572
+      }
+    },
+    {
+      "step": 36000,
+      "tail_seconds": 1,
+      "gap_seconds_requested": 30,
+      "gap_seconds_actual": 29.973333333333333,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 11.262799904848631,
+        "snr_db": 11.502675478933051,
+        "projection_gain": 0.9016901486332078,
+        "projection_gain_db": -0.8988535031968979,
+        "stoi": 0.9817556250672833,
+        "spectral_convergence": 0.28707770710549685,
+        "active_log_spectral_distance_db": 3.3695855590110435
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 3.9%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 1,
+        "process_cpu_seconds": 2.299013
+      }
+    },
+    {
+      "step": 36000,
+      "tail_seconds": 1,
+      "gap_seconds_requested": 60,
+      "gap_seconds_actual": 60.0,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 11.262799904848631,
+        "snr_db": 11.502675478933051,
+        "projection_gain": 0.9016901486332078,
+        "projection_gain_db": -0.8988535031968979,
+        "stoi": 0.9817556250672833,
+        "spectral_convergence": 0.28707770710549685,
+        "active_log_spectral_distance_db": 3.3695855590110435
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 3.9%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 1,
+        "process_cpu_seconds": 2.316738
+      }
+    },
+    {
+      "step": 36000,
+      "tail_seconds": 2,
+      "gap_seconds_requested": 5,
+      "gap_seconds_actual": 5.013333333333334,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 10.878732858566595,
+        "snr_db": 11.15383052457412,
+        "projection_gain": 0.8962708471577187,
+        "projection_gain_db": -0.951214591330523,
+        "stoi": 0.979250998920351,
+        "spectral_convergence": 0.29883104410874595,
+        "active_log_spectral_distance_db": 3.683017946615062
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 20.8%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 2.571171
+      },
+      "python_peak_error": 1.037493348121643e-06,
+      "python_agreement_snr_db": 106.81690343797301
+    },
+    {
+      "step": 36000,
+      "tail_seconds": 2,
+      "gap_seconds_requested": 10,
+      "gap_seconds_actual": 10.026666666666667,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 10.878732858566595,
+        "snr_db": 11.15383052457412,
+        "projection_gain": 0.8962708471577187,
+        "projection_gain_db": -0.951214591330523,
+        "stoi": 0.979250998920351,
+        "spectral_convergence": 0.29883104410874595,
+        "active_log_spectral_distance_db": 3.683017946615062
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 20.7%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 2.57232
+      }
+    },
+    {
+      "step": 36000,
+      "tail_seconds": 2,
+      "gap_seconds_requested": 30,
+      "gap_seconds_actual": 29.973333333333333,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 10.878732858566595,
+        "snr_db": 11.15383052457412,
+        "projection_gain": 0.8962708471577187,
+        "projection_gain_db": -0.951214591330523,
+        "stoi": 0.979250998920351,
+        "spectral_convergence": 0.29883104410874595,
+        "active_log_spectral_distance_db": 3.683017946615062
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 20.9%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 2.596282
+      }
+    },
+    {
+      "step": 36000,
+      "tail_seconds": 2,
+      "gap_seconds_requested": 60,
+      "gap_seconds_actual": 60.0,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 10.878732858566595,
+        "snr_db": 11.15383052457412,
+        "projection_gain": 0.8962708471577187,
+        "projection_gain_db": -0.951214591330523,
+        "stoi": 0.979250998920351,
+        "spectral_convergence": 0.29883104410874595,
+        "active_log_spectral_distance_db": 3.683017946615062
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 20.7%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 2.593615
+      }
+    },
+    {
+      "step": 46750,
+      "tail_seconds": 1,
+      "gap_seconds_requested": 5,
+      "gap_seconds_actual": 5.013333333333334,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 11.631133675444257,
+        "snr_db": 11.834071513091523,
+        "projection_gain": 0.9069165998637714,
+        "projection_gain_db": -0.8486529773054907,
+        "stoi": 0.9808539098305284,
+        "spectral_convergence": 0.27585074699629625,
+        "active_log_spectral_distance_db": 3.513365770104497
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 4.0%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 1,
+        "process_cpu_seconds": 2.295932
+      },
+      "python_peak_error": 1.1082738637924194e-06,
+      "python_agreement_snr_db": 106.78194877403547
+    },
+    {
+      "step": 46750,
+      "tail_seconds": 1,
+      "gap_seconds_requested": 10,
+      "gap_seconds_actual": 10.026666666666667,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 11.631133675444257,
+        "snr_db": 11.834071513091523,
+        "projection_gain": 0.9069165998637714,
+        "projection_gain_db": -0.8486529773054907,
+        "stoi": 0.9808539098305284,
+        "spectral_convergence": 0.27585074699629625,
+        "active_log_spectral_distance_db": 3.513365770104497
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 4.0%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 1,
+        "process_cpu_seconds": 2.474513
+      }
+    },
+    {
+      "step": 46750,
+      "tail_seconds": 1,
+      "gap_seconds_requested": 30,
+      "gap_seconds_actual": 29.973333333333333,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 11.631133675444257,
+        "snr_db": 11.834071513091523,
+        "projection_gain": 0.9069165998637714,
+        "projection_gain_db": -0.8486529773054907,
+        "stoi": 0.9808539098305284,
+        "spectral_convergence": 0.27585074699629625,
+        "active_log_spectral_distance_db": 3.513365770104497
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 3.9%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 1,
+        "process_cpu_seconds": 2.297367
+      }
+    },
+    {
+      "step": 46750,
+      "tail_seconds": 1,
+      "gap_seconds_requested": 60,
+      "gap_seconds_actual": 60.0,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 11.631133675444257,
+        "snr_db": 11.834071513091523,
+        "projection_gain": 0.9069165998637714,
+        "projection_gain_db": -0.8486529773054907,
+        "stoi": 0.9808539098305284,
+        "spectral_convergence": 0.27585074699629625,
+        "active_log_spectral_distance_db": 3.513365770104497
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 3.9%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 1,
+        "process_cpu_seconds": 2.346165
+      }
+    },
+    {
+      "step": 46750,
+      "tail_seconds": 2,
+      "gap_seconds_requested": 5,
+      "gap_seconds_actual": 5.013333333333334,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 9.527125885261153,
+        "snr_db": 9.9228583115482,
+        "projection_gain": 0.8697000129034012,
+        "projection_gain_db": -1.2126104696376319,
+        "stoi": 0.9756970858524449,
+        "spectral_convergence": 0.34266208717081614,
+        "active_log_spectral_distance_db": 4.167934375813237
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 20.9%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 2.579935
+      },
+      "python_peak_error": 1.1082738637924194e-06,
+      "python_agreement_snr_db": 106.64252999549889
+    },
+    {
+      "step": 46750,
+      "tail_seconds": 2,
+      "gap_seconds_requested": 10,
+      "gap_seconds_actual": 10.026666666666667,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 9.527125885261153,
+        "snr_db": 9.9228583115482,
+        "projection_gain": 0.8697000129034012,
+        "projection_gain_db": -1.2126104696376319,
+        "stoi": 0.9756970858524449,
+        "spectral_convergence": 0.34266208717081614,
+        "active_log_spectral_distance_db": 4.167934375813237
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 20.8%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 2.560031
+      }
+    },
+    {
+      "step": 46750,
+      "tail_seconds": 2,
+      "gap_seconds_requested": 30,
+      "gap_seconds_actual": 29.973333333333333,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 9.527125885261153,
+        "snr_db": 9.9228583115482,
+        "projection_gain": 0.8697000129034012,
+        "projection_gain_db": -1.2126104696376319,
+        "stoi": 0.9756970858524449,
+        "spectral_convergence": 0.34266208717081614,
+        "active_log_spectral_distance_db": 4.167934375813237
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 20.7%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 2.566583
+      }
+    },
+    {
+      "step": 46750,
+      "tail_seconds": 2,
+      "gap_seconds_requested": 60,
+      "gap_seconds_actual": 60.0,
+      "peak_change_vs_5s": 0.0,
+      "quality": {
+        "si_sdr_db": 9.527125885261153,
+        "snr_db": 9.9228583115482,
+        "projection_gain": 0.8697000129034012,
+        "projection_gain_db": -1.2126104696376319,
+        "stoi": 0.9756970858524449,
+        "spectral_convergence": 0.34266208717081614,
+        "active_log_spectral_distance_db": 4.167934375813237
+      },
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 20.8%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 2.591546
+      }
+    }
+  ],
+  "cpu": [
+    {
+      "step": 3000,
+      "silence_mode": 0,
+      "audio_seconds": 30,
+      "process_cpu_seconds": [
+        1.686474,
+        1.656593
+      ],
+      "mean_cpu_seconds": 1.6715335
+    },
+    {
+      "step": 3000,
+      "silence_mode": 1,
+      "audio_seconds": 30,
+      "process_cpu_seconds": [
+        0.068971,
+        0.068741
+      ],
+      "mean_cpu_seconds": 0.068856
+    },
+    {
+      "step": 3000,
+      "silence_mode": 2,
+      "audio_seconds": 30,
+      "process_cpu_seconds": [
+        0.125097,
+        0.124641
+      ],
+      "mean_cpu_seconds": 0.12486900000000001
+    },
+    {
+      "step": 7750,
+      "silence_mode": 0,
+      "audio_seconds": 30,
+      "process_cpu_seconds": [
+        1.677483,
+        1.658335
+      ],
+      "mean_cpu_seconds": 1.6679089999999999
+    },
+    {
+      "step": 7750,
+      "silence_mode": 1,
+      "audio_seconds": 30,
+      "process_cpu_seconds": [
+        0.070688,
+        0.069265
+      ],
+      "mean_cpu_seconds": 0.0699765
+    },
+    {
+      "step": 7750,
+      "silence_mode": 2,
+      "audio_seconds": 30,
+      "process_cpu_seconds": [
+        0.148953,
+        0.124538
+      ],
+      "mean_cpu_seconds": 0.1367455
+    },
+    {
+      "step": 36000,
+      "silence_mode": 0,
+      "audio_seconds": 30,
+      "process_cpu_seconds": [
+        6.196636,
+        6.218011
+      ],
+      "mean_cpu_seconds": 6.207323499999999
+    },
+    {
+      "step": 36000,
+      "silence_mode": 1,
+      "audio_seconds": 30,
+      "process_cpu_seconds": [
+        0.224643,
+        0.225393
+      ],
+      "mean_cpu_seconds": 0.225018
+    },
+    {
+      "step": 36000,
+      "silence_mode": 2,
+      "audio_seconds": 30,
+      "process_cpu_seconds": [
+        0.430731,
+        0.430363
+      ],
+      "mean_cpu_seconds": 0.430547
+    },
+    {
+      "step": 46750,
+      "silence_mode": 0,
+      "audio_seconds": 30,
+      "process_cpu_seconds": [
+        6.205548,
+        6.260504
+      ],
+      "mean_cpu_seconds": 6.233026000000001
+    },
+    {
+      "step": 46750,
+      "silence_mode": 1,
+      "audio_seconds": 30,
+      "process_cpu_seconds": [
+        0.23795,
+        0.225163
+      ],
+      "mean_cpu_seconds": 0.2315565
+    },
+    {
+      "step": 46750,
+      "silence_mode": 2,
+      "audio_seconds": 30,
+      "process_cpu_seconds": [
+        0.430525,
+        0.434434
+      ],
+      "mean_cpu_seconds": 0.4324795
+    }
+  ],
+  "paced": [
+    {
+      "step": 3000,
+      "silence_mode": 0,
+      "audio_seconds": 10,
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 19.3%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 0,
+        "process_cpu_seconds": 1.989391
+      }
+    },
+    {
+      "step": 3000,
+      "silence_mode": 2,
+      "audio_seconds": 10,
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 0.1%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 0.463745
+      }
+    },
+    {
+      "step": 36000,
+      "silence_mode": 0,
+      "audio_seconds": 10,
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 45.2%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 0,
+        "process_cpu_seconds": 4.987138
+      }
+    },
+    {
+      "step": 36000,
+      "silence_mode": 2,
+      "audio_seconds": 10,
+      "processor": {
+        "latency_samples": 3584,
+        "status": "48.0 kHz host/model / direct\nInference budget 0.2%  |  Latency 74.7 ms  |  Late hops 0  |  Dropped 0",
+        "zero_floor": 0.0,
+        "silence_mode": 2,
+        "process_cpu_seconds": 0.677136
+      }
+    }
+  ]
+}

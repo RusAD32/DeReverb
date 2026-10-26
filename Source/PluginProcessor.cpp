@@ -21,7 +21,7 @@ public:
         subtitle.setText ("SPEECH CLEANUP  /  CPU PROTOTYPE", juce::dontSendNotification);
         subtitle.setColour (juce::Label::textColourId, juce::Colour (0xff9caebf));
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-        description.setText ("FastEnhancer / 48 kHz / CPU / v0.8", juce::dontSendNotification);
+        description.setText ("FastEnhancer / 48 kHz / CPU / v0.8.1", juce::dontSendNotification);
 #elif DEREVERB_UVR_PROTOTYPE
         description.setText (juce::String ("UVR / ") + dereverb::uvrRuntimeName() + " / v0.7", juce::dontSendNotification);
 #else
@@ -42,6 +42,11 @@ public:
         modelLabel.setText ("Model", juce::dontSendNotification);
         modeLabel.setText ("Checkpoint", juce::dontSendNotification);
         modelSize.addItem ("Small", 1); modelSize.addItem ("Medium", 2);
+        silenceLabel.setText ("Silence", juce::dontSendNotification);
+        silence.addItem ("Continuous", 1);
+        silence.addItem ("Pause after 1 s", 2);
+        silence.addItem ("Pause after 2 s", 3);
+        silence.setTooltip ("Process a silent tail, then pause neural inference without resetting its memory. Keep the audio timeline and PDC; resume normal analysis on nonzero input. Continuous processes all silent frames.");
         mode.addItem ("Best checkpoint (step 3000)", 1);
         mode.addItem ("Latest checkpoint (step 7750)", 2);
 #elif DEREVERB_UVR_PROTOTYPE
@@ -73,10 +78,15 @@ public:
 #if DEREVERB_FASTENHANCER_PROTOTYPE
         addAndMakeVisible (modelLabel); addAndMakeVisible (modelSize);
         sizeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.parameters, "modelSize", modelSize);
+        addAndMakeVisible (silenceLabel); addAndMakeVisible (silence);
+        silenceAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.parameters, "silenceMode", silence);
 #endif
         footer.setText ("Mono / independent L-R  /  Equal PDC across all models", juce::dontSendNotification);
         footer.setColour (juce::Label::textColourId, juce::Colour (0xff9caebf));
         setSize (640, 530);
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+        setSize (640, 590);
+#endif
         timerCallback();
         startTimerHz (4);
     }
@@ -85,6 +95,9 @@ public:
         g.fillAll (juce::Colour (0xff111b25));
         g.setColour (juce::Colour (0xff203242));
         g.fillRoundedRectangle (24.0f, 134.0f, 592.0f, 292.0f, 12.0f);
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+        g.fillRoundedRectangle (24.0f, 134.0f, 592.0f, 350.0f, 12.0f);
+#endif
     }
     void resized() override
     {
@@ -107,6 +120,10 @@ public:
 #endif
         status.setBounds (28, 438, 584, 48);
         footer.setBounds (28, 494, 584, 22);
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+        silenceLabel.setBounds (40, 431, 90, 30); silence.setBounds (144, 430, 365, 30);
+        status.setBounds (28, 490, 584, 48); footer.setBounds (28, 550, 584, 22);
+#endif
     }
 private:
     void timerCallback() override
@@ -127,6 +144,9 @@ private:
     juce::ComboBox mode;
     juce::Label modelLabel;
     juce::ComboBox modelSize;
+    juce::Label silenceLabel;
+    juce::ComboBox silence;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> silenceAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> sizeAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAttachment;
     juce::Slider strength, output, clean, reverb;
@@ -144,6 +164,7 @@ DeReverbProcessor::DeReverbProcessor()
     mode = parameters.getRawParameterValue ("mode");
 #if DEREVERB_FASTENHANCER_PROTOTYPE
     modelSize = parameters.getRawParameterValue ("modelSize");
+    silenceMode = parameters.getRawParameterValue ("silenceMode");
 #endif
     cleanLevel = parameters.getRawParameterValue ("cleanLevel");
     reverbLevel = parameters.getRawParameterValue ("reverbLevel");
@@ -184,6 +205,9 @@ auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::
 #if DEREVERB_FASTENHANCER_PROTOTYPE
     result.add (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { "modelSize", 1 }, "Model", juce::StringArray { "Small", "Medium" }, 0));
+    result.add (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { "silenceMode", 1 }, "Silence",
+        juce::StringArray { "Continuous", "Pause after 1 s", "Pause after 2 s" }, 2));
 #endif
     return result;
 }
@@ -219,7 +243,9 @@ void DeReverbProcessor::prepareToPlay (double rate, int blockSize)
     try
     {
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-        auto factory = dereverb::makeEmbeddedFastEnhancerFactory ([this] { return static_cast<int> (mode->load()) + 2*static_cast<int> (modelSize->load()); });
+        auto factory = dereverb::makeEmbeddedFastEnhancerFactory (
+            [this] { return static_cast<int> (mode->load()) + 2*static_cast<int> (modelSize->load()); }, 0,
+            [this] { return static_cast<int> (silenceMode->load()) * 1000; });
 #else
         dereverb::StreamingEngine::Factory factory = [this]
         {
@@ -292,6 +318,24 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
             wasTransportRunning = running;
         }
     if (! engine || audio.getNumSamples() == 0) return;
+    const auto processSpan = [&] (int offset, int samples)
+    {
+        float* pointers[2] { audio.getWritePointer (0, offset),
+                            audio.getNumChannels() == 2 ? audio.getWritePointer (1, offset) : nullptr };
+        engine->process (pointers, samples,
+                         bypassed ? 0.0f : strength->load() * 0.01f,
+                         bypassed ? 1.0f : juce::Decibels::decibelsToGain (output->load()),
+                         isNonRealtime(),
+                         bypassed ? 1.0f : juce::Decibels::decibelsToGain (cleanLevel->load(), -60.0f),
+                         bypassed ? 0.0f : juce::Decibels::decibelsToGain (reverbLevel->load(), -60.0f));
+    };
+    if (engine->backendInfo().handlesSilenceInternally)
+    {
+        // The backend may pause neural inference, while its analysis grid and
+        // the resampler clock continue. Resetting here was clipping aspiration.
+        processSpan (0, audio.getNumSamples());
+        return;
+    }
     const auto isZero = [&] (int sample)
     {
         for (int ch = 0; ch < audio.getNumChannels(); ++ch)
@@ -318,14 +362,7 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
             silentInputSamples = isZero (end) ? silentInputSamples + 1 : 0;
             if (silentInputSamples >= silenceDrainSamples) { ++end; break; }
         }
-        float* pointers[2] { audio.getWritePointer (0, offset),
-                            audio.getNumChannels() == 2 ? audio.getWritePointer (1, offset) : nullptr };
-        engine->process (pointers, end - offset,
-                         bypassed ? 0.0f : strength->load() * 0.01f,
-                         bypassed ? 1.0f : juce::Decibels::decibelsToGain (output->load()),
-                         isNonRealtime(),
-                         bypassed ? 1.0f : juce::Decibels::decibelsToGain (cleanLevel->load(), -60.0f),
-                         bypassed ? 0.0f : juce::Decibels::decibelsToGain (reverbLevel->load(), -60.0f));
+        processSpan (offset, end - offset);
         if (silentInputSamples >= silenceDrainSamples)
         {
             if (isZero (end - 1))
@@ -387,7 +424,8 @@ void DeReverbProcessor::setStateInformation (const void* data, int bytes)
         for (const auto defaultValue : { std::pair { "cleanLevel", 0.0f },
                                          std::pair { "reverbLevel", -60.0f },
                                          std::pair { "mode", 0.0f },
-                                         std::pair { "modelSize", 0.0f } })
+                                         std::pair { "modelSize", 0.0f },
+                                         std::pair { "silenceMode", 2.0f } })
             if (! state.getChildWithProperty ("id", defaultValue.first).isValid())
             {
                 juce::ValueTree parameter ("PARAM");

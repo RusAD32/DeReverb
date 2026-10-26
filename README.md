@@ -1,4 +1,4 @@
-# DeReverb 0.8 — FastEnhancer checkpoint comparison
+# DeReverb 0.8.1 — FastEnhancer checkpoint comparison
 
 CPU-only speech dereverberation VST3 and standalone with four embedded FP32
 48 kHz FastEnhancer checkpoints:
@@ -8,8 +8,10 @@ CPU-only speech dereverberation VST3 and standalone with four embedded FP32
 | Small, expressive-vocal v3 | 3,000 | 7,750 |
 | Medium, original expressive training | 36,000 | 46,750 |
 
-Version remains **0.8.0**. Medium preservation
-refinement weights are not included. Playback needs no Python, downloads or GPU.
+Version **0.8.1** fixes phrase-onset damage caused by resetting after digital
+silence and adds CPU-saving pause modes. The four weights are unchanged.
+Medium preservation refinement weights are not included. Playback needs no
+Python, downloads or GPU.
 One inference thread is the default; r8brain converts other supported host rates.
 Linux validation results: [four-model report](validation/medium-plugin-0.8-linux-x64.json).
 
@@ -31,14 +33,29 @@ from the same point, allowing the same preceding speech context.
   what is removed, mute Clean and set Reverb to 0 dB. Both at 0 dB reconstruct
   the original. The -60 dB endpoint is exact mute.
 - **Output:** smoothed master gain, no limiter.
+- **Silence:** Continuous / Pause after 1 s / Pause after 2 s (default). Pause
+  modes process the silent tail, then stop neural inference while keeping the
+  analysis/resampler clock running. The existing neural memory stays intact.
+  This adds no wake delay or PDC. Nonzero input resumes normal inference as soon
+  as it reaches the usual analysis frames; no amplitude threshold is used.
 
 Mono and exact dual-mono use one inference. When stereo channels diverge, the
 second channel receives a copy of the complete transform/recurrent state before
 independent processing begins. Delta monitoring uses the same network output.
-Exact digital-zero gaps sleep after the reported tail drains; quiet nonzero
-speech is not gated. Transport changes reset histories. Realtime inference uses
+Quiet nonzero speech is not gated. Silence pause is managed by the backend;
+the processor no longer resets it at zero boundaries. Continuous retains the
+complete recurrent history. Transport changes reset histories. Realtime inference uses
 a worker; offline and VST3 prefetch drain synchronously. Late/dropped counters
 remain visible; missed deadlines fall back to aligned dry audio.
+
+For testing, let the plugin handle pauses: disable REAPER's automatic FX bypass
+on silence for this instance. A host that stops callbacks can bypass this policy
+and change temporal context; that host behaviour has not been validated here.
+Pause quality is not identical in every test: intelligibility stayed comparable,
+but some clean-reference distortion scores worsened. See the final section of
+[performance.md](performance.md) for quality and CPU results.
+The 1/2 s setting changes silent CPU work, not audio latency. Restart playback
+from the same point when comparing policies.
 
 **Use a fresh instance.** This prototype retains the DeReverb plugin ID and
 parameter IDs while replacing the previous UVR mode meanings. Keep the 0.7
@@ -50,8 +67,9 @@ in the system plugin directory.
 Locally verified: macOS 14+, Apple Silicon. VST3:
 `build/macos-release-arm64/DeReverb_artefacts/Release/VST3/DeReverb.vst3`.
 The sibling `Standalone/DeReverb.app` is also built. The Mac bundle is ad-hoc
-signed for local testing and is not notarized. The local four-model build has been verified on Linux x86_64. Windows and
-macOS four-model builds require separate native validation.
+signed for local testing and is not notarized. The earlier 0.8.0 four-model build
+was verified on Linux x86_64; the 0.8.1 fix/pause policy is validated on this Mac.
+Linux 0.8.1 and Windows require separate native validation.
 
 On a Linux machine with this source checkout, CMake 3.22+, Ninja, C++20 and the
 usual JUCE dependencies (ALSA, X11 extensions, fontconfig):
@@ -74,6 +92,8 @@ It verifies pinned checkpoint identities and ONNX hashes. The model manifest is
 build/macos-release-arm64/DeReverbRender input.wav best.wav 257 0 1 3000
 build/macos-release-arm64/DeReverbRender input.wav latest.wav 257 0 1 7750
 .venv/bin/python scripts/validate_fastenhancer_plugin.py
+.venv/bin/python scripts/check_exact_plugin_input.py
+.venv/bin/python scripts/validate_silence_policy.py
 python3 scripts/package_macos.py
 ```
 
@@ -87,6 +107,10 @@ To build the previous UVR backend, configure
 export/split/OpenVINO preparation scripts. For DPDFNet use both prototype flags
 OFF. The generic backend interface remains available for a future Quality/GPU
 mode; this comparison uses CPU only.
+
+`DeReverbRender` remains the continuous model reference. The latter two scripts
+exercise the full processor/pause path with the `--render-input` option on
+`DeReverbProcessorTests`. See the validation scripts for its arguments.
 
 ## Implementation and licensing
 

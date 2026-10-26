@@ -20,6 +20,9 @@ struct BackendInfo
     int additionalTail = 0;
     // Preserve the input resampler/FFT phase when a wrapper adds output delay.
     int resamplingPhaseReference = 0;
+    // Keep the audio/resampler timeline running through zeros. This backend
+    // owns any neural pause/resume policy; the processor must not reset it.
+    bool handlesSilenceInternally = false;
 };
 
 class EnhancementBackend

@@ -22,7 +22,8 @@ public:
             const auto& b = model->info();
             if (a.sampleRate != b.sampleRate || a.hopSize != b.hopSize
                 || a.intrinsicLatency != b.intrinsicLatency || a.schedulingAllowance != b.schedulingAllowance
-                || a.additionalTail != b.additionalTail || a.resamplingPhaseReference != b.resamplingPhaseReference)
+                || a.additionalTail != b.additionalTail || a.resamplingPhaseReference != b.resamplingPhaseReference
+                || a.handlesSilenceInternally != b.handlesSilenceInternally)
                 throw std::runtime_error ("Selectable models must have identical timing");
         }
         scratch.resize (static_cast<std::size_t> (a.hopSize));
