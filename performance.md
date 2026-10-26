@@ -525,3 +525,172 @@ preparation and CMake configuration. The local Mac package contains the model
 assets for a Linux source build, without training checkpoints or evaluation
 audio. The plugin preserves its ID: use fresh instances, and retain the 0.7
 binary for older projects whose mode values referred to UVR.
+
+## Current checkpoints versus public models — 2026-10-26
+
+Tested the current manifest: Small expressive-vocal v3 steps 3000/7750 and
+original Medium expressive steps 36000/46750. No training or plugin code was
+changed. The workload is 45 retained 48 kHz synthetic-room cases: nine core
+cases from three EARS speakers (dry, early echoes, room), plus 36 from six
+additional speakers (normal/quiet/loud dry, early echoes, short/long rooms).
+Own models and DPDFNet run on all 45; UVR/MossFormer on the nine core cases;
+RE-USE on the three p002 conditions only. Overlap with the latest training
+corpora is unverified. This is a diagnostic, not a held-out leaderboard.
+
+### Controlled CPU cost and common three-speaker quality test
+
+M3 Pro/macOS, CPU FP32, mono, one inference thread. Native cost uses the median
+of three three-second renders, excluding session preparation but including
+transforms/PDC flush. This is throughput, not a REAPER percentage or realtime
+scheduling guarantee. STOI is an intelligibility proxy; higher is better but
+does not establish preservation of every intended sound. Main metrics use
+known sample alignment without hidden lag or gain correction.
+
+| Model | CPU seconds/audio second | Dry STOI | Early STOI | Room STOI |
+|---|---:|---:|---:|---:|
+| Small best 3000 | 0.057 | 0.991 | 0.898 | 0.773 |
+| Small latest 7750 | 0.057 | 0.990 | 0.896 | 0.777 |
+| Medium best 36000 | 0.212 | 0.988 | 0.924 | 0.829 |
+| Medium latest 46750 | 0.214 | 0.989 | 0.925 | 0.833 |
+| Public DPDFNet-2 | 0.117 | 0.992 | 0.905 | 0.807 |
+| Public DPDFNet-8 | 0.327 | 0.986 | 0.900 | 0.836 |
+| Public UVR, 112+32+16 | 1.499* | 1.000 | 0.914 | 0.806 |
+| Public UVR, 64+32+64 | 1.503* | 1.000 | 0.914 | 0.803 |
+| Public MossFormer2, fixed 15s | 0.242** | 0.992 | 0.920 | 0.785 |
+
+*UVR CPU is the archived October 24 native OpenVINO/ORT measurement (two neural
+threads), not a new interleaved timing run or a bound for other adapters. Its
+retained audio is rescored on identical inputs. Existing plugin PDC is about
+1.72 seconds at 48 kHz. Different window/overlap configurations change cost.
+
+**MossFormer CPU is a fresh full-frontend 15-second measurement, one warmup and
+three repetitions. Short files still incur a complete padded window, so a
+five-second clip costs roughly three times as much per useful second. This
+adapter is not a low-latency VST candidate. Primary results use stock Kaldi
+dither=1, fixed seed. The export manifest's dither=0 adapter scored differently
+on padded silence (room STOI 0.686 versus 0.785); it is retained separately and
+is not used to judge the primary checkpoint result. Static padding also
+differs from the author's dynamic short-utterance path.
+
+Medium costs 3.72x Small here and improves synthetic dereverb. It also improves
+preservation of the user's aspiration relative to Small, as measured below;
+it must not be described as showing no relationship between better scores
+and better preservation. It still falls short of the user's preferred Acon
+result. DPDFNet-2 is cheaper than Medium but intentionally preserves early
+reflections and does not consistently beat it here. DPDFNet-8 improves room
+STOI at higher cost. UVR preserves these dry clips especially well, with the
+previously rejected latency/cost tradeoff.
+
+### Larger public references: one speaker, three conditions
+
+All rows below use identical p002 signals. This is explicitly limited coverage,
+not an Acon comparison. RE-USE uses the official whole-file frontend/network
+with a previously validated float32 CPU selective-scan replacement. RT RE-USE
+uses exit12 with zero look-ahead in its causal tensor implementation. No GPU
+speed or optimized vendor CPU implementation is measured.
+
+| Model | Dry STOI | Early STOI | Room STOI |
+|---|---:|---:|---:|
+| Small best | 0.984 | 0.877 | 0.747 |
+| Medium best | 0.988 | 0.923 | 0.829 |
+| DPDFNet-2 | 0.988 | 0.903 | 0.783 |
+| DPDFNet-8 | 0.966 | 0.881 | 0.818 |
+| UVR 112+32+16 | 1.000 | 0.913 | 0.791 |
+| Real-time RE-USE exit12 | 0.998 | 0.970 | 0.877 |
+| NemotronLabs RE-USE-laughter | 0.994 | 0.985 | 0.941 |
+
+The stronger reference demonstrates a plausible quality target, but the tested
+CPU research paths are orders of magnitude outside the current budget. They
+are not architecture speed limits. Longer whole-file runs also cost more per
+second than the earlier half-second probes. Some quality-only jobs shared
+the machine with other diagnostics; their raw timings are approximate and
+are excluded from the controlled CPU table. Earlier dense-operation counts
+and streaming benchmarks remain in `model-evaluation.md`.
+
+RE-USE-laughter also changes the dry waveform substantially (SI-SDR 8.21 dB
+despite STOI 0.994, best global lag zero), whereas RT exit12 gives 27.92 dB.
+High wet STOI therefore does not establish transparency. It must be auditioned
+on all intended sounds before use as a teacher; its name alone does not prove
+breaths/grunts/cries survive. Nemotron has OpenMDW-1.1 terms, while RT RE-USE
+has separate noncommercial terms.
+
+### Actual DAW renders and confirmed aspiration failure
+
+The four user FLACs are mono 48 kHz/24-bit, 520660 samples (10.847 seconds) each,
+with zero measured global lag relative to bypass. They include the same
+post-slot EQ/compression/de-essing. This is an end-to-end chain comparison;
+there is no anechoic reference, exact pre-slot signal, or pre-roll. No Acon
+runtime measurement or agent listening assessment is claimed.
+
+The user identifies 5.72–5.80s as intended aspiration. In its final 40 ms:
+
+| DAW render | RMS level change versus bypass, 5.76–5.80s |
+|---|---:|
+| Acon DeVerberate 3 | -0.78 dB |
+| Small best | -9.36 dB |
+| Medium best | -5.93 dB |
+
+Medium preserves more than Small but both attenuate it much more than Acon.
+At 0.36–0.40s, changes are +0.01/-8.39/-1.77 dB for Acon/Small/Medium. Whole-file
+RMS changes are only -0.23/-0.13/-0.14 dB, hiding this local error. At a quiet
+interval (3.60–3.70s), Acon reduces energy 6.49 dB versus Small/Medium 0.19/0.17.
+Energy alone cannot prove that all removed content is reverb; the user reports
+Acon's result is preferable. Intended aspiration must survive dereverberation;
+this is not a denoising objective or a special exception to it.
+
+Public auditions on the bypass file change the processing order: dereverb runs
+after the already applied post-effects. They are not a fair numerical Acon
+ranking. In that order even our Small/Medium retain the aspiration, around
+0 dB change. Gain sweeps -30.5 to +9.5 dB, gain undone after inference, do not
+recreate the original loss. This prevents a confident diagnosis of absolute
+level, architecture, initialization or runtime as its cause. The author's
+initial denoiser also preserves the processed aspiration; that alone does not
+establish that initialization caused the DAW failure.
+
+### Next experiments, in priority order
+
+1. Reproduce exact pre-slot input/pre-roll through direct inference and the
+   loaded plugin, including silence resets. Separate learned behavior from
+   runtime/context differences. A gain boost or code change is not proven here.
+2. Audit the current pair generator and loss rather than just adding more
+   non-verbal examples or epochs. The user already added such examples with
+   moderate improvement. Confirm complete source targets, direct-path timing,
+   shared gain, and absence of unintended early-reflection retention or
+   preprocessing that strips aspiration. Their code is unavailable here;
+   those are audit targets, not diagnosed defects.
+3. Measure local preservation of aspiration/breaths/grunts/laughs/cries and
+   onsets, in dry and reverberant pairs, including quiet sounds inside louder
+   phrases. Audit per-frame/band loss contributions; whole-crop energy losses
+   can underweight quiet events even when the examples exist. Test bounded
+   relative losses/hard-example weighting and checkpoint constraints, alongside
+   a separate reverb-removal score. Do not solve deletion by leaving all reverb.
+4. Expand validation to real rooms, realistic DRR/coloration/mic distances and
+   within-phrase dynamics. Avoid selecting checkpoints solely by scalar loss,
+   STOI or ASR transcription. Synthetic scores cannot establish performance on
+   the user's acted dialogue.
+5. Evaluate a Small-sized student with actual 50–150 ms future context within
+   the accepted latency budget. Current PDC mostly covers transforms/buffering;
+   increasing it alone does not add network look-ahead. This needs a new trained
+   context/target path. A validated RE-USE-laughter teacher is worth testing,
+   subject to preservation checks and distillation/redistribution terms. Keep
+   known clean targets authoritative instead of blindly copying teacher errors.
+6. For CPU, benchmark 2/4/8-frame sequence exports with carried GRU state,
+   reducing 94/150 calls per second. This adds tens of milliseconds buffering
+   and may reduce dispatch overhead without retraining, but speed and sample
+   equivalence must be measured: no promised 4x gain. Changing Medium's hop
+   from 320 to 512 is different and needs quality validation/retraining.
+
+[Acon's official page](https://acondigital.com/products/deverberate/) describes
+deep-learning dialogue processing and a separate statistical early-reflections
+filter; its architecture/training recipe are not public. A hybrid early-filter
+approach is a research option, not a demonstrated quick patch.
+
+Detailed metrics: `validation/public-model-comparison-2026-10-26.json`.
+Local listening ZIP: `build/package/Public-dereverb-comparison-2026-10-26.zip`.
+Actual-render plot: `validation-output/public-comparison-2026-10-26/user/daw-comparison.png`.
+Audio/plots stay local and are not pushed to Git. Run
+`scripts/benchmark_public_dereverb.py` phases sequentially against the retained
+fixtures. RE-USE setup: `scripts/fetch_reuse_benchmark.py`; environment pins:
+`scripts/requirements-public-benchmark.txt`. Model hashes, per-case coverage,
+source identities, adapter qualifications and the user's level probe are in
+the machine-readable report.
