@@ -833,3 +833,73 @@ dB, but Medium Best's key 40 ms changes from -0.17 dB to -1.14/-1.52 dB.
 Consequently no warmup is added to production. Startup priming is separate
 from preserving state across host suspension; it would not substitute for
 correct tail reporting. Report: `validation/reset-warmup-2026-10-26.json`.
+
+
+## Weak removal on exact plugin input — 2026-10-26
+
+After the silence fixes, the user still reports barely audible removal and
+confirms Strength 100%, Clean 0 dB, Reverb muted. This is reproducible with
+the same pre-slot recording: Small Best's difference stem is 45.93 dB below
+input RMS, Medium Best's 39.23 dB below. Those are difference magnitudes, not
+measures of removed reverb. At full Strength the plugin already outputs the
+network result; its Strength control is a dry/wet interpolation, not a model
+conditioning parameter. Runtime fixes did not change the learned mapping.
+
+The old public auditions used post-FX bypass as input. This follow-up gives
+public references the exact pre-slot input instead, with alignment/PDC trimmed
+and no downstream FX. The quiet interval is not a clean-labelled reverb tail;
+its attenuation is an audition lead, not an objective winner ranking:
+
+| Model | Quiet interval 3.60–3.70 s change | Intended aspiration 5.76–5.80 s change |
+|---|---:|---:|
+| Small Best | -0.005 dB | -0.005 dB |
+| Medium Best | -0.058 dB | -0.032 dB |
+| DPDFNet-2 | -5.54 dB | -0.41 dB |
+| DPDFNet-8 | -4.50 dB | -0.34 dB |
+| UVR 112+32+16 | +0.02 dB | +0.02 dB |
+| MossFormer2 stock frontend | -2.20 dB | +0.06 dB |
+
+DPDFNet-2 is the practical candidate to audition next. Archived controlled
+CPU cost is 0.117 CPU-s/audio-s, versus 0.057 for Small and 0.212 for Medium.
+The fresh raw-input render is consistent with that cost, but is a single
+throughput measurement. DPDFNet intentionally retains early reflections; it
+is not established as the desired final dereverb solution. Its first-onset
+40 ms changes by -1.22 dB versus -0.20/-0.21 dB for Small/Medium, another
+reason to check the full performance by ear. No public model here has been
+fairly compared to Acon on this raw input: the available Acon file includes
+nonlinear downstream processing.
+
+Additional inference-only experiments use all four trained checkpoints on six
+known-clean cases and the user clip. Reapplying the network roughly doubles
+work with almost no additional room removal: mean gain-compensated tail
+attenuation across eight room outputs changes only 15.50 to 15.57 dB; mean
+STOI across 24 dry/wet pairs drops 0.94498 to 0.94204. This is not a useful
+CPU/quality exchange. Linear residual extrapolation also fails: 1.5x/2x/4x
+subtraction reduces average STOI to 0.90935/0.86470/0.78531. In regions where
+the model already removes the tail, extrapolation can reintroduce it with
+inverted polarity, rather than supply a stronger reverb estimate.
+
+Input-gain-and-undo sweeps (0.1/3/10/30x) do not establish a remedy either.
+Medium still changes the quiet interval by less than 0.2 dB; Small's larger
+input gains produce larger differences but at 30x delete 12–20 dB of the key
+aspiration. No gain correction, over-strength control, cascade, checkpoint
+change or plugin code change is deployed from these experiments.
+
+The current checkpoints have stronger synthetic results than their behavior
+on this clip suggests. Generalization to this room/microphone/level is a
+leading hypothesis; these tests cannot identify a specific training defect
+or establish a capacity limit. Before enlarging the network, audit actual
+training input/target pairs, dry/weak-reverb sampling balance, early-reflection
+patterns, DRR and gain distribution, and evaluate on held-out real recordings.
+Keep preservation checks and removal checks separate: near-identity output
+can preserve speech perfectly while failing the dereverb task. Any teacher
+or pseudo-target must first demonstrate useful removal on the actual room
+without deleting intended vocalizations.
+
+Detailed report: `validation/removal-strength-2026-10-26.json`.
+Reproduction: `scripts/probe_dereverb_strength.py` (uses retained local fixtures).
+Local aligned listening ZIP:
+`build/package/DeReverb-exact-input-removal-comparison-2026-10-26.zip`.
+It contains raw-input/public/current renders, crops and difference stems;
+user audio remains local and is excluded from Git. No subjective listening
+judgment by the agent is claimed.
