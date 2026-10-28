@@ -76,10 +76,13 @@ class MemoryRead(nn.Module):
 
 
 class BSPrototype(nn.Module):
-    def __init__(self, config: ModelConfig | None = None, *, hybrid=False):
+    def __init__(self, config: ModelConfig | None = None, *, hybrid=False, stage_memory=False):
         super().__init__()
         self.config = config or ModelConfig()
         self.hybrid = hybrid
+        if stage_memory and not hybrid:
+            raise ValueError('Stage memory requires a hybrid')
+        self.stage_memory = stage_memory
         c, source = self.config, load_backbone()
         self.backbone = source.BSRoformer(
             dim=c.dim, depth=c.depth, stereo=False, num_stems=1,
@@ -94,7 +97,12 @@ class BSPrototype(nn.Module):
             if hasattr(module, 'attend') and hasattr(module, 'to_qkv'):
                 module.attend = DirectAttend()
         if hybrid:
-            self.memory = nn.GRU(c.dim, c.memory_dim, batch_first=True)
+            memories = [nn.GRU(c.dim, c.memory_dim, batch_first=True)
+                        for _ in range(c.depth if stage_memory else 1)]
+            if stage_memory:
+                self.stage_memories = nn.ModuleList(memories)
+            else:
+                self.memory = memories[0]
             # Seed several retention timescales, rather than a default z~0.5
             # which initially forgets in a few 10.67ms spectral frames. Gates
             # remain learned and input-dependent; these are NOT guaranteed
@@ -102,22 +110,31 @@ class BSPrototype(nn.Module):
             taus = torch.logspace(math.log10(c.memory_min_tau), math.log10(c.memory_max_tau), c.memory_dim)
             update_bias = torch.logit(torch.exp(-(HOP/SAMPLE_RATE)/taus))
             with torch.no_grad():
-                self.memory.bias_ih_l0[c.memory_dim:2*c.memory_dim].copy_(update_bias)
-                self.memory.bias_hh_l0[c.memory_dim:2*c.memory_dim].zero_()
+                for memory in memories:
+                    memory.bias_ih_l0[c.memory_dim:2*c.memory_dim].copy_(update_bias)
+                    memory.bias_hh_l0[c.memory_dim:2*c.memory_dim].zero_()
             self.memory_reads = nn.ModuleList([MemoryRead(c, source.RMSNorm) for _ in range(c.depth)])
 
     def contract(self):
-        return {'format': 1, 'kind': 'hybrid' if self.hybrid else 'regular',
+        contract = {'format': 1, 'kind': 'hybrid' if self.hybrid else 'regular',
                 'source_revision': REVISION, 'config': asdict(self.config),
                 'sample_rate': 48000, 'fft_size': 2048, 'hop': 512,
                 'memory_update': 'once per newly emitted spectral frame, pre-attention features',
                 'state_dtype': 'float32', 'analysis_padding': 'global-clock constant-zero boundaries'}
+        if self.stage_memory:
+            contract.update(memory_topology='independent GRU per stage',
+                            memory_update='once per newly emitted spectral frame, input features of each stage')
+        return contract
+
+    def state_shape(self, batch):
+        return ((batch, self.config.depth, self.config.bands, self.config.memory_dim)
+                if self.stage_memory else (batch, self.config.bands, self.config.memory_dim))
 
     def initial_state(self, batch, *, device=None):
         if not self.hybrid:
             return None
         device = device if device is not None else next(self.parameters()).device
-        return torch.zeros(batch, self.config.bands, self.config.memory_dim, device=device, dtype=torch.float32)
+        return torch.zeros(self.state_shape(batch), device=device, dtype=torch.float32)
 
     @staticmethod
     def reset_lanes(state, reset_mask):
@@ -125,7 +142,8 @@ class BSPrototype(nn.Module):
             return state
         if reset_mask.ndim != 1 or reset_mask.shape[0] != state.shape[0]:
             raise ValueError('reset_mask must have one flag per batch lane')
-        return state.masked_fill(reset_mask.to(device=state.device, dtype=torch.bool)[:, None, None], 0.)
+        return state.masked_fill(reset_mask.to(device=state.device, dtype=torch.bool).reshape(
+            state.shape[0], *([1]*(state.ndim-1))), 0.)
 
     @staticmethod
     def _selected_temporal(transformer, x, first, last):
@@ -150,12 +168,19 @@ class BSPrototype(nn.Module):
     def prediction(self, spec, state, layout: ChunkLayout, *, prune=True, use_memory=True):
         if spec.ndim != 3 or spec.shape[1] != layout.frames or spec.shape[2] != BINS*2:
             raise ValueError('Expected [batch, layout.frames, 2050] spectral window')
-        if self.hybrid and (state is None or state.shape != (spec.shape[0], self.config.bands, self.config.memory_dim)):
+        if self.hybrid and (state is None or state.shape != self.state_shape(spec.shape[0])):
             raise ValueError('Hybrid prediction requires matching explicit state')
         x = self.backbone.band_split(spec)
         committed = x[:, layout.past_frames:layout.past_frames+layout.output_frames]
         b, frames, bands, dim = x.shape
+        stage_committed = []
         for i, (temporal, frequency) in enumerate(self.backbone.layers):
+            if self.stage_memory:
+                # Capture only new centers, before query pruning. Deeper inputs
+                # include the previous stage's contextual processing, within the
+                # same bounded raw lookahead as prediction. Never commit the
+                # overlapping past or the explicit future centers again.
+                stage_committed.append(x[:, layout.past_frames:layout.past_frames+layout.output_frames])
             x = x.permute(0, 2, 1, 3).reshape(b*bands, frames, dim)
             if prune and i == self.config.depth-1:
                 x = self._selected_temporal(temporal, x, layout.first_needed, layout.last_needed)
@@ -163,7 +188,7 @@ class BSPrototype(nn.Module):
             else:
                 x = temporal(x)
             if self.hybrid and use_memory:
-                x = self.memory_reads[i](x, state)
+                x = self.memory_reads[i](x, state[:, i] if self.stage_memory else state)
             x = x.reshape(b, bands, frames, dim).permute(0, 2, 1, 3).reshape(b*frames, bands, dim)
             x = frequency(x).reshape(b, frames, bands, dim)
         mask = self.backbone.mask_estimators[0](self.backbone.final_norm(x)).reshape(b, frames, BINS, 2)
@@ -172,11 +197,19 @@ class BSPrototype(nn.Module):
         real = original[..., 0]*mask[..., 0]-original[..., 1]*mask[..., 1]
         imag = original[..., 0]*mask[..., 1]+original[..., 1]*mask[..., 0]
         enhanced = torch.stack((real, imag), dim=-1).permute(0, 2, 1, 3).contiguous()
-        return enhanced, committed
+        return enhanced, torch.stack(stage_committed, dim=1) if self.stage_memory else committed
 
     def advance_memory(self, committed, state):
         if not self.hybrid:
             return None
+        if self.stage_memory:
+            if committed.ndim != 5 or committed.shape[1] != self.config.depth or state.shape != self.state_shape(committed.shape[0]):
+                raise ValueError('Incorrect stage features or memory state shape')
+            return torch.stack([self._advance_one(committed[:, i], state[:, i], memory)
+                                for i, memory in enumerate(self.stage_memories)], dim=1)
+        return self._advance_one(committed, state, self.memory)
+
+    def _advance_one(self, committed, state, memory):
         b, frames, bands, dim = committed.shape
         if state.shape != (b, bands, self.config.memory_dim):
             raise ValueError('Incorrect memory state shape')
@@ -184,7 +217,7 @@ class BSPrototype(nn.Module):
         with torch.autocast(device_type=committed.device.type, enabled=False):
             x = committed.float().permute(0, 2, 1, 3).reshape(b*bands, frames, dim)
             initial = state.float().reshape(1, b*bands, self.config.memory_dim).contiguous()
-            _, hidden = self.memory(x, initial)
+            _, hidden = memory(x, initial)
         return hidden.reshape(b, bands, self.config.memory_dim)
 
     @torch.no_grad()
@@ -193,6 +226,9 @@ class BSPrototype(nn.Module):
             return None
         if state is None:
             state = self.initial_state(spec.shape[0], device=spec.device)
+        if self.stage_memory:
+            _, features = self.prediction(spec, state, layout)
+            return self.advance_memory(features, state)
         features = self.backbone.band_split(spec[:, layout.past_frames:layout.past_frames+layout.output_frames])
         return self.advance_memory(features, state)
 

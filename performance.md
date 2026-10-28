@@ -1267,3 +1267,71 @@ memory benefit or VST integration is claimed. The user's RTX3060 training agent
 should run the CUDA smoke, preserve the working recipe, and evaluate regular
 long/short contexts versus hybrid with normal, disabled, reset or shuffled
 memory before concluding that recurrence replaces explicit history.
+
+## Independent memory per Transformer stage — 2026-10-28
+
+Added `BSPrototype(hybrid=True, stage_memory=True)`: two independent 64D
+per-band GRUs, read by their respective stages. Stage one commits encoder
+features; stage two commits the first contextual stage's output, rather than
+duplicating the early encoder summary. State is `[batch,2,32,64]` FP32:
+**16 KiB per mono stream**, versus the shared variant's 8 KiB. Parameters rise
+from 1,221,224 to **1,246,184** (24,960 extra, about 2%). Incoming states condition
+prediction; afterward each GRU consumes only its own newly emitted frame
+centers once. Deeper features include the permitted contextual lookahead.
+Warmup reproduces those stage computations. Existing shared-memory checkpoints
+retain their contract; staged checkpoints have an explicit topology distinction.
+
+Matched M3 Pro one-thread FP32 benchmark, mono 48 kHz, 256 ms output and 128 ms
+raw lookahead, live gates at 0.25, 12 chronological warmup blocks, **100 timed
+calls per row**. Values below are median CPU as a percentage of one core;
+compiled prediction includes native GRU updates and FFT/reconstruction:
+
+| Explicit past | Regular compiled | Shared 8 KiB compiled | Staged 16 KiB compiled | Staged eager | Staged compiled call |
+|---|---:|---:|---:|---:|---:|
+| 0 s | 2.24% | 2.64% | 2.92% | 3.46% | 7.48 ms |
+| 0.299 s | 3.29% | 3.71% | 4.02% | 4.81% | 10.28 ms |
+| 0.597 s | 4.24% | 4.95% | 5.37% | 5.63% | 13.74 ms |
+
+Separate stage memory adds **8.3–10.8% relative CPU** to the compiled shared
+hybrid, or 0.28–0.42 percentage points of one core. Nominal buffering remains
+384 ms plus execution/host overhead. Across all 18 eager/compiled cases,
+1,800 timed calls finished inside the 256 ms output period (maximum 20.37 ms).
+Compiled/eager waveform error was at most 9.32e-9, next-state error 4.18e-7.
+Compilation took approximately 22–37 s per new staged shape and is excluded.
+These are untrained cost measurements, not Intel, DAW or quality validation.
+
+All **21 semantic tests pass**, including staged feature provenance, once-only
+updates, both active memory reads, full/pruned gradients, lane isolation/reset,
+zero-gate transfer, warmup agreement and strict checkpoint topology. A separate
+CPU synthetic staged training smoke completed four optimizer updates and
+model/optimizer/scaler checkpoint restoration. CUDA remains untested here.
+
+Reproduce:
+
+```sh
+python scripts/benchmark_hybrid_roformer.py --calls 100 --compile --regular-past 0 28 56 --report validation-output/stage-memory-roformer-benchmark.json
+python scripts/train_roformer_smoke.py --mode stage-hybrid --steps 2 --out validation-output/stage-roformer-training-smoke
+```
+
+Raw timings/contracts/hashes: `validation/stage-memory-roformer-benchmark-2026-10-28.json`.
+Validation evidence: `validation/stage-memory-roformer-validation-2026-10-28.json`.
+Training configuration: `training/roformer/stage-hybrid.yaml`; existing data/loss
+recipe and regular-first training plan remain applicable. The VST is unchanged.
+
+### One-second history with stage-specific memory
+
+An additional matched one-thread M3 Pro run used **94 past hops = 1.002667 s**
+with the same two GRUs / 16 KiB state, 256 ms output, 128 ms raw lookahead,
+active gates, 12 warmup blocks and 100 timed calls per backend. Median CPU was
+**7.05% of one core compiled**, or **7.59% eager**. The compiled median call
+took **18.05 ms** per 256 ms emitted audio. Nominal buffering is still 384 ms
+plus execution/host overhead; past history adds no future buffering. Both
+backends completed every measured call inside the output period, and the
+compiled/eager waveform/state equivalence checks passed. These remain untrained
+prototype timings, with no Intel or trained quality claim.
+
+Report: `validation/stage-memory-roformer-1s-benchmark-2026-10-28.json`.
+
+```sh
+python scripts/benchmark_hybrid_roformer.py --calls 100 --compile --kinds stage-hybrid --hybrid-past 94 --report validation-output/stage-memory-roformer-1s.json
+```

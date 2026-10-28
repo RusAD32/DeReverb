@@ -67,6 +67,98 @@ class HybridTests(unittest.TestCase):
         self.assertEqual(new_state.shape,(2,32,64))
         self.assertEqual(new_state.dtype,torch.float32)
 
+    def test_stage_memory_features_update_and_pruning(self):
+        model=BSPrototype(hybrid=True,stage_memory=True).eval()
+        state=model.initial_state(2).normal_()
+        self.assertEqual(state.shape,(2,2,32,64))
+        self.assertEqual(state[:1].numel()*state.element_size(),16384)
+        for reader in model.memory_reads:reader.gate.data.fill_(.3)
+        captured=[]
+        handles=[]
+        for temporal,_ in model.backbone.layers:
+            handles.append(temporal.register_forward_pre_hook(
+                lambda module,args: captured.append(args[0].detach().clone())))
+        with torch.no_grad():
+            full,features=model.prediction(self.spec,state,self.layout,prune=False)
+            for handle in handles:handle.remove()
+            small,pruned_features=model.prediction(self.spec,state,self.layout,prune=True)
+            self.assertClose(features,pruned_features,1e-7)
+            self.assertClose(self.front.synthesize(full,self.layout,False),self.front.synthesize(small,self.layout))
+            self.assertEqual(features.shape,(2,2,4,32,64))
+            for i in range(2):
+                expected=captured[i].reshape(2,32,self.layout.frames,64).permute(0,2,1,3)
+                self.assertClose(features[:,i],expected[:,8:12],1e-7)
+            self.assertGreater(float((features[:,0]-features[:,1]).abs().max()),1e-4)
+            next_state=model.advance_memory(features,state)
+            for i,memory in enumerate(model.stage_memories):
+                # Explicitly update only the four new centers, once.
+                inputs=features[:,i].permute(0,2,1,3).reshape(64,4,64).contiguous()
+                _,hidden=memory(inputs,state[:,i].reshape(1,64,64).contiguous())
+                self.assertClose(next_state[:,i],hidden.reshape(2,32,64),1e-7)
+            _,warm=model(self.spec,state,self.layout)
+            self.assertClose(model.warmup_chunk(self.spec,state,self.layout),warm,1e-7)
+            alone,alone_state=model(self.spec[:1],state[:1],self.layout)
+            both,both_state=model(self.spec,state,self.layout)
+            self.assertClose(alone,both[:1]);self.assertClose(alone_state,both_state[:1])
+            reset=model.reset_lanes(state,torch.tensor([False,True]))
+            self.assertClose(reset[:1],state[:1],0.)
+            self.assertEqual(float(reset[1].abs().sum()),0.)
+
+    def test_stage_memory_transfer_training_and_checkpoint(self):
+        regular=BSPrototype().eval()
+        model=BSPrototype(hybrid=True,stage_memory=True)
+        initialize_hybrid(model,regular)
+        with torch.no_grad():
+            expected,_=regular(self.spec,None,self.layout)
+            actual,_=model(self.spec,model.initial_state(2).normal_(),self.layout)
+            self.assertClose(actual,expected,1e-7)
+        for reader in model.memory_reads:reader.gate.data.fill_(.3)
+        past=self.spec.clone().requires_grad_()
+        _,state=model(past,None,self.layout)
+        later,_=model(torch.randn_like(past),state,self.layout)
+        later.square().mean().backward()
+        self.assertGreater(float(past.grad.abs().sum()),0.)
+        for memory in model.stage_memories:
+            self.assertGreater(sum(float(p.grad.abs().sum()) for p in memory.parameters() if p.grad is not None),0.)
+        wave=torch.randn(1,5*self.layout.output_samples+self.layout.lookahead_frames*512)*.05
+        optimizer=torch.optim.AdamW(model.parameters(),lr=1e-4)
+        result=optimize_sequence(model,wave,wave,self.layout,optimizer,torch.nn.functional.l1_loss,
+                                 warmup_blocks=1,supervised_blocks=4,tbptt_blocks=2)
+        self.assertEqual(result['optimizer_updates'],2)
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'stage.pt'
+            save_checkpoint(path,model,optimizer=optimizer)
+            restored=BSPrototype(hybrid=True,stage_memory=True)
+            load_checkpoint(path,restored,optimizer=torch.optim.AdamW(restored.parameters()))
+            with torch.no_grad():
+                a,h=model(self.spec,None,self.layout);b,j=restored(self.spec,None,self.layout)
+                self.assertClose(a,b,0.);self.assertClose(h,j,0.)
+            with self.assertRaises(ValueError):load_checkpoint(path,BSPrototype(hybrid=True))
+            with self.assertRaises(ValueError):load_checkpoint(path,regular)
+
+    def test_stage_memory_reads_and_gradient_pruning(self):
+        model=BSPrototype(hybrid=True,stage_memory=True)
+        for reader in model.memory_reads:reader.gate.data.fill_(.3)
+        state=model.initial_state(2).normal_()
+        gradients=[]
+        for prune in [False,True]:
+            model.zero_grad(set_to_none=True)
+            enhanced,next_state=model(self.spec,state,self.layout,prune=prune)
+            wave=self.front.synthesize(enhanced,self.layout,prune)
+            (wave.square().mean()+.01*next_state.square().mean()).backward()
+            gradients.append({name:p.grad.detach().clone() for name,p in model.named_parameters() if p.grad is not None})
+        self.assertEqual(gradients[0].keys(),gradients[1].keys())
+        for name in gradients[0]:self.assertClose(gradients[0][name],gradients[1][name],2e-5)
+        with torch.no_grad():
+            base,features=model.prediction(self.spec,state,self.layout)
+            for stage in range(2):
+                changed=state.clone();changed[:,stage].normal_()
+                y,other=model.prediction(self.spec,changed,self.layout)
+                self.assertGreater(float((y-base).abs().max()),1e-6)
+                self.assertClose(features[:,0],other[:,0],0.)
+                if stage==1:self.assertClose(features,other,0.)
+                else:self.assertGreater(float((features[:,1]-other[:,1]).abs().max()),1e-6)
+
     def test_pruning_matches_full_for_regular_and_live_memory(self):
         for hybrid_mode in [False,True]:
             model=BSPrototype(hybrid=hybrid_mode).eval()

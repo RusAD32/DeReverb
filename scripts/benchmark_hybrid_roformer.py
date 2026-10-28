@@ -26,6 +26,8 @@ def main():
     parser.add_argument('--calls',type=int,default=40)
     parser.add_argument('--warmup-blocks',type=int,default=12)
     parser.add_argument('--compile',action='store_true')
+    parser.add_argument('--kinds',nargs='+',choices=['regular','hybrid','stage-hybrid'],
+                        default=['regular','hybrid','stage-hybrid'])
     parser.add_argument('--regular-past',type=int,nargs='+',default=[28,56,112,150,188])
     parser.add_argument('--hybrid-past',type=int,nargs='+',default=[0,28,56])
     parser.add_argument('--report',type=Path,default=ROOT/'validation/hybrid-roformer-benchmark-2026-10-28.json')
@@ -33,11 +35,14 @@ def main():
     if args.calls<5 or args.warmup_blocks<1:parser.error('At least five timed calls and one warmup block required')
     torch.set_num_threads(1);torch.set_num_interop_threads(1);torch.manual_seed(42)
     regular=BSPrototype().eval();hybrid=BSPrototype(hybrid=True).eval()
-    initialize_hybrid(hybrid,regular)
+    staged=BSPrototype(hybrid=True,stage_memory=True).eval()
     # Cost must include an ACTIVE memory read, not an optimized-away zero gate.
-    for reader in hybrid.memory_reads:reader.gate.data.fill_(.25)
-    models={'regular':regular,'hybrid':hybrid}
-    cases=[('regular',p) for p in args.regular_past]+[('hybrid',p) for p in args.hybrid_past]
+    for model in [hybrid,staged]:
+        initialize_hybrid(model,regular)
+        for reader in model.memory_reads:reader.gate.data.fill_(.25)
+    models={'regular':regular,'hybrid':hybrid,'stage-hybrid':staged}
+    cases=[(kind,p) for kind in args.kinds for p in
+           (args.regular_past if kind=='regular' else args.hybrid_past)]
     frontend=ChunkFrontend()
     max_past=max(p for _,p in cases)
     source=torch.randn(1,(args.calls+args.warmup_blocks+3)*24*512+(max_past+16)*512)*.05
@@ -49,6 +54,7 @@ def main():
             'parameters':{k:sum(p.numel() for p in m.parameters()) for k,m in models.items()},
             'contracts':{k:m.contract() for k,m in models.items()},
             'hybrid_state_bytes_per_stream':32*64*4,'benchmark_memory_gate_parameter':.25,
+            'state_bytes_per_stream':{k:0 if not m.hybrid else m.initial_state(1).numel()*4 for k,m in models.items()},
             'rows':[],'errors':[]}
     args.report.parent.mkdir(parents=True,exist_ok=True)
     def save():args.report.write_text(json.dumps(report,indent=2)+'\n')

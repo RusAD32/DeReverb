@@ -17,7 +17,7 @@ from dereverb_roformer.training import optimize_sequence
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--mode',choices=['regular','hybrid'],default='regular')
+    p.add_argument('--mode',choices=['regular','hybrid','stage-hybrid'],default='regular')
     p.add_argument('--device',choices=['cpu','cuda'],default='cpu')
     p.add_argument('--init-from',type=Path)
     p.add_argument('--no-amp',action='store_true',help='Disable CUDA autocast for isolation')
@@ -28,9 +28,9 @@ def main():
     args=p.parse_args()
     if args.steps<1 or args.batch<1:p.error('Positive steps/batch required')
     if args.device=='cuda' and not torch.cuda.is_available():p.error('CUDA unavailable')
-    if args.init_from is not None and args.mode!='hybrid':p.error('--init-from is regular-to-hybrid weights initialization')
+    if args.init_from is not None and args.mode=='regular':p.error('--init-from is regular-to-hybrid weights initialization')
     torch.set_num_threads(1);torch.manual_seed(42)
-    model=BSPrototype(hybrid=args.mode=='hybrid').to(args.device)
+    model=BSPrototype(hybrid=args.mode!='regular',stage_memory=args.mode=='stage-hybrid').to(args.device)
     if args.init_from is not None:initialize_hybrid(model,args.init_from)
     optimizer=torch.optim.AdamW(model.parameters(),lr=1e-4)
     layout=ChunkLayout(args.past_frames)
@@ -59,7 +59,7 @@ def main():
     save_checkpoint(path,model,optimizer=optimizer,step=sum(r['optimizer_updates'] for r in results),
                     extra={'purpose':'synthetic-smoke-only-not-real-trained-weights','layout':layout.contract()},
                     components={'scaler':scaler})
-    restored=BSPrototype(hybrid=model.hybrid).to(args.device)
+    restored=BSPrototype(hybrid=model.hybrid,stage_memory=model.stage_memory).to(args.device)
     restored_opt=torch.optim.AdamW(restored.parameters(),lr=1e-4)
     restored_scaler=torch.amp.GradScaler('cuda',enabled=amp_enabled)
     payload=load_checkpoint(path,restored,optimizer=restored_opt,components={'scaler':restored_scaler})

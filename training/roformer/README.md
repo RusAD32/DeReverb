@@ -63,6 +63,21 @@ each temporal stage. Each reader projects the state into four memory tokens.
 These are four views of one state, not four independent full-resolution history
 buffers. State is `[batch,32,64]` FP32, **8192 bytes per mono stream**.
 
+An additional **stage-specific hybrid** is selected with
+`BSPrototype(config, hybrid=True, stage_memory=True)`; see `stage-hybrid.yaml`.
+It has 1,246,184 parameters and two independent GRUs, each with weights shared
+across bands. State is `[batch,depth,32,64]` FP32: **16,384 bytes per mono stream**
+at depth two. Each stage reads only its own incoming state and commits only its
+own input features at newly emitted centers. Stage one sees encoder embeddings;
+stage two sees the preceding temporal/memory/frequency stage's output. These
+deeper features can contain the current block's permitted lookahead; they are
+not causal early embeddings. No future centers or overlapping past centers are
+committed. All stage updates occur after prediction, from the captured inputs.
+Warmup runs the contextual stages to reproduce normal state evolution, unlike
+the cheaper encoder-only warmup for the shared-memory variant. Its checkpoints
+have a distinct topology contract and cannot be resumed as shared-memory ones.
+The regular-to-hybrid initializer supports either topology. Quality is untested.
+
 Memory gates are `tanh(gate)` and start at zero. Thus transferring the regular
 backbone gives the same emitted output **at the same framing**, even with nonzero
 memory. The new branch learns during hybrid fine-tuning. GRU update biases seed a
@@ -91,8 +106,8 @@ startup overlap-add, with constant-zero recording boundaries. Never reflect or
 restart STFT separately for each internal block. `ChunkFrontend` handles this;
 its first/last-sample identity and strict right-boundary behavior are tested.
 
-For each block, the **incoming** state conditions prediction. Then the GRU consumes
-only that block's newly emitted **pre-attention band features**. Never feed it the
+For each block, the **incoming** state conditions prediction. In the shared-memory
+variant, the GRU then consumes only that block's newly emitted **pre-attention band features**. Never feed it the
 whole overlapping window or commit lookahead frames repeatedly. A committed
 centered STFT frame itself uses a little permitted raw lookahead; this remains
 inside the stated horizon. Explicit state makes resets and TBPTT visible to the
@@ -158,6 +173,14 @@ hybrid = BSPrototype(ModelConfig(**cfg['model']), hybrid=True).to(device)
 initialize_hybrid(hybrid, 'path/to/REAL_regular_best.pt')
 # Create a NEW optimizer/scaler/scheduler training run; do not restore the regular
 # optimizer into a model with new parameters. Exact same-kind resume is separate.
+```
+
+For `stage-hybrid.yaml`, construct the hybrid with
+`stage_memory=cfg.get('stage_memory', False)`. The remaining training adapter,
+lane resets, TBPTT, AMP and checkpoint API are unchanged. A wiring check is:
+
+```sh
+python scripts/train_roformer_smoke.py --mode stage-hybrid --device cuda --steps 2 --init-from validation-output/cuda-roformer-smoke/SMOKE_ONLY_regular.pt --out validation-output/cuda-roformer-smoke
 ```
 
 Prefer a regular checkpoint produced with this wrapper/contract. Original external
@@ -238,6 +261,12 @@ CPU timing on the actual 13700KF:
 ```sh
 python scripts/benchmark_hybrid_roformer.py --calls 60 --compile --report validation-output/hybrid-13700KF.json
 ```
+
+The benchmark now includes ordinary BS, shared-memory hybrid, and stage-specific
+hybrid. Select a subset with `--kinds regular hybrid stage-hybrid`. For a matched
+0/0.3/0.6 s context comparison, use `--regular-past 0 28 56 --hybrid-past 0 28 56`.
+Use a new `--report` path to retain older measurements. Default report filename
+is retained for compatibility and is overwritten by a new run.
 
 The benchmark includes FFT, cropped prediction/reconstruction, and the native
 FP32 GRU state update. Memory gates are explicitly active (parameter 0.25), so
