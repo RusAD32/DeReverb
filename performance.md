@@ -1167,3 +1167,103 @@ Requirements are the earlier pinned RoFormer sizing environment; ORT/ONNX
 are optional unless testing `--onnx`. Fixed-shape numerical export parity is
 checked in the benchmark. Generated ONNX/compiler artifacts and private audio
 remain local under ignored validation-output/ and build/.
+
+
+## Runnable recurrent-memory BS prototype — 2026-10-28
+
+Implemented `dereverb_roformer/` and the training-PC handoff at
+`training/roformer/README.md`. The user's intended order is regular BS training
+with the accepted FastEnhancer data/loss first, then hybrid fine-tuning. No
+change to the existing data recipe is presumed necessary. The user reports
+FastEnhancer is subjectively 75–80% of Acon overall, strongest in small rooms;
+the hybrid is a capacity/history experiment, not a rescue of failed training.
+
+The regular backbone has 1,129,958 parameters. The hybrid has 1,221,224: a single
+shared GRU maintains independent 64D states for 32 bands, and each temporal
+stage reads four projected memory tokens via gated cross-attention. Runtime
+state is [batch,32,64] FP32: 8192 bytes per mono stream. These tokens are views
+of one per-band state, not four independent old-frame caches. Gates initialize
+at zero, making regular checkpoint transfer output-equivalent at matching
+framing. Update-gate biases seed 0.25–4 s nominal retention scales; actual
+forgetting remains learned/input-dependent. The benchmark sets gates to 0.25
+and carries live nonzero state so memory work cannot be optimized away.
+
+Only newly emitted pre-attention band frames update the GRU, after prediction.
+Overlapping context/lookahead is not repeatedly committed. The native GRU/state
+remain FP32 under AMP. Prediction can be compiled separately; it preserves the
+full-context keys/values while omitting discarded final outputs, as in the
+previous optimized regular graph. The model is stateless internally: callers
+own and explicitly carry/reset/detach stream tensors.
+
+### Correct global framing and training
+
+Prototype chunks are hop-aligned: 24 x 512 samples output = 256 ms, and 12 raw
+lookahead hops = 128 ms. Nominal buffering is 384 ms, not the prior 375 ms
+250/125 research setup. Analysis follows one global grid, never independently
+reflecting each chunk. Negative-center STFT frames whose Hann support reaches
+recording start are included. A startup implementation error discovered by
+testing was corrected before the final run; exact first/last-sample identity
+reconstruction is tested. The spectral window is bounded so its latest Hann
+support never reads beyond the declared raw lookahead. The earliest past frame
+has an additional 21.33 ms analysis support before its center.
+
+Regular and hybrid use the same framing when benchmarked/compared. The training
+adapter accepts existing aligned input/target tensors, loss and optimizer;
+concatenates emitted chunks for the loss; supports chronological warmup,
+TBPTT, accumulation and successful-update callbacks for existing scheduler/EMA.
+A real right-context tail is required when explicitly requesting a supervised
+span; it is excluded from loss. Short/fresh-start vocalizations remain valid
+training cases and must not be discarded by a blanket warmup requirement.
+
+Strict checkpoints support model/optimizer, optional scheduler/scaler/EMA and
+Torch RNG; regular-to-hybrid initialization copies only the backbone and resets
+gates. It does not reuse regular optimizer state or pretend to restore a
+mid-recording stream without its data cursor. Model imports use a private
+namespace to coexist with an existing trainer's `models` package. Full handoff
+explains data-loader RNG/cursor limitations and reuse of existing resume logic.
+
+### Final CPU benchmark
+
+M3 Pro, mono48k FP32, one inference thread, untrained regular/shared backbone
+and active untrained hybrid memory, same 256/128 ms framing. FFT, prediction,
+native GRU update and cropped reconstruction/copy included; raw-window view
+assembly, compile/warmup, seams and DAW scheduling excluded. 60 timed calls per
+row, 12 chronological warmup blocks. Both eager and compiled-prediction paths:
+
+| Model | Explicit past | Eager CPU/core | Compiled CPU/core | Compiled median call |
+|---|---:|---:|---:|---:|
+| Regular | 0.299 s | 3.61% | 3.34% | 8.55 ms |
+| Regular | 0.597 s | 4.85% | 4.48% | 11.47 ms |
+| Regular | 1.195 s | 7.74% | 7.17% | 18.35 ms |
+| Regular | 1.600 s | 9.95% | 8.48% | 21.72 ms |
+| Regular | 2.005 s | 10.46% | 11.76% | 30.11 ms |
+| Hybrid | no explicit past | 3.06% | 2.65% | 6.78 ms |
+| Hybrid | 0.299 s | 4.21% | 3.75% | 9.59 ms |
+| Hybrid | 0.597 s | 5.34% | 4.95% | 12.68 ms |
+
+CPU/core is median total process CPU-seconds per emitted second x100, not
+REAPER/system CPU. Compilation is not uniformly faster: the regular 2.005 s
+case favors eager in this run. All 960 timed calls finished inside the 256 ms
+output period (largest 30.48 ms), without a realtime DAW scheduling guarantee.
+Compiled/eager same-state checks have waveform peak error <=9.32e-9 and next-state
+peak error <=1.79e-7. Source file hashes, contracts, versions and raw timings are
+recorded in `validation/hybrid-roformer-benchmark-2026-10-28.json`.
+
+### Validation and remaining work
+
+18 Python semantic tests pass: upstream regular spectral mapping; full/pruned
+waveform and gradient agreement; identity startup/tail; global-window analysis;
+strict raw lookahead; zero-gate regular transfer; active and lane-isolated
+memory; one-time commits independent of overlapping past; gradient carry and
+TBPTT detach; slow-gate initialization; optimizer/accumulation callbacks;
+checkpoint contract/component restoration and identical next optimizer update.
+
+Separate regular and regular-initialized hybrid CPU smoke runs each complete
+four optimizer updates and model/optimizer/scaler checkpoint round-trips.
+Synthetic SMOKE_ONLY checkpoints remain ignored under validation-output/ and
+are not usable quality checkpoints. `validation/hybrid-roformer-validation-2026-10-28.json`
+records the bounded checks. No dataset training, CUDA/VRAM measurement, trained
+memory benefit or VST integration is claimed. The user's RTX3060 training agent
+should run the CUDA smoke, preserve the working recipe, and evaluate regular
+long/short contexts versus hybrid with normal, disabled, reset or shuffled
+memory before concluding that recurrence replaces explicit history.

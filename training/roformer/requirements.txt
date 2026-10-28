@@ -1,0 +1,8 @@
+# Install a driver-compatible PyTorch/CUDA build separately; tested CPU torch 2.14.1.
+# Model code uses PyTorch 2.x SDPA; validate your actual CUDA environment before training.
+beartype==0.23.1
+rotary-embedding-torch==0.9.1
+einops>=0.8.0
+numpy
+soundfile
+PyYAML

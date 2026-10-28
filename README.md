@@ -146,3 +146,17 @@ evaluation audio is included in the plugin package.
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for FastEnhancer, ONNX
 Runtime, KissFFT, r8brain, legacy backends, and JUCE's separate AGPLv3/commercial
 terms. Validation results: `validation/fastenhancer-0.8-macos-arm64.json`.
+
+
+## RoFormer training research prototype
+
+The regular 1.13M BS-RoFormer and 1.22M recurrent-memory hybrid are separate
+Python research models; they do not replace the VST's FastEnhancer checkpoints.
+Train regular BS first using the established data/loss, then initialize the
+hybrid's shared backbone from that checkpoint. Zero-initialized memory gates
+preserve the regular output at matching framing before hybrid fine-tuning.
+
+See the [training-PC handoff](training/roformer/README.md) for model/config APIs,
+CUDA smoke commands, chronological-state training, checkpoint transfer and CPU
+benchmarking. Local CPU semantic tests and synthetic training/checkpoint smokes
+pass. CUDA training and actual hybrid dereverb quality remain unverified.

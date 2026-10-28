@@ -1,0 +1,30 @@
+kind: hybrid
+sample_rate: 48000
+model:
+  dim: 64
+  depth: 2
+  bands: 32
+  heads: 4
+  dim_head: 16
+  mask_depth: 2
+  mlp_expansion: 2
+  memory_dim: 64
+  memory_slots: 4
+  memory_min_tau: 0.25
+  memory_max_tau: 4.0
+framing:
+  past_frames_choices:
+  - 0
+  - 28
+  - 56
+  output_frames: 24
+  lookahead_frames: 12
+sequence:
+  warmup_blocks: 8
+  supervised_blocks: 8
+  tbptt_blocks: 4
+  gradient_accumulation: 1
+training_recipe: Reuse the established FastEnhancer data, target, loss, optimizer
+  and split. This file is architecture/framing only.
+initialization: Construct hybrid then initialize_hybrid(hybrid, real_regular_checkpoint);
+  reset optimizer/step.
