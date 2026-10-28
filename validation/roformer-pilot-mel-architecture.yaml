@@ -1,0 +1,29 @@
+# Architecture sizing candidate only, NOT a complete training recipe or quality-qualified model.
+# Source: ZFTurbo/Music-Source-Separation-Training at 6fdad13686bb7e84d029ec66f9dbe76e65c93ebf
+# Mono 48 kHz; one complex-mask output. Use 48 kHz dry-target training data.
+model_type: mel_band_roformer
+sample_rate: 48000
+model_kwargs:
+  dim: 64
+  depth: 2
+  stereo: false
+  num_stems: 1
+  time_transformer_depth: 1
+  freq_transformer_depth: 1
+  linear_transformer_depth: 0
+  heads: 4
+  dim_head: 16
+  flash_attn: true
+  stft_n_fft: 2048
+  stft_hop_length: 512
+  stft_win_length: 2048
+  mask_estimator_depth: 1
+  mlp_expansion_factor: 2
+  attn_dropout: 0.0
+  ff_dropout: 0.0
+  zero_dc: false
+  use_torch_checkpoint: false
+  skip_connection: false
+  num_bands: 32
+  sample_rate: 48000
+  match_input_audio_length: true

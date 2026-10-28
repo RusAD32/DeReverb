@@ -903,3 +903,99 @@ Local aligned listening ZIP:
 It contains raw-input/public/current renders, crops and difference stems;
 user audio remains local and is excluded from Git. No subjective listening
 judgment by the agent is claimed.
+
+
+## Tiny BS/Mel-Band RoFormer CPU sizing — 2026-10-28
+
+No minimum useful parameter count for 48 kHz acted-dialogue dereverberation
+is established by these tests or the sources inspected. We benchmark random
+weights to qualify compute before training; this is not an audio-quality
+comparison or evidence that switching architecture solves the training problem.
+
+Pinned source: ZFTurbo/Music-Source-Separation-Training
+`6fdad13686bb7e84d029ec66f9dbe76e65c93ebf` (MIT), source SHA256 values and Python
+package versions recorded in `validation/tiny-roformer-sizing-2026-10-28.json`.
+Mono 48 kHz, batch one, FP32, eager CPU PyTorch, 2,048 FFT / 512 hop; timings
+include STFT, complete noncausal network and ISTFT. Five warm timed calls per
+shape/thread/context, no network or file IO in timers. No CPU affinity is set.
+One inference thread uses approximately one core while executing; it may migrate.
+
+The practical candidates below all use 32 bands, one time Transformer and one
+frequency Transformer per outer block, four attention heads, head width dim/4,
+and a compact nonlinear mask decoder with hidden expansion two. BS mask depth
+two and Mel mask depth one give the same one-hidden-layer topology in this
+source (the two implementations interpret decoder depth differently):
+
+| Architecture | Width / outer blocks | Parameters | FP32 weights | CPU-s/output-s | Call wall time |
+|---|---:|---:|---:|---:|---:|
+| BS compact | 64 / 2 | 1,129,958 | 4.52 MB | 0.0770 | 19.24 ms |
+| BS compact | 96 / 3 | 2,259,222 | 9.04 MB | 0.1269 | 31.73 ms |
+| Mel compact | 64 / 2 | 1,708,966 | 6.84 MB | 0.0816 | 20.41 ms |
+| Mel compact | 96 / 3 | 3,125,238 | 12.50 MB | 0.1431 | 35.76 ms |
+
+One thread, one-second input context, hypothetically emit 250 ms of useful
+new output per call: cost includes the resulting 4x context recomputation.
+These are estimates for a rolling wrapper, not a measured streaming VST;
+seam/crossfade/host overhead and deadline jitter need a margin. Parameter
+memory excludes activations, gradients, optimizer state and allocator overhead.
+Fresh separate native ORT baseline medians (three timed three-second renders,
+one warmup, one inference thread, prep/encoding excluded): Small Best 0.0572,
+Medium Best 0.2121 and DPDFNet-2 0.1138 CPU-s/audio-s. Frameworks and workloads
+differ, so these are feasibility comparisons, not backend-independent limits
+or predicted REAPER CPU percentages on the i7-13700KF.
+
+Even smaller linear-decoder configurations run: BS 32/2 is 254k and BS 64/2 is
+601k parameters; Mel 32/2 is 424k and Mel 64/2 is 951k. These are more speculative
+quality candidates. At the other end, a 128-wide six-block/62-band BS variant
+with a nonlinear decoder uses 8.85M parameters and about 0.65 CPU-s/output-s
+for the same 1s/250ms rolling scenario. Shrinking only dim is insufficient:
+leaving 8 heads x 64 dimensions in the 128/4 model raises the tested rolling
+CPU cost from roughly 0.20 to 0.46. Depth, band count, decoder and context
+reuse all matter. Mel's overlapping bands expand encoder/decoder work; it
+is not automatically the faster family.
+
+Multithreading reduces completion time, not necessarily total CPU. For BS
+64/2 compact, 1/2/4 threads take 19.24/13.77/11.43 ms per one-second window,
+while total rolling CPU cost is 0.0770/0.0794/0.0908 CPU-s/output-s. Across
+independent plugin instances this tradeoff needs testing on the actual Intel
+machine, including p95/p99 deadlines, rather than extrapolating medians.
+
+Context and latency must be designed before training. One possible framing
+is 625 ms past + 250 ms emitted block + 125 ms future = one second of context.
+It requires about 375 ms buffering to make the first emitted sample available,
+plus execution/scheduling time. Past context need not count as future latency.
+This is an unimplemented candidate policy. Stock whole-window noncausal models
+cannot simply reuse old hidden states as unchanged: later layers' old states
+depend on newly available future context. Causal/bounded-lookahead caching
+requires an explicit architecture/inference/training policy. Pilot quality
+must be tested at deployment context and boundaries, not only on long files.
+
+Suggested first training pilots: BS compact 64/2 (~1.13M) and Mel compact 64/2
+(~1.71M), alongside 96/3 only if needed. Architecture-only YAML files are in
+`validation/roformer-pilot-{bs,mel}-architecture.yaml`; they deliberately omit
+a dataset loader, loss and training schedule. Both YAML files instantiate to
+the recorded parameter counts with pinned source. Their topology is runnable,
+but no trained checkpoint or quality floor is demonstrated. A short overfit
+and held-out room evaluation should precede a long training run. Your RTX3060
+12GB is a plausible pilot training device at these sizes, but batch size and
+CUDA memory/throughput have not been measured here.
+
+Published reference points do not establish a usable minimum for this task:
+[HiDolen Mini-BS-RoFormer](https://huggingface.co/HiDolen/Mini-BS-RoFormer)
+reports 8.8M parameters and music-separation validation scores, not dereverb.
+[Edge-BS-RoFormer](https://www.mdpi.com/2504-446X/9/6/386) reports 8.534 MB storage
+and Jetson inference, but its [released configuration](https://github.com/NonTrivialLiu/Edge-BS-RoFormer-DroneNoise-LibriMix/blob/main/configs/3_FA_RoPE(64).yaml)
+is 16 kHz denoising and has eight 64-dimensional heads despite hidden width
+48. Do not transfer that speed or quality to our 48 kHz CPU dereverb use case.
+[Mel-Band's paper](https://arxiv.org/abs/2310.01809) supports its overlapping-band
+music-separation design, not a proven advantage at these tiny speech sizes.
+The exact public Anvuew dereverb_room config contains 29,437,462 parameters
+when instantiated here; a shallow pilot cannot reuse its weights directly.
+
+Reproduce with `.venv/bin/python scripts/benchmark_tiny_roformer.py`. Source
+is downloaded at the pinned commit if missing and verified by hashes. Native
+comparison is optional when the local Mac renderer is absent. Requirements:
+PyTorch, numpy, einops, rotary-embedding-torch, beartype, librosa, PyYAML and
+soundfile; exact measured versions are in the JSON. The script can be run on
+the Intel machine before training to qualify its actual CPU path. No plugin
+weights, behavior or build dependencies are changed by this diagnostic.
