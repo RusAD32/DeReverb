@@ -1061,3 +1061,109 @@ Reproduce on this Mac or the Intel machine with
 `python scripts/benchmark_bs_context.py --past 0.3 0.6 1.2 2 3 4 --threads 1 2 4 --report validation/bs-context-local.json`.
 The 1.13M shape and 250/125 ms output/lookahead are defaults. No plugin source,
 model weights or runtime behavior changed in this benchmark.
+
+
+## BS inference optimization and the 10%-core target — 2026-10-28
+
+The preceding eager PyTorch timings are not an optimized deployment limit.
+The 1.13M mono 48 kHz BS pilot was profiled and optimized in FP32 without
+changing weights, shortening history, quantization or activation replacement.
+A five-forward CPU profile at 2 s history attributes 37.29% of self CPU time
+to CPU flash attention, 14.83% to GELU, 10.26% to addmm, 8.65% to elementwise
+multiplication and 5.22% to mask-decoder tanh. Python/transform overhead is not
+the sole or main explanation for the measured cost.
+
+### Output dependency pruning preserves the prediction function
+
+The stock code predicts a whole context window but only a short emitted region
+is used. The optimized spectral graph retains the complete earlier block and
+all last-temporal-layer keys/values. It computes only the required last-layer
+queries, frequency-stage outputs, mask-decoder frames and inverse transforms.
+An extra STFT guard frame beyond complete Hann support on either side keeps
+cropped reconstruction equivalent to full-window ISTFT. It does NOT cache old
+noncausal hidden representations as if they were unchanged. Earlier layers
+still process the full context. The current prototype specifically requires
+the tested one temporal sublayer per outer block and mono/single-mask shape.
+
+A real-valued spectral graph enables ONNX/JIT experiments. A direct CPU SDPA
+wrapper avoids the upstream deprecated CUDA context manager, which prevented
+full-graph Dynamo capture. This retains the CPU attention math/backends.
+TorchInductor compilation is warmed outside timers, with caches in build/.
+The largest saving comes from eliminating unused predictions; compilation
+adds a smaller improvement. Pure output dependency pruning can be applied to
+the same trained weights later, subject to checkpoint parity checks.
+
+One CPU thread on this M3 Pro, full STFT/network/cropped ISTFT/output copy,
+40 warm timed calls per variant/context. CPU columns below are process
+CPU-seconds per useful output second expressed as a percentage of ONE core:
+
+| Past | Stock, 250 ms output | Optimized, 250 ms output | Optimized, 500 ms output |
+|---|---:|---:|---:|
+| 1.2 s | 12.28% | 7.04% | 4.66% |
+| 1.6 s | 16.13% | 9.07% | not measured |
+| 2.0 s | 19.98% | 11.03% | 6.75% |
+| 3.0 s | 31.39% | 16.80% | 9.67% |
+| 4.0 s | 44.57% | 23.59% | 13.17% |
+
+Optimized is compiled + output dependency pruning. At 2 s past/250 ms output,
+eager pruning alone uses 11.53%, and compilation lowers that to 11.03%.
+JIT and ORT were also tested in an earlier 12-call 2 s probe: JIT-pruned is
+about 11.49%, while ORT-pruned is 17.42% versus eager-pruned 11.96%. ORT-full
+is 29.68% versus stock 19.89%; it did not help this Mac implementation. These
+are not predictions about x86 ORT. A separate math-SDPA-kernel probe is slower
+in eager mode and roughly tied after compilation; it does not solve the
+short-buffer 2 s case. No tested path establishes a global optimum.
+
+Right lookahead remains 125 ms. The 250 ms output configuration has nominal
+buffering 375 ms; 500 ms output has 625 ms. Longer output blocks amortize
+context recomputation, but change the available-context framing. Each optimized
+variant is compared against stock with the SAME framing, not asserted equal
+to the other output-block configuration. Training/quality validation must use
+or cover the intended framing. At 2 s past, optimized median computation is
+27.52 ms per 250 ms block, or 33.78 ms per 500 ms block. Buffering plus these
+compute medians is about 403/659 ms respectively, before host/seam overhead;
+this is not an implemented VST PDC report.
+
+### Equivalence and practical limits
+
+Additional checks cover silence, very quiet/loud random audio and the retained
+user aspiration context, as well as random windows. Across 150 non-stock
+comparisons in the final 250/500 ms runs and expanded 250 ms validation, maximum
+absolute waveform discrepancy is 9.31e-8; minimum signal-to-difference ratio is
+127.39 dB (silence is exactly zero). This supports FP32 equivalence of the
+optimization, not the quality of the untrained model. No actual trained
+RoFormer checkpoint, dereverb improvement or subjective audition is claimed.
+The different output-block policies still need quality comparisons separately.
+
+The desired sub-10% compute point is demonstrated at 1.6 s history/375 ms
+nominal buffering (~9.1%), or 2 s/625 ms (~6.8%). Three seconds/625 ms is
+marginal at ~9.7%, with little budget left for real integration. Four seconds
+does not meet 10% in these tested paths. Further native/vectorization work may
+help, but no speedup is promised. Cacheable streaming/block-causal attention
+is an architectural route to reducing repeated historical work; it needs an
+explicit training/inference policy and is not a drop-in KV cache for this
+stock noncausal model. Approximate precision/activation changes are another
+possible research direction, but were not used to produce these results.
+
+These are warmed prototype medians, not a VST update or a REAPER guarantee.
+Chunk assembly, seam blending, DAW scheduling, native backend packaging and
+concurrent instances remain to be measured. Compile/export must occur ahead
+of audio processing; runtime compilation is not an audio-thread operation.
+An AOT/native integration and actual Intel 13700KF/Linux timings are required
+before choosing the final CPU budget. Current plugin weights and runtime
+remain unchanged; no new plugin binary is produced from these experiments.
+
+Combined results: `validation/bs-optimization-2026-10-28.json`. Scripts:
+`scripts/benchmark_bs_optimization.py` and
+`scripts/probe_bs_attention_kernel.py`. Reproduction examples:
+
+```sh
+python scripts/benchmark_bs_optimization.py --past 1.2 1.6 2 3 4 --calls 40 --compile --pruned-only --report validation-output/bs-optimized-250.json
+python scripts/benchmark_bs_optimization.py --past 1.2 2 3 4 --calls 40 --compile --pruned-only --output-ms 500 --report validation-output/bs-optimized-500.json
+python scripts/probe_bs_attention_kernel.py --past 2 --calls 12 --compile
+```
+
+Requirements are the earlier pinned RoFormer sizing environment; ORT/ONNX
+are optional unless testing `--onnx`. Fixed-shape numerical export parity is
+checked in the benchmark. Generated ONNX/compiler artifacts and private audio
+remain local under ignored validation-output/ and build/.
