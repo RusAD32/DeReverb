@@ -999,3 +999,65 @@ PyTorch, numpy, einops, rotary-embedding-torch, beartype, librosa, PyYAML and
 soundfile; exact measured versions are in the JSON. The script can be run on
 the Intel machine before training to qualify its actual CPU path. No plugin
 weights, behavior or build dependencies are changed by this diagnostic.
+
+
+## 1.13M BS-RoFormer: past-context sweep — 2026-10-28
+
+The requested smallest practical BS pilot is the compact nonlinear-decoder
+64-wide/two-block variant, 1,129,958 parameters, rather than the exploratory
+254k linear-decoder micro shape. Source/shape hashes match the earlier sizing
+report. Mono 48 kHz FP32 on this M3 Pro, eager CPU PyTorch, random weights;
+this measures speed only. Keep emitted output at 250 ms and explicit right
+lookahead at 125 ms, and vary past history. Each forward recomputes the whole
+noncausal window and crops/copies the useful 250 ms. Full STFT/network/ISTFT
+are timed; history-buffer assembly, seams and DAW scheduling are not.
+
+| Past history | Total input window | 1-thread CPU equivalent | 1-thread call median | 2-thread call median | 4-thread call median |
+|---|---:|---:|---:|---:|---:|
+| 0.3 s | 0.675 s | 4.77% of one core | 11.92 ms | 10.26 ms | 9.01 ms |
+| 0.6 s | 0.975 s | 6.98% | 17.44 ms | 13.41 ms | 11.38 ms |
+| 1.2 s | 1.575 s | 11.75% | 29.38 ms | 21.24 ms | 15.69 ms |
+| 2.0 s | 2.375 s | 19.07% | 47.68 ms | 32.09 ms | 24.49 ms |
+| 3.0 s | 3.375 s | 30.33% | 75.82 ms | 48.09 ms | 35.27 ms |
+| 4.0 s | 4.375 s | 42.74% | 106.86 ms | 68.41 ms | 48.98 ms |
+
+CPU equivalent is total process CPU-seconds per useful output second times
+100, not system CPU or REAPER's diagnostic percentage. At 2 s past, one/two/
+four threads cost 0.1907/0.2044/0.2328 CPU-s/output-s. More threads finish a
+block faster while increasing total CPU work. At 4 s past, the corresponding
+costs are 0.4274/0.4612/0.5280. Thread affinity is not set; OS migration is
+possible. macOS blocks the CPU-brand sysctl query in this sandbox, so the JSON
+records architecture/fallback metadata; M3 Pro identity is the known workstation.
+No Intel/Linux timing or simultaneous-instance contention is measured.
+
+Each of the 18 conditions uses 60 forwards in three rounds, changing input
+windows by 250 ms and rotating context order between rounds. Warmups, thread
+pool changes, finite-value checks and operation-count instrumentation are
+outside timers. All 1,080 calls produced finite crops of the intended size;
+no measured call exceeded the 250 ms output period. This is NOT a DAW deadline
+guarantee. One-thread observed p99 call times for 0.3/0.6/1.2/2/3/4 s past
+are 13.36/18.88/30.78/49.98/82.96/118.78 ms. Four-thread p99 values are
+9.93/12.81/18.63/26.71/38.16/53.86 ms. Only 60 observations per condition;
+these empirical tails do not bound worst-case scheduling or long-session load.
+
+The framing's nominal buffering remains 250+125 = 375 ms at every history
+length. Arithmetic buffering plus median compute at 2 s past is about 423 ms
+with one thread, 400 ms with four, before seam/host overhead. These are timing
+budgets for the proposed rolling design, not an implemented/reported VST PDC.
+Stock whole-file output would not automatically have this streaming latency.
+Longer past consumes more compute, but does not need to become future delay.
+
+For cost context, the prior fresh native baselines were 0.0572 CPU-s/audio-s
+for FastEnhancer Small, 0.1138 for DPDFNet-2 and 0.2121 for Medium. Thus 1.2 s
+past is near DPDFNet-2's measured CPU budget and 2 s is near Medium's, across
+different implementations. Starting quality pilots at 1.2/2 s is reasonable;
+3/4 s are viable compute experiments if longer history earns an audible gain.
+All these configurations use the same untrained weights: quality versus
+history remains to be tested with trained checkpoints and deployment framing.
+
+Report: `validation/bs-context-sizing-2026-10-28.json` (raw per-call wall/CPU
+timings, summaries, operation counts, source hashes and dependency versions).
+Reproduce on this Mac or the Intel machine with
+`python scripts/benchmark_bs_context.py --past 0.3 0.6 1.2 2 3 4 --threads 1 2 4 --report validation/bs-context-local.json`.
+The 1.13M shape and 250/125 ms output/lookahead are defaults. No plugin source,
+model weights or runtime behavior changed in this benchmark.
