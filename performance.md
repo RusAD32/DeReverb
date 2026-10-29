@@ -1335,3 +1335,76 @@ Report: `validation/stage-memory-roformer-1s-benchmark-2026-10-28.json`.
 ```sh
 python scripts/benchmark_hybrid_roformer.py --calls 100 --compile --kinds stage-hybrid --hybrid-past 94 --report validation-output/stage-memory-roformer-1s.json
 ```
+
+## Cacheable chunkwise BS-RoFormer — 2026-10-29
+
+Added a separate `CachedBSPrototype` with the existing 1,129,958-parameter
+backbone and **no recurrent branch**. Each stage's attention sees all current
+chunk frames and a bounded past of finalized earlier chunks. Cached per-stage
+K/V therefore remain valid. This is a new attention rule, not a behavior-preserving
+optimization of the old bidirectional model. It needs matching training masks
+or fine-tuning. No proprietary DeRoom code or weights are used.
+
+The causal Hann STFT/continuous WOLA frontend uses FFT2048/hop512 at mono48k.
+There is 32 ms intrinsic analysis/reconstruction delay; no separate 128 ms
+preview is used. With 256 ms chunks, the conservative chunk accumulation plus
+analysis budget is **288 ms**, plus compute/host scheduling. No VST adapter/PDC
+or trained audio quality is claimed.
+
+Matched M3 Pro FP32, one thread, **100 timed calls per row**, warm caches. FFT,
+network, cache/history updates, WOLA and output included; compile, warmup and
+raw source slicing excluded:
+
+| Per-layer past | Cached eager CPU/core | Cached compiled CPU/core | Uncached eager CPU/core | Uncached compiled CPU/core | Cache/mono |
+|---|---:|---:|---:|---:|---:|
+| 1.003 s | 2.96% | 2.69% | 7.15% | 7.38% | 2.94 MiB |
+| 2.005 s | 3.67% | 3.90% | 14.28% | 15.12% | 5.88 MiB |
+| 4.011 s | 4.65% | 6.00% | 37.91% | 37.19% | 11.75 MiB |
+
+The uncached comparison uses **identical weights and the identical chunk mask**,
+retains input spectral history, and recursively prunes unused temporal queries,
+FFNs, frequency processing and decoder outputs at every stage. Its input
+history covers the dependency chain across both stages, rather than comparing
+the cache against a shorter window that changes the answer. Cached/current
+spectral outputs agree within **7.16e-7** after coherent warmup. This isolates
+cache savings from architecture, weights or omitted frontend work.
+
+At one second, cached compiled versus uncached compiled costs 2.69% versus
+7.38% of one core (2.74x less CPU). At two seconds, eager costs 3.67% versus
+14.28% (3.89x less CPU). At four seconds, eager costs 4.65% versus 37.91%
+(8.16x less CPU). Compilation is slower than eager at the longer cached
+contexts; select by measured backend, not an assumption that compilation wins.
+
+For historical context, the previous one-second **bidirectional + two GRU**
+prototype costs 7.05% compiled with 384 ms buffering. Current native FastEnhancer
+Small baseline is about 5.72% of one core. These are different architectures,
+attention/future-access rules and implementations; only the table's matched
+cached/uncached pairs isolate the effect of caching.
+
+The attention cache retains explicit features, costing much more RAM than the
+old 16 KiB GRU summary. Deeper cached features themselves encode earlier chunks,
+so total receptive field can exceed the stated single-layer cache duration;
+it remains finite. Chunk size changes the mask and should match training.
+
+**31 Python tests pass**, covering all old regular/hybrid regressions plus
+cached/full-sequence outputs and gradients, optimized window recomputation,
+future-chunk exclusion, lane isolation/reset, gradient detach, causal WOLA
+identity and stream/full-sequence agreement, exact waveform loss alignment,
+right-context rejection, fresh starts and strict checkpoint/optimizer resume.
+Separate CPU synthetic cached training completes four optimizer updates and
+model/optimizer/scheduler/scaler restoration with identical rendered output.
+CUDA AMP/VRAM, Intel, multi-instance DAW performance and trained quality remain
+unverified. Training speedup is not inferred from these inference results.
+
+Code: `dereverb_roformer/cached.py`, `cached_training.py`.
+Training handoff/config: `training/roformer/CACHEABLE.md`, `cached.yaml`.
+Benchmark: `scripts/benchmark_cached_roformer.py`.
+Report: `validation/cached-roformer-benchmark-2026-10-29.json`.
+
+A second run at **128 ms chunks**, keeping 2.005 s of per-stage history, gives
+**4.85% of one core eager / 5.74% compiled**, versus 25.15% / 27.37% for the
+matched pruned uncached baseline. Median cached calls take 6.20 / 7.35 ms per
+128 ms output. Chunk accumulation plus analysis budget is **160 ms**, plus
+execution/host overhead. This is a different within-chunk attention mask from
+the 256 ms version and needs corresponding training. See
+`validation/cached-roformer-128ms-benchmark-2026-10-29.json`.

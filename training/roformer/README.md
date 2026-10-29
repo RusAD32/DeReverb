@@ -4,6 +4,11 @@ This is the handoff for the training PC: **RTX 3060 12 GB, i7-13700KF, CachyOS**
 The code is a runnable research prototype for benchmarking and training, independent
 of the current DeReverb VST. It does not contain trained RoFormer weights.
 
+The later **cacheable chunkwise variant**, without GRUs and with explicit
+per-stage attention caches, has its own [handoff](CACHEABLE.md) and `cached.yaml`.
+Its attention rule and causal frontend differ from the regular/shared/staged
+models described below; use the corresponding training and rendering adapter.
+
 The user's FastEnhancer training recipe is already producing subjectively about
 75–80% of Acon's quality, with the larger gap in larger rooms. **Reuse that dataset,
 augmentation, clean targets, loss, validation split and training method.** This task

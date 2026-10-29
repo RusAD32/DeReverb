@@ -1,0 +1,24 @@
+kind: chunk-cached
+sample_rate: 48000
+model:
+  dim: 64
+  depth: 2
+  bands: 32
+  heads: 4
+  dim_head: 16
+  mask_depth: 2
+  mlp_expansion: 2
+cache_layout:
+  past_frames: 94
+  chunk_frames: 24
+candidate_past_frames: [94, 188, 376]
+candidate_chunk_frames: [12, 24]
+sequence:
+  warmup_blocks: 8
+  supervised_blocks: 8
+  tbptt_blocks: 4
+  gradient_accumulation: 1
+training_recipe: Reuse established FastEnhancer paired data, clean target, augmentation,
+  loss, optimizer and validation split. No denoising or vocalization-policy change.
+initialization: Fresh cached training or explicit backbone-only regular-to-cached
+  initialization; changed masks and causal frontend require training/fine-tuning.

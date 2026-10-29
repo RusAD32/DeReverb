@@ -1,0 +1,84 @@
+{
+  "purpose": "Cacheable chunkwise BS prototype semantic and cost evidence; untrained and not integrated in VST",
+  "tests": {
+    "command": "python -m unittest discover -s Tests/Python -p 'test_*roformer.py' -v",
+    "passed": 31
+  },
+  "benchmarks": [
+    "validation/cached-roformer-benchmark-2026-10-29.json",
+    "validation/cached-roformer-128ms-benchmark-2026-10-29.json"
+  ],
+  "timed_calls": 1600,
+  "strategy_spectral_peak_error": 7.152557373046875e-07,
+  "same_state_compiler_spectral_peak_error": 8.344650268554688e-07,
+  "compiler_cache_peak_error": 1.0728836059570312e-06,
+  "max_call_ms": 126.80658395402133,
+  "all_calls_within_output_period": true,
+  "training_smoke": {
+    "purpose": "Synthetic wiring and checkpoint restoration only; not trained quality",
+    "device": "cpu",
+    "amp": false,
+    "contract": {
+      "format": 1,
+      "kind": "chunk-cached",
+      "source_revision": "6fdad13686bb7e84d029ec66f9dbe76e65c93ebf",
+      "config": {
+        "dim": 64,
+        "depth": 2,
+        "bands": 32,
+        "heads": 4,
+        "dim_head": 16,
+        "mask_depth": 2,
+        "mlp_expansion": 2,
+        "memory_dim": 64,
+        "memory_slots": 4,
+        "memory_min_tau": 0.25,
+        "memory_max_tau": 4.0
+      },
+      "sample_rate": 48000,
+      "fft_size": 2048,
+      "hop": 512,
+      "memory_update": "append new unrotated per-stage keys/values once; evict oldest",
+      "state_dtype": "float32 KV and boolean validity",
+      "analysis_padding": "global-clock constant-zero boundaries",
+      "cache_layout": {
+        "past_frames": 94,
+        "chunk_frames": 24,
+        "sample_rate": 48000,
+        "fft_size": 2048,
+        "hop": 512,
+        "attention": "all current chunk and last past_frames of finalized earlier chunks",
+        "analysis": "causal Hann STFT, left prefix fft_size-hop, continuous WOLA",
+        "buffering_plus_analysis_ms": 288.0
+      }
+    },
+    "runs": [
+      {
+        "losses": [
+          0.039929889142513275,
+          0.039437033236026764
+        ],
+        "optimizer_updates": 2,
+        "supervised_samples": 49152,
+        "right_context_blocks": 1
+      },
+      {
+        "losses": [
+          0.0397145040333271,
+          0.03921473026275635
+        ],
+        "optimizer_updates": 2,
+        "supervised_samples": 49152,
+        "right_context_blocks": 1
+      }
+    ],
+    "render_roundtrip_peak_error": 0.0,
+    "checkpoint": "/Users/rusad-v/vst/src/DeReverb/validation-output/cached-roformer-training-smoke/SMOKE_ONLY_chunk_cached.pt"
+  },
+  "sha256": {
+    "dereverb_roformer/cached.py": "014c7c4ce96ed5fb9a33b4f1952b51c16c5eaccf92965ad57a616247563cdaa8",
+    "dereverb_roformer/cached_training.py": "13d2cd0f9386c3afb826822aee453f27350b85802b69b3c17aef73c758e2f0f4",
+    "scripts/benchmark_cached_roformer.py": "3fffbbfc0dbc775477fac5bc40c233749f7125de9ef1da4d57a7e907df1a537b",
+    "Tests/Python/test_cached_roformer.py": "744dc024c0e42aacc72cb4a1f6fe27a1e0d5f54f1e40a506d7d47d89a41e7a70"
+  }
+}
