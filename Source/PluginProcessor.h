@@ -32,6 +32,7 @@ public:
     juce::String statusText() const;
     bool isReady() const;
     juce::AudioProcessorValueTreeState parameters;
+    dereverb::SignalMeters levelMeters;
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout makeParameters();

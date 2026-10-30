@@ -317,6 +317,7 @@ void testStemControls()
     {
         const auto count = static_cast<int> (rate / 2);
         int latency = 0;
+        std::optional<dereverb::SignalPeaks> referencePeaks;
         const auto input = [rate] (int i)
         {
             return i < rate / 10 ? 0.0f : static_cast<float> (0.1 * std::sin (0.03 * i));
@@ -325,6 +326,7 @@ void testStemControls()
         {
             DeReverbProcessor p;
             p.setNonRealtime (true);
+            p.levelMeters.setActive (true);
             p.parameters.getParameter ("strength")->setValueNotifyingHost (0.37f);
             for (const auto control : { std::pair { "cleanLevel", cleanDb }, std::pair { "reverbLevel", reverbDb } })
             {
@@ -349,6 +351,16 @@ void testStemControls()
                 if (bypass) p.processBlockBypassed (audio, midi);
                 else p.processBlock (audio, midi);
                 std::copy_n (audio.getReadPointer (0), n, result.data() + pos);
+            }
+            const auto peaks = p.levelMeters.readAndReset();
+            require (peaks.input > 0.09f && peaks.clean > 1e-6f, "Processor did not publish live input and clean meters");
+            if (! bypass)
+            {
+                if (referencePeaks)
+                    require (std::abs (peaks.clean - referencePeaks->clean) < 1e-7f
+                             && std::abs (peaks.reverb - referencePeaks->reverb) < 1e-7f,
+                             "Fader/Enable changes altered pre-fader stem metering");
+                else referencePeaks = peaks;
             }
             return result;
         };

@@ -103,6 +103,7 @@ bool DeReverbProcessor::isBusesLayoutSupported (const BusesLayout& b) const
 
 void DeReverbProcessor::prepareToPlay (double rate, int blockSize)
 {
+    levelMeters.reset();
     const std::lock_guard lock (lifecycleMutex);
     ready.store (false);
     engine.reset();
@@ -161,6 +162,7 @@ void DeReverbProcessor::prepareToPlay (double rate, int blockSize)
 
 void DeReverbProcessor::releaseResources()
 {
+    levelMeters.reset();
     const std::lock_guard lock (lifecycleMutex);
     ready.store (false);
     engine.reset();
@@ -168,6 +170,7 @@ void DeReverbProcessor::releaseResources()
 
 void DeReverbProcessor::reset()
 {
+    levelMeters.reset();
     // Audio-side buffers reset on the next callback; model state resets on its
     // worker. Epoch tags reject queued results from the previous transport.
     if (engine) engine->requestReset();
@@ -180,6 +183,14 @@ void DeReverbProcessor::reset()
 void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
 {
     juce::ScopedNoDenormals noDenormals;
+    dereverb::SignalPeaks peaks;
+    auto* capture = levelMeters.isActive() ? &peaks : nullptr;
+    struct PublishPeaks
+    {
+        dereverb::SignalMeters& meters;
+        const dereverb::SignalPeaks* captured;
+        ~PublishPeaks() { if (captured != nullptr) meters.publish (*captured); }
+    } publishPeaks { levelMeters, capture };
     if (audio.getNumSamples() > 0)
       if (auto* playHead = getPlayHead())
         if (const auto position = playHead->getPosition())
@@ -216,7 +227,14 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
             }
             wasTransportRunning = running;
         }
-    if (! engine || audio.getNumSamples() == 0) return;
+    if (! engine || audio.getNumSamples() == 0)
+    {
+        if (capture != nullptr)
+            for (int ch = 0; ch < audio.getNumChannels(); ++ch)
+                for (int i = 0; i < audio.getNumSamples(); ++i)
+                    capture->observe (audio.getSample (ch, i), audio.getSample (ch, i), 0);
+        return;
+    }
     const auto processSpan = [&] (int offset, int samples)
     {
         float* pointers[2] { audio.getWritePointer (0, offset),
@@ -228,7 +246,7 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
                          bypassed ? 1.0f : (cleanEnabled->load() >= 0.5f
                              ? juce::Decibels::decibelsToGain (cleanLevel->load(), -60.0f) : 0.0f),
                          bypassed ? 0.0f : (reverbEnabled->load() >= 0.5f
-                             ? juce::Decibels::decibelsToGain (reverbLevel->load(), -60.0f) : 0.0f));
+                             ? juce::Decibels::decibelsToGain (reverbLevel->load(), -60.0f) : 0.0f), capture);
     };
     if (engine->backendInfo().handlesSilenceInternally)
     {

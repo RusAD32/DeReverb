@@ -20,7 +20,8 @@ public:
     // Linear stem gains: clean is the result after Strength; reverb is the
     // latency-aligned native input minus clean. Master gain follows the sum.
     void process (float* const*, int samples, float strength, float gain, bool offline,
-                  float cleanLevel = 1.0f, float reverbLevel = 0.0f) noexcept;
+                  float cleanLevel = 1.0f, float reverbLevel = 0.0f,
+                  SignalPeaks* peaks = nullptr) noexcept;
     void requestReset() noexcept;
     int latencySamples() const noexcept;
     int tailSamples() const noexcept;

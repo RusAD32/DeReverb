@@ -1,7 +1,7 @@
 #pragma once
 #include "PluginProcessor.h"
 
-class DeReverbEditor final : public juce::AudioProcessorEditor
+class DeReverbEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
     explicit DeReverbEditor (DeReverbProcessor&);
@@ -11,8 +11,11 @@ public:
 
 private:
     struct LookAndFeel;
+    struct LevelMeter;
+    void timerCallback() override;
     void configureDial (juce::Slider&, juce::Label&, const juce::String&);
     void updateStemAppearance();
+    DeReverbProcessor& owner;
     std::unique_ptr<LookAndFeel> theme;
     std::unique_ptr<juce::Drawable> logo;
     juce::TooltipWindow tooltips { this };
@@ -20,6 +23,8 @@ private:
     juce::Label cleanLabel, reverbLabel, modelLabel;
     juce::ToggleButton cleanEnable { "Enable" }, reverbEnable { "Enable" };
     juce::ComboBox model;
+    std::unique_ptr<LevelMeter> inputMeter, cleanMeter, reverbMeter;
+    double lastMeterUpdate = 0;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> cleanAttachment, reverbAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> cleanEnableAttachment, reverbEnableAttachment;
     std::unique_ptr<juce::ParameterAttachment> modelAttachment;

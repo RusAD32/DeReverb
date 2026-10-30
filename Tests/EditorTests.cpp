@@ -26,13 +26,18 @@ int main (int argc, char** argv)
     try
     {
         DeReverbProcessor p;
+        require (! p.levelMeters.isActive(), "Meter capture should default off without an editor");
         std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
+        require (p.levelMeters.isActive(), "Editor did not activate metering");
+        require (editor->getWidth() == 640 && editor->getHeight() == 380, "Expected vertically compact editor");
         juce::Slider *clean = nullptr, *reverb = nullptr;
         juce::ToggleButton *cleanEnable = nullptr, *reverbEnable = nullptr;
         juce::ComboBox* model = nullptr;
-        int dials = 0, buttons = 0, combos = 0;
+        int dials = 0, buttons = 0, combos = 0, meters = 0;
         for (auto* component : editor->getChildren())
         {
+            if (component->getName() == "Input level" || component->getName() == "Clean level meter"
+                || component->getName() == "Reverb level meter") ++meters;
             if (auto* slider = dynamic_cast<juce::Slider*> (component))
             {
                 ++dials;
@@ -49,6 +54,7 @@ int main (int argc, char** argv)
         }
         require (dials == 2 && buttons == 2 && combos == 1 && clean && reverb && cleanEnable && reverbEnable && model,
                  "Editor must contain just two level dials, two Enable buttons and one selector");
+        require (meters == 3, "Expected input, clean and removed-signal meters");
         for (auto* slider : { clean, reverb })
         {
             require (slider->getSliderStyle() == juce::Slider::RotaryHorizontalVerticalDrag, "Expected rotary level dial");
@@ -97,6 +103,10 @@ int main (int argc, char** argv)
                  "Legacy delta-only state must migrate without reconstructing dry audio or changing the selected model");
         if (argc > 1)
         {
+            // Illustrative meter readings for visual QA, not a model render.
+            p.levelMeters.publish ({ 0.25f, 0.15f, 0.065f });
+            juce::Thread::sleep (45);
+            juce::Timer::callPendingTimersSynchronously();
             const auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, 2.0f);
             const juce::File file { juce::String (argv[1]) };
             auto stream = file.createOutputStream();
@@ -104,6 +114,8 @@ int main (int argc, char** argv)
             stream->setPosition (0); stream->truncate();
             require (juce::PNGImageFormat().writeImageToStream (image, *stream), "Cannot encode preview");
         }
+        editor.reset();
+        require (! p.levelMeters.isActive(), "Editor left metering active after close");
         std::cout << "PASS: minimal GUI, logarithmic dial taper/unity midpoint, A/B mapping, enable automation and state migration\n";
     }
     catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }

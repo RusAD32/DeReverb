@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EnhancementBackend.h"
+#include "SignalMeters.h"
 
 #include <atomic>
 #include <cstdint>
@@ -25,7 +26,8 @@ public:
     StreamingEngine& operator= (const StreamingEngine&) = delete;
 
     void process (float* const* audio, int samples, float strength, float gain,
-                  bool offline, float cleanLevel = 1.0f, float reverbLevel = 0.0f) noexcept;
+                  bool offline, float cleanLevel = 1.0f, float reverbLevel = 0.0f,
+                  SignalPeaks* peaks = nullptr) noexcept;
     int latencySamples() const noexcept { return latency; }
     int hopSize() const noexcept { return hop; }
     const BackendInfo& backendInfo() const noexcept { return backends.front()->info(); }

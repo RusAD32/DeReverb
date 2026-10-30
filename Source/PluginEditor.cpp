@@ -126,8 +126,76 @@ struct DeReverbEditor::LookAndFeel final : juce::LookAndFeel_V4
     juce::Font getPopupMenuFont() override { return juce::Font (juce::FontOptions { 14.0f }); }
 };
 
+struct DeReverbEditor::LevelMeter final : juce::Component, juce::SettableTooltipClient
+{
+    explicit LevelMeter (bool header, juce::Colour fill) : inHeader (header), colour (fill) {}
+
+    void update (float peak, double elapsed)
+    {
+        const auto seconds = static_cast<float> (elapsed);
+        const auto fall = std::pow (10.0f, -24.0f * seconds / 20.0f);
+        level = juce::jmax (peak, level * fall);
+        holdSeconds -= seconds;
+        if (peak >= held) { held = peak; holdSeconds = 0.7f; }
+        else if (holdSeconds <= 0) held = juce::jmax (level, held * fall);
+        clipSeconds = peak > 1.0f ? 0.8f : juce::jmax (0.0f, clipSeconds - seconds);
+        if (level < 0.001f) level = 0;
+        if (held < 0.001f) held = 0;
+        repaint();
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        auto area = getLocalBounds().toFloat();
+        if (inHeader)
+        {
+            g.setColour (muted);
+            g.setFont (juce::FontOptions { 10.0f, juce::Font::bold });
+            g.drawText ("INPUT", area.removeFromLeft (43), juce::Justification::centredLeft);
+            auto value = area.removeFromRight (65);
+            g.setFont (juce::FontOptions { 10.5f });
+            const auto db = level > 0 ? juce::String (juce::Decibels::gainToDecibels (level), 1) + " dBFS"
+                                      : juce::String::fromUTF8 ("−∞");
+            g.drawText (db, value, juce::Justification::centredRight);
+            area.reduce (2, 0);
+        }
+        auto clip = area.removeFromRight (8).withSizeKeepingCentre (4, 4);
+        area.removeFromRight (3);
+        const auto bar = area.withHeight (6).withCentre (area.getCentre());
+        g.setColour (juce::Colours::white.withAlpha (0.10f));
+        g.fillRoundedRectangle (bar, 3);
+        const auto proportion = [] (float gain)
+        {
+            return juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (gain, -60.0f) + 60.0f) / 66.0f);
+        };
+        if (level > 0)
+        {
+            g.setColour (colour);
+            g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * proportion (level)), 3);
+        }
+        // Unity tick and held peak make brief transients visible without
+        // turning the compact meter into another numeric level control.
+        g.setColour (juce::Colours::white.withAlpha (0.35f));
+        const auto unityX = bar.getX() + bar.getWidth() * (60.0f / 66.0f);
+        g.drawVerticalLine (juce::roundToInt (unityX), bar.getY() - 1, bar.getBottom() + 1);
+        if (held > 0)
+        {
+            const auto peakX = bar.getX() + bar.getWidth() * proportion (held);
+            g.setColour (text.withAlpha (0.8f));
+            g.fillRect (peakX - 0.5f, bar.getY(), 1.0f, bar.getHeight());
+        }
+        g.setColour (clipSeconds > 0 ? juce::Colour::fromRGB (239, 68, 68)
+                                    : juce::Colours::white.withAlpha (0.09f));
+        g.fillEllipse (clip);
+    }
+
+    bool inHeader;
+    juce::Colour colour;
+    float level = 0, held = 0, holdSeconds = 0, clipSeconds = 0;
+};
+
 DeReverbEditor::DeReverbEditor (DeReverbProcessor& p)
-    : AudioProcessorEditor (p), theme (std::make_unique<LookAndFeel>())
+    : AudioProcessorEditor (p), owner (p), theme (std::make_unique<LookAndFeel>())
 {
     setLookAndFeel (theme.get());
     logo = juce::Drawable::createFromImageData (DeReverbArtwork::RusADLogo_svg, DeReverbArtwork::RusADLogo_svgSize);
@@ -168,10 +236,39 @@ DeReverbEditor::DeReverbEditor (DeReverbProcessor& p)
     model.onChange = [this] { modelAttachment->setValueAsCompleteGesture (static_cast<float> (model.getSelectedId() - 1)); };
     modelAttachment->sendInitialUpdate();
     updateStemAppearance();
-    setSize (640, 440);
+    inputMeter = std::make_unique<LevelMeter> (true, secondary);
+    cleanMeter = std::make_unique<LevelMeter> (false, juce::Colour::fromRGB (132, 226, 44));
+    reverbMeter = std::make_unique<LevelMeter> (false, accent);
+    inputMeter->setName ("Input level");
+    cleanMeter->setName ("Clean level meter");
+    reverbMeter->setName ("Reverb level meter");
+    inputMeter->setTooltip ("Input peak level. All meters span -60 to +6 dBFS; the tick marks 0 dBFS.");
+    cleanMeter->setTooltip ("Clean signal before its level and Enable controls. Peak hold and overload indicator.");
+    reverbMeter->setTooltip ("Removed signal before its level and Enable controls. Remains visible when Reverb monitoring is off.");
+    for (auto* meter : { inputMeter.get(), cleanMeter.get(), reverbMeter.get() }) addAndMakeVisible (*meter);
+    owner.levelMeters.setActive (true);
+    lastMeterUpdate = juce::Time::getMillisecondCounterHiRes();
+    startTimerHz (30);
+    setSize (640, 380);
 }
 
-DeReverbEditor::~DeReverbEditor() { setLookAndFeel (nullptr); }
+DeReverbEditor::~DeReverbEditor()
+{
+    stopTimer();
+    owner.levelMeters.setActive (false);
+    setLookAndFeel (nullptr);
+}
+
+void DeReverbEditor::timerCallback()
+{
+    const auto now = juce::Time::getMillisecondCounterHiRes();
+    const auto elapsed = juce::jlimit (0.0, 0.25, (now - lastMeterUpdate) / 1000.0);
+    lastMeterUpdate = now;
+    const auto peaks = owner.levelMeters.readAndReset();
+    inputMeter->update (peaks.input, elapsed);
+    cleanMeter->update (peaks.clean, elapsed);
+    reverbMeter->update (peaks.reverb, elapsed);
+}
 
 void DeReverbEditor::configureDial (juce::Slider& slider, juce::Label& label, const juce::String& name)
 {
@@ -200,36 +297,42 @@ void DeReverbEditor::paint (juce::Graphics& g)
                                             static_cast<float> (getWidth()), static_cast<float> (getHeight()), false));
     g.fillAll();
     g.setColour (juce::Colours::black.withAlpha (0.16f));
-    g.fillRect (getLocalBounds().removeFromTop (64));
-    g.setColour (border); g.drawHorizontalLine (63, 0, static_cast<float> (getWidth()));
-    if (logo) logo->drawWithin (g, { 16, 12, 36, 36 }, juce::RectanglePlacement::centred, 1.0f);
+    g.fillRect (getLocalBounds().removeFromTop (56));
+    g.setColour (border); g.drawHorizontalLine (55, 0, static_cast<float> (getWidth()));
+    if (logo) logo->drawWithin (g, { 16, 8, 36, 36 }, juce::RectanglePlacement::centred, 1.0f);
     g.setColour (text); g.setFont (juce::FontOptions { 20.0f, juce::Font::bold });
-    g.drawFittedText ("DEREVERB", { 59, 14, 140, 34 }, juce::Justification::centredLeft, 1);
+    const auto titleFont = g.getCurrentFont();
+    const auto titleWidth = juce::GlyphArrangement::getStringWidth (titleFont, "DEREVERB");
+    g.drawFittedText ("DEREVERB", { 59, 10, juce::roundToInt (titleWidth) + 2, 34 }, juce::Justification::centredLeft, 1);
+    const auto echoX = 59.0f + titleWidth + 9.0f;
     // Small echo mark follows the product-specific marks in the other plugins.
     g.setColour (accent.withAlpha (0.65f));
     for (int i = 0; i < 3; ++i)
     {
         const auto radius = 5.0f + static_cast<float> (i) * 5.0f;
         juce::Path arc;
-        arc.addCentredArc (205, 31, radius, radius, 0,
+        arc.addCentredArc (echoX, 27, radius, radius, 0,
                            juce::MathConstants<float>::pi * 0.22f,
                            juce::MathConstants<float>::pi * 0.78f, true);
         g.strokePath (arc, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
-    const juce::Rectangle<float> card { 16, 80, 608, 292 };
+    const juce::Rectangle<float> card { 16, 64, 608, 258 };
     g.setColour (juce::Colours::white.withAlpha (0.045f)); g.fillRoundedRectangle (card, 10);
     g.setColour (border); g.drawRoundedRectangle (card.reduced (0.5f), 10, 1);
-    g.drawVerticalLine (320, 102, 348);
+    g.drawVerticalLine (320, 82, 306);
 }
 
 void DeReverbEditor::resized()
 {
-    cleanLabel.setBounds (48, 99, 256, 26);
-    reverbLabel.setBounds (336, 99, 256, 26);
-    clean.setBounds (66, 126, 220, 177);
-    reverb.setBounds (354, 126, 220, 177);
-    cleanEnable.setBounds (120, 321, 112, 32);
-    reverbEnable.setBounds (408, 321, 112, 32);
-    modelLabel.setBounds (213, 390, 62, 32);
-    model.setBounds (287, 390, 140, 32);
+    cleanLabel.setBounds (48, 72, 256, 26);
+    reverbLabel.setBounds (336, 72, 256, 26);
+    clean.setBounds (66, 96, 220, 165);
+    reverb.setBounds (354, 96, 220, 165);
+    cleanMeter->setBounds (104, 268, 144, 10);
+    reverbMeter->setBounds (392, 268, 144, 10);
+    cleanEnable.setBounds (120, 286, 112, 28);
+    reverbEnable.setBounds (408, 286, 112, 28);
+    inputMeter->setBounds (399, 12, 225, 30);
+    modelLabel.setBounds (213, 334, 62, 30);
+    model.setBounds (287, 334, 140, 30);
 }

@@ -11,6 +11,8 @@ The editor follows the RusAD purple palette and logo used by PeakGuard and
 SmartDucking. Its only controls are **Clean**, **Reverb**, two independent
 **Enable** buttons and a **Model A / Model B** selector. Architecture names,
 checkpoint numbers and runtime diagnostics are omitted from the editor.
+The compact editor is 640 × 380, with an Input peak meter in the header and
+Clean/Reverb meters below the dials.
 
 Developer mapping: Model A is the final TCN; Model B is Fresh Small. Internal
 model values stay 1=TCN and 0=FastEnhancer, preserving saved model selections.
@@ -48,6 +50,12 @@ including EARS. This local build is not a new strict-acceptance release.
   keeps its dial value. Both paths use the existing smoothed mixing; no second
   neural inference is introduced for the removed signal.
 - **Model:** Model A / Model B, with A selected in a fresh instance.
+- **Meters:** Input, Clean and Reverb sample peaks, combined across channels.
+  Stem readings are after Strength but **before their levels, Enable switches
+  and master gain**, so Reverb activity stays visible when monitoring is off.
+  The scale is -60 to +6 dBFS, with a 0 dBFS tick, a held peak marker and a red
+  over-zero indicator. Meter capture stops when the editor closes; metering
+  uses the already calculated stems, with no additional inference or buffers.
 
 To audition the removed signal, disable Clean and enable Reverb. With both
 stems enabled at 0 dB, the output reconstructs the aligned original. Both off

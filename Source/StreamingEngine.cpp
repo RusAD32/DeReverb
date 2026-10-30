@@ -175,7 +175,8 @@ void StreamingEngine::selectOutput (bool offline) noexcept
 }
 
 void StreamingEngine::process (float* const* audio, int samples, float strength,
-                               float gain, bool offline, float cleanLevel, float reverbLevel) noexcept
+                               float gain, bool offline, float cleanLevel, float reverbLevel,
+                               SignalPeaks* peaks) noexcept
 {
     const auto requestedEpoch = resetRequests.load (std::memory_order_acquire);
     if (audioEpoch != requestedEpoch)
@@ -207,6 +208,7 @@ void StreamingEngine::process (float* const* audio, int samples, float strength,
             const auto wet = validOutput ? outputHop[hopIndex] : dry;
             const auto clean = dry + smoothedStrength * (wet - dry);
             const auto reverb = dry - clean;
+            if (peaks != nullptr) peaks->observe (input, clean, reverb);
             audio[ch][n] = (smoothedClean * clean + smoothedReverb * reverb) * smoothedGain;
         }
         if (++dryPosition == latency) dryPosition = 0;

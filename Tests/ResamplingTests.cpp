@@ -37,7 +37,7 @@ private:
 using Audio = std::vector<std::vector<float>>;
 auto factory() { return [] { return std::make_unique<DelayedIdentity>(); }; }
 Audio render (dereverb::HostRateEngine& engine, Audio audio, bool variableBlocks, float mix = 1.0f,
-              float cleanLevel = 1.0f, float reverbLevel = 0.0f)
+              float cleanLevel = 1.0f, float reverbLevel = 0.0f, dereverb::SignalPeaks* peaks = nullptr)
 {
     const int blocks[] { 1, 7, 17, 257, 1024, 4097, 64 };
     int pos = 0, block = 0;
@@ -46,7 +46,7 @@ Audio render (dereverb::HostRateEngine& engine, Audio audio, bool variableBlocks
         const auto n = std::min (variableBlocks ? blocks[block++ % 7] : 1, static_cast<int> (audio[0].size()) - pos);
         float* pointers[] { audio[0].data() + pos, audio.size() == 2 ? audio[1].data() + pos : nullptr };
         engine.process (pointers, 0, mix, 1.0f, true);
-        engine.process (pointers, n, mix, 1.0f, true, cleanLevel, reverbLevel);
+        engine.process (pointers, n, mix, 1.0f, true, cleanLevel, reverbLevel, peaks);
         pos += n;
     }
     require (! engine.hasFailed(), engine.error().c_str());
@@ -148,6 +148,64 @@ void testCleanAndRemoved()
             }
     }
 }
+
+void testSignalMeters()
+{
+    dereverb::SignalMeters bridge;
+    bridge.publish ({ 0.5f, 0.4f, 0.3f });
+    require (bridge.readAndReset().input == 0, "Closed editor must not collect meter peaks");
+    bridge.setActive (true);
+    bridge.publish ({ 0.5f, 0.4f, 0.3f });
+    bridge.publish ({ 0.1f, 0.2f, 0.6f });
+    const auto held = bridge.readAndReset();
+    require (held.input == 0.5f && held.clean == 0.4f && held.reverb == 0.6f, "Quiet callbacks overwrote a transient peak");
+    const auto empty = bridge.readAndReset();
+    require (empty.input == 0 && empty.clean == 0 && empty.reverb == 0, "Meter peaks did not clear after reading");
+    dereverb::SignalPeaks guarded;
+    guarded.observe (std::numeric_limits<float>::quiet_NaN(), -1.5f, std::numeric_limits<float>::infinity());
+    bridge.publish (guarded);
+    const auto safe = bridge.readAndReset();
+    require (safe.input == 0 && safe.clean == 1.5f && safe.reverb == 0, "Meter must ignore non-finite values and retain overloads");
+    bridge.setActive (false);
+    bridge.publish ({ 1, 1, 1 });
+    require (bridge.readAndReset().clean == 0, "Meter remained active after editor closed");
+
+    for (const int rate : { 44100, 48000, 96000 })
+    {
+        Audio source (2, std::vector<float> (static_cast<std::size_t> (rate / 2)));
+        for (int i = rate / 10; i < rate * 3 / 10; ++i)
+        {
+            source[0][static_cast<std::size_t> (i)] = static_cast<float> (0.12 * std::sin (i * 0.019));
+            source[1][static_cast<std::size_t> (i)] = static_cast<float> (0.3 * std::sin (i * 0.031));
+        }
+        const auto make = [] { return std::make_unique<DelayedIdentity> (0.5f); };
+        dereverb::HostRateEngine metered (make, 2, rate, false), plain (make, 2, rate, false),
+                                 clean (make, 2, rate, false), removed (make, 2, rate, false);
+        dereverb::SignalPeaks peaks;
+        const auto muted = render (metered, source, true, 1, 0, 0, &peaks);
+        const auto unmetered = render (plain, source, true, 1, 0, 0);
+        require (muted == unmetered, "Enabling meters changed audio samples");
+        const auto cleanAudio = render (clean, source, true);
+        const auto reverbAudio = render (removed, source, true, 1, 0, 1);
+        dereverb::HostRateEngine activeMetered (make, 2, rate, false), activePlain (make, 2, rate, false);
+        dereverb::SignalPeaks activePeaks;
+        const auto audibleMetered = render (activeMetered, source, true, 0.37f, 0.7f, 0.4f, &activePeaks);
+        const auto audiblePlain = render (activePlain, source, true, 0.37f, 0.7f, 0.4f);
+        require (audibleMetered == audiblePlain, "Metering changed nonzero audio with mixed stem gains");
+        const auto maximum = [] (const Audio& audio)
+        {
+            float peak = 0;
+            for (const auto& channel : audio) for (const auto sample : channel) peak = std::max (peak, std::abs (sample));
+            return peak;
+        };
+        require (maximum (muted) == 0, "Disabled stems leaked audio during metering");
+        require (peaks.input == maximum (source), "Input meter missed the louder stereo channel");
+        require (std::abs (peaks.clean - maximum (cleanAudio)) < 1e-7f, "Clean meter does not measure actual pre-fader signal");
+        require (std::abs (peaks.reverb - maximum (reverbAudio)) < 1e-7f, "Reverb meter does not measure actual removed signal while muted");
+        require (peaks.clean > 0.01f && peaks.reverb > 0.01f, "Muted stem meters should still show activity");
+    }
+}
+
 }
 
 int main()
@@ -160,6 +218,7 @@ int main()
             for (const int channels : { 1, 2 }) testRate (rate, channels);
         testSpectrum();
         testCleanAndRemoved();
+        testSignalMeters();
         for (const double invalid : { 0.0, 1000.0, 44101.0, 48000.5, std::numeric_limits<double>::infinity() })
             require (! dereverb::HostRateEngine::supportsSampleRate (invalid), "Invalid sample rate accepted");
         std::cout << "PASS: r8brain round-trip, rate conversion, native dry, resets, partition invariance, channel isolation, anti-aliasing\n";

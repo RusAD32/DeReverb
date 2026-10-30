@@ -233,9 +233,10 @@ struct HostRateEngine::Impl
         }
     }
 
-    void process (float* const* audio, int samples, float strength, float gain, bool offline, float cleanLevel, float reverbLevel) noexcept
+    void process (float* const* audio, int samples, float strength, float gain, bool offline, float cleanLevel, float reverbLevel,
+                  SignalPeaks* peaks) noexcept
     {
-        if (conversion.empty()) { engine->process (audio, samples, strength, gain, offline, cleanLevel, reverbLevel); return; }
+        if (conversion.empty()) { engine->process (audio, samples, strength, gain, offline, cleanLevel, reverbLevel, peaks); return; }
         if (resetPending.exchange (false, std::memory_order_acq_rel)) resetConversion();
         strength = std::clamp (strength, 0.0f, 1.0f);
         for (int i = 0; i < samples; ++i)
@@ -255,6 +256,7 @@ struct HostRateEngine::Impl
                 const auto wet = failed ? dry : ch.output[static_cast<std::size_t> (position)];
                 const auto clean = dry + mix * (wet - dry);
                 const auto reverb = dry - clean;
+                if (peaks != nullptr) peaks->observe (input, clean, reverb);
                 audio[channel][i] = (cleanGain * clean + reverbGain * reverb) * outputGain;
             }
             if (++dryPosition == latency) dryPosition = 0;
@@ -287,8 +289,9 @@ bool HostRateEngine::supportsSampleRate (double rate) noexcept
 HostRateEngine::HostRateEngine (StreamingEngine::Factory f, int channels, double rate, bool worker, int maximumBlock)
     : impl (std::make_unique<Impl> (std::move (f), channels, rate, worker, maximumBlock)) {}
 HostRateEngine::~HostRateEngine() = default;
-void HostRateEngine::process (float* const* audio, int n, float mix, float gain, bool offline, float cleanLevel, float reverbLevel) noexcept
-{ impl->process (audio, n, mix, gain, offline, cleanLevel, reverbLevel); }
+void HostRateEngine::process (float* const* audio, int n, float mix, float gain, bool offline, float cleanLevel, float reverbLevel,
+                             SignalPeaks* peaks) noexcept
+{ impl->process (audio, n, mix, gain, offline, cleanLevel, reverbLevel, peaks); }
 void HostRateEngine::requestReset() noexcept
 {
     if (impl->conversion.empty()) impl->engine->requestReset();
