@@ -47,6 +47,8 @@ private:
     std::atomic<float>* silenceMode = nullptr;
     std::atomic<float>* cleanLevel = nullptr;
     std::atomic<float>* reverbLevel = nullptr;
+    std::atomic<float>* cleanEnabled = nullptr;
+    std::atomic<float>* reverbEnabled = nullptr;
     double preparedSampleRate = 0;
     int preparedBlockSize = 0;
     std::optional<juce::int64> expectedHostSample;

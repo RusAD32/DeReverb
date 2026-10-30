@@ -254,10 +254,10 @@ bool checkController (Steinberg::IPluginFactory& factory,
                 Steinberg::Vst::String128 first {}, second {};
                 foundMode = controller->getParamStringByValue(info.id,0.,first)==Steinberg::kResultOk
                     && controller->getParamStringByValue(info.id,1.,second)==Steinberg::kResultOk
-                    && toAscii(first)=="Fresh Small" && toAscii(second)=="TCN Final";
+                    && toAscii(first)=="Model B" && toAscii(second)=="Model A";
             }
 #else
-            foundMode = foundMode || title == "Mode";
+            foundMode = foundMode || title == "Model";
 #endif
             foundClean = foundClean || title == "Clean level";
             foundReverb = foundReverb || title == "Reverb level";

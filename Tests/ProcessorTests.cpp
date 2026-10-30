@@ -59,6 +59,7 @@ void testUvrComparison()
                 p.reset();
                 auto* reverb = p.parameters.getParameter ("reverbLevel");
                 reverb->setValueNotifyingHost (reverb->convertTo0to1 (sum ? 0.0f : -60.0f));
+                p.parameters.getParameter ("reverbEnabled")->setValueNotifyingHost (sum ? 1.0f : 0.0f);
                 // prepare restarts gain smoothing at the requested levels.
                 p.prepareToPlay (rate, 4097);
                 std::vector<float> result (static_cast<std::size_t> (count));
@@ -200,6 +201,7 @@ void testDigitalSilence()
             {
                 auto* reverb = p.parameters.getParameter ("reverbLevel");
                 reverb->setValueNotifyingHost (reverb->convertTo0to1 (0));
+                p.parameters.getParameter ("reverbEnabled")->setValueNotifyingHost (1.0f);
             }
             // Compare callback partitioning with the same declared maximum:
             // large preparation now intentionally advertises additional PDC.
@@ -327,8 +329,12 @@ void testStemControls()
             for (const auto control : { std::pair { "cleanLevel", cleanDb }, std::pair { "reverbLevel", reverbDb } })
             {
                 auto* parameter = p.parameters.getParameter (control.first);
-                parameter->setValueNotifyingHost (parameter->convertTo0to1 (control.second));
+                // Leave disabled stems at unity: a broken Enable path must
+                // not be masked by also putting the corresponding dial at mute.
+                parameter->setValueNotifyingHost (parameter->convertTo0to1 (control.second <= -60 ? 0 : control.second));
             }
+            p.parameters.getParameter ("cleanEnabled")->setValueNotifyingHost (cleanDb > -60 ? 1.0f : 0.0f);
+            p.parameters.getParameter ("reverbEnabled")->setValueNotifyingHost (reverbDb > -60 ? 1.0f : 0.0f);
             p.prepareToPlay (rate, 257);
             require (p.isReady(), p.statusText().toRawUTF8());
             latency = p.getLatencySamples();
@@ -350,7 +356,7 @@ void testStemControls()
         const auto removed = render (-60, 0, false);
         const auto sum = render (0, 0, false);
         const auto muted = render (-60, -60, false);
-        const auto bypass = render (-60, 12, true);
+        const auto bypass = render (-60, -60, true);
         for (int i = 0; i < count; ++i)
         {
             const auto index = static_cast<std::size_t> (i);
@@ -660,11 +666,11 @@ int main (int argc, char** argv)
             window.setVisible (true);
             juce::ComboBox* model = nullptr;
             for (auto* child : editor->getChildren())
-                if (auto* combo=dynamic_cast<juce::ComboBox*>(child); combo && combo->getItemText(0).startsWith("Fresh Small")) model=combo;
-            require(model && model->getNumItems()==2,"Expected exactly Fresh Small and final TCN");
+                if (auto* combo=dynamic_cast<juce::ComboBox*>(child); combo && combo->getItemText(0)=="Model A") model=combo;
+            require(model && model->getNumItems()==2,"Expected exactly Model A and Model B");
             model->setSelectedId(2,juce::sendNotificationSync);
             require(p.parameters.getRawParameterValue("mode")->load()==1.f,"TCN selector did not update parameter");
-            require(model->getItemText(1).contains("96000"),"Final TCN label missing");
+            require(model->getItemText(1)=="Model B","Model B label missing");
             const auto image = editor->createComponentSnapshot (editor->getLocalBounds());
             auto stream = juce::File (snapshot).createOutputStream();
             require (stream != nullptr, "Cannot write editor snapshot");
@@ -738,7 +744,7 @@ int main (int argc, char** argv)
         require (restored.parameters.getRawParameterValue ("silenceMode")->load() == 0.f, "Silence mode did not round-trip");
 #endif
         require (restored.parameters.getRawParameterValue ("cleanLevel")->load() == -60.0f
-                 && restored.parameters.getRawParameterValue ("reverbLevel")->load() == 12.0f,
+                 && restored.parameters.getRawParameterValue ("reverbLevel")->load() == 6.0f,
                  "Stem controls did not round-trip");
 #if DEREVERB_FASTENHANCER_PROTOTYPE
         require(processor.parameters.getParameter("modelSize")==nullptr,"Retired model-size parameter still exposed");
@@ -751,13 +757,15 @@ int main (int argc, char** argv)
         require(restored.parameters.getRawParameterValue("mode")->load()==0.f,"Old four-model preset did not migrate to Fresh Small");
 #endif
         auto legacy = processor.parameters.copyState();
-        for (const auto* id : { "cleanLevel", "reverbLevel", "mode", "modelSize", "silenceMode" })
+        for (const auto* id : { "cleanLevel", "reverbLevel", "mode", "modelSize", "silenceMode", "cleanEnabled", "reverbEnabled" })
             legacy.removeChild (legacy.getChildWithProperty ("id", id), nullptr);
         juce::MemoryBlock legacyState;
         juce::AudioProcessor::copyXmlToBinary (*legacy.createXml(), legacyState);
         restored.setStateInformation (legacyState.getData(), static_cast<int> (legacyState.getSize()));
         require (std::abs (restored.parameters.getRawParameterValue ("cleanLevel")->load()) < 1e-6f
-                 && std::abs (restored.parameters.getRawParameterValue ("reverbLevel")->load() + 60.0f) < 1e-6f
+                 && std::abs (restored.parameters.getRawParameterValue ("reverbLevel")->load()) < 1e-6f
+                 && restored.parameters.getRawParameterValue ("cleanEnabled")->load() == 1.0f
+                 && restored.parameters.getRawParameterValue ("reverbEnabled")->load() == 0.0f
                  && restored.parameters.getRawParameterValue ("mode")->load() < 0.5f,
                  "Legacy preset retained delta monitor or newer model selection");
 #if DEREVERB_FASTENHANCER_PROTOTYPE

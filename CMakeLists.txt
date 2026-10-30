@@ -203,10 +203,13 @@ if(DEREVERB_UVR_PROTOTYPE)
     target_link_libraries(DeReverb PRIVATE DeReverbUvrModel)
     target_compile_definitions(DeReverb PUBLIC DEREVERB_UVR_PROTOTYPE=1)
 endif()
-target_sources(DeReverb PRIVATE Source/PluginProcessor.cpp Source/PluginProcessor.h)
+juce_add_binary_data(DeReverbArtwork NAMESPACE DeReverbArtwork HEADER_NAME DeReverbArtwork.h
+    SOURCES Resources/RusADLogo.svg)
+target_sources(DeReverb PRIVATE Source/PluginProcessor.cpp Source/PluginProcessor.h
+    Source/PluginEditor.cpp Source/PluginEditor.h)
 target_compile_definitions(DeReverb PUBLIC
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
-target_link_libraries(DeReverb PRIVATE DeReverbDSP DeReverbModel juce::juce_audio_utils
+target_link_libraries(DeReverb PRIVATE DeReverbDSP DeReverbModel DeReverbArtwork juce::juce_audio_utils
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 include(cmake/PrefetchClient.cmake)
 
@@ -308,6 +311,11 @@ if(DEREVERB_BUILD_TESTS)
         target_link_libraries(DeReverbProcessorTests PRIVATE DeReverbUvrModel)
     endif()
     add_test(NAME DeReverb.Processor COMMAND DeReverbProcessorTests)
+    add_executable(DeReverbEditorTests Tests/EditorTests.cpp)
+    target_include_directories(DeReverbEditorTests PRIVATE
+        "${CMAKE_BINARY_DIR}/DeReverb_artefacts/JuceLibraryCode" "${JUCE_MODULES_DIR}")
+    target_link_libraries(DeReverbEditorTests PRIVATE DeReverb DeReverbDSP DeReverbModel)
+    add_test(NAME DeReverb.Editor COMMAND DeReverbEditorTests)
     set_tests_properties(DeReverb.Engine DeReverb.Processor PROPERTIES TIMEOUT 300)
     add_executable(DeReverbVST3FactoryTests Tests/VST3FactoryTests.cpp
         "${JUCE_MODULES_DIR}/juce_audio_processors_headless/format_types/VST3_SDK/pluginterfaces/base/coreiids.cpp"

@@ -1,11 +1,19 @@
-# DeReverb 0.8.2 — Fresh Small / final TCN
+# DeReverb 0.8.2
 
 CPU speech dereverberation VST3 with exactly two embedded 48 kHz models:
 
 | Choice | Checkpoint | Runtime |
 | --- | --- | --- |
-| Fresh Small | 64,000 | ONNX Runtime, dynamic INT8 dense/GRU weights; FP32 signal and state |
-| TCN Final | 96,000, completed original training without subsequent refinement | OpenVINO CPU FP32, 24 explicit convolution caches |
+| Model B | 64,000 | ONNX Runtime, dynamic INT8 dense/GRU weights; FP32 signal and state |
+| Model A (default) | 96,000, completed original training without subsequent refinement | OpenVINO CPU FP32, 24 explicit convolution caches |
+
+The editor follows the RusAD purple palette and logo used by PeakGuard and
+SmartDucking. Its only controls are **Clean**, **Reverb**, two independent
+**Enable** buttons and a **Model A / Model B** selector. Architecture names,
+checkpoint numbers and runtime diagnostics are omitted from the editor.
+
+Developer mapping: Model A is the final TCN; Model B is Fresh Small. Internal
+model values stay 1=TCN and 0=FastEnhancer, preserving saved model selections.
 
 Choose either model in the single **Model** dropdown. Previous Small Latest and
 Medium variants are omitted from this build. Historical ONNX exports remain in
@@ -31,17 +39,31 @@ including EARS. This local build is not a new strict-acceptance release.
 
 ## Comparing in the DAW
 
-- **Strength:** delayed original to cleaned audio, 0–100%.
-- **Clean level:** cleaned signal after Strength, default 0 dB.
-- **Reverb level:** aligned original minus cleaned signal, default mute. To hear
-  what is removed, mute Clean and set Reverb to 0 dB. Both at 0 dB reconstruct
-  the original. The -60 dB endpoint is exact mute.
-- **Output:** smoothed master gain, no limiter.
-- **Silence:** Continuous / Pause after 1 s / Pause after 2 s (default). Pause
-  modes process the silent tail, then stop neural inference while keeping the
-  analysis/resampler clock running. The existing neural memory stays intact.
-  This adds no wake delay or PDC. Nonzero input resumes normal inference as soon
-  as it reaches the usual analysis frames; no amplitude threshold is used.
+![DeReverb editor](Resources/DeReverb-editor.png)
+
+- **Clean / Reverb:** rotary level controls from exact mute (`-inf`) to +6 dB.
+  Their gain taper places **0 dB exactly at the middle**. Both default to 0 dB;
+  double-click restores 0 dB, and the numeric readout is editable.
+- **Enable:** Clean starts enabled, Reverb starts disabled. Switching a stem off
+  keeps its dial value. Both paths use the existing smoothed mixing; no second
+  neural inference is introduced for the removed signal.
+- **Model:** Model A / Model B, with A selected in a fresh instance.
+
+To audition the removed signal, disable Clean and enable Reverb. With both
+stems enabled at 0 dB, the output reconstructs the aligned original. Both off
+mute the output. Host bypass still passes the delayed original.
+
+Strength, master Output and the silence policy are removed from the editor.
+Their parameter IDs remain available for existing sessions and host automation.
+Fresh instances use full strength, unity master gain and a two-second silent
+tail before inference pauses. Existing digital-zero handling, resampling and
+model-switch crossfades are unchanged.
+
+Old presets migrate dial-based mute into the corresponding Enable state, with
+that muted dial reset to unity. Existing model indices remain stable. Saved
+stem levels above +6 dB are capped to the new maximum. The stem parameter
+ranges now end at +6 instead of +12; old normalized gain automation should be
+reviewed when opening a project with this updated prototype.
 
 Mono and exact dual-mono use one inference. When stereo channels diverge, the
 second channel receives a copy of the complete transform/recurrent state before
@@ -50,7 +72,7 @@ Quiet nonzero speech is not gated. Silence pause is managed by the backend;
 the processor no longer resets it at zero boundaries. Continuous retains the
 complete recurrent history. Transport changes reset histories. Realtime inference uses
 a worker; offline and VST3 prefetch drain synchronously. Late/dropped counters
-remain visible; missed deadlines fall back to aligned dry audio.
+remain available through developer diagnostics; missed deadlines fall back to aligned dry audio.
 
 For the pause modes, a host may auto-bypass after the reported tail: **2.1173 s
 at 48 kHz** for normal maximum blocks. The report stays conservatively at the
@@ -68,7 +90,7 @@ auto-bypass without an explicit host reset; it retains state. Host deactivation
 or re-preparation can also reset the plugin. The tests simulate omitted
 callbacks; actual REAPER/Linux behavior needs confirmation. To compare truly
 continuous inference through every silent frame, disable host auto-bypass and
-select Continuous. The 1/2 s setting changes silent CPU work, not latency.
+set the host Silence parameter to Continuous. The 1/2 s setting changes silent CPU work, not latency.
 Restart playback from the same point when comparing policies.
 
 **Use a fresh instance.** This prototype retains the DeReverb plugin ID and
