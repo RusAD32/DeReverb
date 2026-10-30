@@ -2,6 +2,7 @@ build*/
 Dependencies/
 Models/*.onnx
 !Models/fastenhancer_best_3000.onnx
+!Models/fastenhancer_best_76000.onnx
 !Models/fastenhancer_latest_7750.onnx
 !Models/fastenhancer_medium_best_36000.onnx
 !Models/fastenhancer_medium_latest_46750.onnx
@@ -12,3 +13,10 @@ __pycache__/
 CMakeUserPresets.json
 .idea/
 .vscode/
+
+!Models/fastenhancer_best_13000.onnx
+
+# Active two-model plugin assets
+!Models/fastenhancer_best_64000.onnx
+!Models/fastenhancer_best_64000_int8_dynamic.onnx
+!Models/tcn_final_96000.onnx

@@ -1,5 +1,7 @@
 #include "HostRateEngine.h"
+#if !DEREVERB_FASTENHANCER_PROTOTYPE
 #include <DeReverbModel.h>
+#endif
 #if DEREVERB_FASTENHANCER_PROTOTYPE
 #include "FastEnhancerModelFactory.h"
 #endif
@@ -33,13 +35,13 @@ int main (int argc, char** argv)
 {
     try
     {
-        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=3000|7750|36000|46750|112|64|2|8] [clean-gain=1] [reverb-gain=0] [force-independent=0] [threads=build-default]");
+        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=64000|96000] [clean-gain=1] [reverb-gain=0] [force-independent=0] [threads=build-default] [float-output=0]");
         const auto blockSize = argc > 3 ? std::stoi (argv[3]) : 257;
         const bool realtime = argc > 4 && std::stoi (argv[4]) != 0;
         const float strength = argc > 5 ? std::stof (argv[5]) : 1.0f;
         const int variant = argc > 6 ? std::stoi (argv[6]) :
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-            3000;
+            64000;
 #elif DEREVERB_UVR_PROTOTYPE
             112;
 #else
@@ -49,15 +51,16 @@ int main (int argc, char** argv)
         const float reverb = argc > 8 ? std::stof (argv[8]) : 0.0f;
         const bool independent = argc > 9 && std::stoi (argv[9]) != 0;
         const int threads = argc > 10 ? std::stoi (argv[10]) : 0;
+        const bool floatOutput = argc > 11 && std::stoi (argv[11]) != 0;
         if (! std::isfinite (clean) || ! std::isfinite (reverb) || clean < 0 || reverb < 0)
             throw std::runtime_error ("Stem gains must be finite and non-negative");
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-        if (variant != 2 && variant != 8 && variant != 3000 && variant != 7750 && variant != 36000 && variant != 46750)
-            throw std::runtime_error ("This build includes Small 3000/7750, Medium 36000/46750, 2 and 8");
+        if (variant != 64000 && variant != 96000)
+            throw std::runtime_error ("This build includes Fresh Small 64000 and final TCN 96000");
 #elif ! DEREVERB_UVR_PROTOTYPE
         if (variant != 2 && variant != 8) throw std::runtime_error ("This build only includes models 2 and 8");
 #endif
-        if (variant != 2 && variant != 8 && variant != 112 && variant != 64 && variant != 3000 && variant != 7750 && variant != 36000 && variant != 46750)
+        if (variant != 2 && variant != 8 && variant != 112 && variant != 64 && variant != 64000 && variant != 96000)
             throw std::runtime_error ("Unknown model variant");
         if (blockSize < 1 || blockSize > 65536) throw std::runtime_error ("Invalid block size");
         juce::AudioFormatManager formats; formats.registerBasicFormats();
@@ -71,17 +74,17 @@ int main (int argc, char** argv)
         const auto channels = static_cast<int> (reader->numChannels);
 #if DEREVERB_FASTENHANCER_PROTOTYPE
         dereverb::FastEnhancerFactory fastFactory;
-        if (variant == 3000 || variant == 7750 || variant == 36000 || variant == 46750)
-            fastFactory = dereverb::makeEmbeddedFastEnhancerModelFactory (variant == 3000 ? 0 : variant == 7750 ? 1 : variant == 36000 ? 2 : 3, threads);
+        if (variant == 64000 || variant == 96000)
+            fastFactory = dereverb::makeEmbeddedFastEnhancerModelFactory (variant == 64000 ? 0 : 1, threads);
 #endif
         dereverb::HostRateEngine engine ([=]() -> std::unique_ptr<dereverb::EnhancementBackend>
         {
             std::unique_ptr<dereverb::EnhancementBackend> backend;
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-            if (variant == 3000 || variant == 7750 || variant == 36000 || variant == 46750)
+            if (variant == 64000 || variant == 96000)
                 backend = fastFactory();
-            else
-#endif
+            else throw std::runtime_error("Invalid model");
+#else
 #if DEREVERB_UVR_PROTOTYPE
             if (variant == 112 || variant == 64)
                 backend = dereverb::makeEmbeddedUvr ([variant] { return variant == 112 ? 0 : 1; }, threads);
@@ -92,6 +95,7 @@ int main (int argc, char** argv)
                     static_cast<std::size_t> (DeReverbModel::dpdfnet2_48khz_hr_onnxSize), threads)
                 : dereverb::makeDpdfNet (DeReverbModel::dpdfnet8_48khz_hr_onnx,
                     static_cast<std::size_t> (DeReverbModel::dpdfnet8_48khz_hr_onnxSize), 8, threads);
+#endif
             if (independent) return std::make_unique<IndependentBackend> (std::move (backend));
             return backend;
         }, channels, sampleRate, realtime, blockSize);
@@ -115,7 +119,9 @@ int main (int argc, char** argv)
         std::unique_ptr<juce::OutputStream> stream = outputFile.createOutputStream();
         juce::WavAudioFormat wav;
         auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions()
-            .withSampleRate (sampleRate).withNumChannels (channels).withBitsPerSample (24));
+            .withSampleRate (sampleRate).withNumChannels (channels).withBitsPerSample (floatOutput ? 32 : 24)
+            .withSampleFormat (floatOutput ? juce::AudioFormatWriterOptions::SampleFormat::floatingPoint
+                                          : juce::AudioFormatWriterOptions::SampleFormat::automatic));
         if (! writer) throw std::runtime_error ("Cannot write output WAV");
         if (! writer->writeFromAudioSampleBuffer (data, engine.latencySamples(), count))
             throw std::runtime_error ("Failed while writing output WAV");

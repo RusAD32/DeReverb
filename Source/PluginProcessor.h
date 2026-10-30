@@ -44,7 +44,6 @@ private:
     std::atomic<float>* strength = nullptr;
     std::atomic<float>* output = nullptr;
     std::atomic<float>* mode = nullptr;
-    std::atomic<float>* modelSize = nullptr;
     std::atomic<float>* silenceMode = nullptr;
     std::atomic<float>* cleanLevel = nullptr;
     std::atomic<float>* reverbLevel = nullptr;

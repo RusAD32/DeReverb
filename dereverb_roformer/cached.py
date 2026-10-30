@@ -103,7 +103,7 @@ class CachedBSPrototype(BSPrototype):
         imag = source[...,0]*mask[...,1]+source[...,1]*mask[...,0]
         return torch.stack((real,imag),dim=-1).permute(0,2,1,3).contiguous()
 
-    def forward(self, spec, state=None, *, reset_mask=None):
+    def forward(self, spec, state=None, *, reset_mask=None, band_features=None):
         c, p = self.config, self.layout.past_frames
         if spec.ndim != 3 or spec.shape[1:] != (self.layout.chunk_frames, BINS*2):
             raise ValueError('Expected exactly one spectral chunk [batch,chunk_frames,2050]')
@@ -119,6 +119,10 @@ class CachedBSPrototype(BSPrototype):
         valid = torch.cat((state.valid, torch.ones(b,t,device=spec.device,dtype=torch.bool)),dim=-1)
         allowed = valid.repeat_interleave(c.bands,dim=0)[:,None,None,:]
         x = self.backbone.band_split(spec)
+        if band_features is not None:
+            if band_features.shape != x.shape:
+                raise ValueError('Conditioning must match [batch,frames,bands,dim]')
+            x = x+band_features
         new_k, new_v = [], []
         for i,(temporal,frequency) in enumerate(self.backbone.layers):
             x = x.permute(0,2,1,3).reshape(b*c.bands,t,c.dim)
@@ -135,7 +139,7 @@ class CachedBSPrototype(BSPrototype):
         next_valid = valid[:,-p:].contiguous() if p else valid[:,:0]
         return self._mask_output(x,spec), KVState(tuple(new_k),tuple(new_v),next_valid)
 
-    def sequence(self, spec, *, last_chunk_only=False):
+    def sequence(self, spec, *, last_chunk_only=False, band_features=None):
         """Differentiable, uncached block-masked reference/training path.
 
         last_chunk_only prunes unused queries/FFNs/frequency processing at EVERY
@@ -154,6 +158,10 @@ class CachedBSPrototype(BSPrototype):
         spans.reverse()
         lo = spans[0][0]
         x = self.backbone.band_split(spec[:,lo:])
+        if band_features is not None:
+            if band_features.shape != (b,t,c.bands,c.dim):
+                raise ValueError('Conditioning must cover the entire spectral sequence')
+            x = x+band_features[:,lo:]
         for (temporal,frequency),(key_lo,query_lo) in zip(self.backbone.layers,spans):
             assert key_lo==lo
             frames = t-lo

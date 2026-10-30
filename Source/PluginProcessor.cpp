@@ -1,5 +1,7 @@
 #include "PluginProcessor.h"
+#if !DEREVERB_FASTENHANCER_PROTOTYPE
 #include <DeReverbModel.h>
+#endif
 #include "SelectableBackend.h"
 #if DEREVERB_FASTENHANCER_PROTOTYPE
 #include "FastEnhancerModelFactory.h"
@@ -21,7 +23,7 @@ public:
         subtitle.setText ("SPEECH CLEANUP  /  CPU PROTOTYPE", juce::dontSendNotification);
         subtitle.setColour (juce::Label::textColourId, juce::Colour (0xff9caebf));
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-        description.setText ("FastEnhancer / 48 kHz / CPU / v0.8.2", juce::dontSendNotification);
+        description.setText ("Fresh Small + TCN / 48 kHz / CPU / v0.8.2", juce::dontSendNotification);
 #elif DEREVERB_UVR_PROTOTYPE
         description.setText (juce::String ("UVR / ") + dereverb::uvrRuntimeName() + " / v0.7", juce::dontSendNotification);
 #else
@@ -39,16 +41,14 @@ public:
         outputLabel.setText ("Output", juce::dontSendNotification);
         modeLabel.setText ("Mode", juce::dontSendNotification);
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-        modelLabel.setText ("Model", juce::dontSendNotification);
-        modeLabel.setText ("Checkpoint", juce::dontSendNotification);
-        modelSize.addItem ("Small", 1); modelSize.addItem ("Medium", 2);
+        modeLabel.setText ("Model", juce::dontSendNotification);
         silenceLabel.setText ("Silence", juce::dontSendNotification);
         silence.addItem ("Continuous", 1);
         silence.addItem ("Pause after 1 s", 2);
         silence.addItem ("Pause after 2 s", 3);
         silence.setTooltip ("Process a silent tail, then pause neural inference without resetting its memory. Keep the audio timeline and PDC; resume normal analysis on nonzero input. Continuous processes all silent frames.");
-        mode.addItem ("Best checkpoint (step 3000)", 1);
-        mode.addItem ("Latest checkpoint (step 7750)", 2);
+        mode.addItem ("Fresh Small (step 64000)", 1);
+        mode.addItem ("TCN Final (step 96000)", 2);
 #elif DEREVERB_UVR_PROTOTYPE
         mode.addItem ("112 past + 32 output + 16 future", 1);
         mode.addItem ("64 past + 32 output + 64 future", 2);
@@ -76,8 +76,6 @@ public:
         reverbAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.parameters, "reverbLevel", reverb);
         modeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.parameters, "mode", mode);
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-        addAndMakeVisible (modelLabel); addAndMakeVisible (modelSize);
-        sizeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.parameters, "modelSize", modelSize);
         addAndMakeVisible (silenceLabel); addAndMakeVisible (silence);
         silenceAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.parameters, "silenceMode", silence);
 #endif
@@ -115,8 +113,7 @@ public:
         modeLabel.setBounds (40, 376, 90, 30);
         mode.setBounds (144, 375, 365, 30);
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-        modelLabel.setBounds (40, 376, 70, 30); modelSize.setBounds (110, 375, 140, 30);
-        modeLabel.setBounds (265, 376, 80, 30); mode.setBounds (345, 375, 250, 30);
+        modeLabel.setBounds (40, 376, 90, 30); mode.setBounds (144, 375, 451, 30);
 #endif
         status.setBounds (28, 438, 584, 48);
         footer.setBounds (28, 494, 584, 22);
@@ -128,13 +125,7 @@ public:
 private:
     void timerCallback() override
     {
-#if DEREVERB_FASTENHANCER_PROTOTYPE
-        const bool medium = owner.parameters.getRawParameterValue ("modelSize")->load() > .5f;
-        mode.changeItemText (1, medium ? "Best (step 36000)" : "Best (step 3000)");
-        mode.changeItemText (2, medium ? "Latest (step 46750)" : "Latest (step 7750)");
-        const auto selected = juce::roundToInt (owner.parameters.getRawParameterValue ("mode")->load());
-        mode.setText (mode.getItemText (selected), juce::dontSendNotification);
-#endif
+
         status.setText (owner.statusText(), juce::dontSendNotification);
         status.setColour (juce::Label::textColourId,
                           owner.isReady() ? juce::Colour (0xff86e8c8) : juce::Colour (0xffffc082));
@@ -142,12 +133,9 @@ private:
     DeReverbProcessor& owner;
     juce::Label title, subtitle, description, strengthLabel, outputLabel, cleanLabel, reverbLabel, modeLabel, status, footer;
     juce::ComboBox mode;
-    juce::Label modelLabel;
-    juce::ComboBox modelSize;
     juce::Label silenceLabel;
     juce::ComboBox silence;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> silenceAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> sizeAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAttachment;
     juce::Slider strength, output, clean, reverb;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> strengthAttachment, outputAttachment, cleanAttachment, reverbAttachment;
@@ -163,7 +151,6 @@ DeReverbProcessor::DeReverbProcessor()
     output = parameters.getRawParameterValue ("output");
     mode = parameters.getRawParameterValue ("mode");
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-    modelSize = parameters.getRawParameterValue ("modelSize");
     silenceMode = parameters.getRawParameterValue ("silenceMode");
 #endif
     cleanLevel = parameters.getRawParameterValue ("cleanLevel");
@@ -179,9 +166,9 @@ auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::
     result.add (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { "output", 1 }, "Output", juce::NormalisableRange<float> (-24, 12, 0.1f), 0.0f));
     result.add (std::make_unique<juce::AudioParameterChoice> (
-        juce::ParameterID { "mode", 1 }, "Mode",
+        juce::ParameterID { "mode", 1 }, "Model",
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-        juce::StringArray { "Best", "Latest" }, 0));
+        juce::StringArray { "Fresh Small", "TCN Final" }, 0));
 #elif DEREVERB_UVR_PROTOTYPE
         juce::StringArray { "112+32+16", "64+32+64" }, 0));
 #else
@@ -203,8 +190,6 @@ auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::
         juce::ParameterID { "reverbLevel", 1 }, "Reverb level",
         juce::NormalisableRange<float> (-60, 12, 0.1f), -60.0f, levelAttributes));
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-    result.add (std::make_unique<juce::AudioParameterChoice> (
-        juce::ParameterID { "modelSize", 1 }, "Model", juce::StringArray { "Small", "Medium" }, 0));
     result.add (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { "silenceMode", 1 }, "Silence",
         juce::StringArray { "Continuous", "Pause after 1 s", "Pause after 2 s" }, 2));
@@ -245,7 +230,7 @@ void DeReverbProcessor::prepareToPlay (double rate, int blockSize)
     {
 #if DEREVERB_FASTENHANCER_PROTOTYPE
         auto factory = dereverb::makeEmbeddedFastEnhancerFactory (
-            [this] { return static_cast<int> (mode->load()) + 2*static_cast<int> (modelSize->load()); }, 0,
+            [this] { return static_cast<int> (mode->load()); }, 0,
             [this] { return static_cast<int> (silenceMode->load()) * 1000; });
 #else
         dereverb::StreamingEngine::Factory factory = [this]
@@ -444,7 +429,9 @@ juce::String DeReverbProcessor::statusText() const
 
 void DeReverbProcessor::getStateInformation (juce::MemoryBlock& data)
 {
-    if (auto xml = parameters.copyState().createXml()) copyXmlToBinary (*xml, data);
+    auto state = parameters.copyState();
+    state.setProperty ("modelSetVersion", 1, nullptr);
+    if (auto xml = state.createXml()) copyXmlToBinary (*xml, data);
 }
 void DeReverbProcessor::setStateInformation (const void* data, int bytes)
 {
@@ -456,7 +443,6 @@ void DeReverbProcessor::setStateInformation (const void* data, int bytes)
         for (const auto defaultValue : { std::pair { "cleanLevel", 0.0f },
                                          std::pair { "reverbLevel", -60.0f },
                                          std::pair { "mode", 0.0f },
-                                         std::pair { "modelSize", 0.0f },
                                          std::pair { "silenceMode", 2.0f } })
             if (! state.getChildWithProperty ("id", defaultValue.first).isValid())
             {
@@ -465,6 +451,18 @@ void DeReverbProcessor::setStateInformation (const void* data, int bytes)
                 parameter.setProperty ("value", defaultValue.second, nullptr);
                 state.appendChild (parameter, nullptr);
             }
+        // Old Best/Latest + Small/Medium presets predate the new two-model set.
+        // Restore them to Fresh Small, rather than silently choosing a new TCN.
+        if (!state.hasProperty("modelSetVersion"))
+        {
+            auto selection=state.getChildWithProperty("id","mode");
+            selection.setProperty("value",0.f,nullptr);
+        }
+        const auto oldSize=state.getChildWithProperty("id","modelSize");
+        if (oldSize.isValid()) state.removeChild(oldSize,nullptr);
+        state.setProperty("modelSetVersion",1,nullptr);
+        const auto retired = state.getChildWithProperty ("id", "roomPostFilter");
+        if (retired.isValid()) state.removeChild (retired, nullptr);
         parameters.replaceState (state);
     }
 }

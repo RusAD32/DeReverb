@@ -5,17 +5,20 @@
   "hop": 512,
   "common_intrinsic_latency": 1536,
   "medium_native_hop": 320,
-  "training_stage": "small-expressive-and-original-medium",
+  "training_stage": "fresh-small-fp32-step-64000-and-previous-comparison-models",
   "models": [
     {
       "label": "best",
-      "step": 3000,
-      "file": "fastenhancer_best_3000.onnx",
-      "checkpoint_sha256": "58103ffb46a22254593ebfc8fa54d575f86c6c2366802c5c93c4e72bb9db3588",
-      "onnx_sha256": "c96bb73ceb5286c887acefdd5537f9cf82e3beec7cf26c8a2a379ea5728c9301",
+      "step": 64000,
+      "file": "fastenhancer_best_64000.onnx",
+      "checkpoint_sha256": "512d31232912658ebe4e95b80aaf3d74a8855e8f9537860f6ab6c82d1ac7f74f",
+      "onnx_sha256": "9f5279108a30dda3171c0abedeb328c7ab31fa05f028f5dd054d297deede3260",
       "size": "small",
       "native_hop": 512,
-      "reference_label": "New-best"
+      "reference_label": "Fresh-Small-step-64000",
+      "selection": "Frozen Fresh Small candidate-best used in prior architecture comparisons",
+      "training_run": "fresh-small-fp32-20261028",
+      "training_checkpoint_sha256": "2bed79e069f51423ac9b0e356d7c8e89824d1b30b525bb61df91c37fe9a09ab3"
     },
     {
       "label": "latest",
@@ -48,5 +51,5 @@
       "reference_label": "Medium-latest"
     }
   ],
-  "note": "Four original Small/Medium comparison checkpoints; no later refinement weights or training audio included."
+  "note": "Small Best is Fresh Small FP32 training candidate-best step 64000. Small Latest and both Medium modes retain their checkpoint identities. Dynamic INT8 deployment exports are recorded separately."
 }

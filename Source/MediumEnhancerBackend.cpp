@@ -1,6 +1,6 @@
 #include "FastEnhancerBackend.h"
 #include <onnxruntime_cxx_api.h>
-#include <kiss_fftr.h>
+#include "RealFFT.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -49,9 +49,7 @@ public:
                 || std::string (session->GetOutputNameAllocated (i, allocator).get()) != outputNames[i])
                 throw std::runtime_error ("Unexpected Medium tensor layout");
         }
-        analysis.reset (kiss_fftr_alloc (fftSize, 0, nullptr, nullptr));
-        synthesis.reset (kiss_fftr_alloc (fftSize, 1, nullptr, nullptr));
-        if (! analysis || ! synthesis) throw std::bad_alloc();
+        fft = std::make_unique<RealFFT> (fftSize);
         for (int i = 0; i < fftSize; ++i)
             window[i] = static_cast<float> (.5-.5*std::cos (2*std::numbers::pi*i/fftSize));
         for (auto& value : state) value.resize (cacheSize);
@@ -139,25 +137,24 @@ private:
             time.fill (0);
             return;
         }
-        kiss_fftr (analysis.get(), time.data(), spectrum.data());
+        fft->forward (time.data(), spectrum.data());
         for (int i = 0; i < bins; ++i) { inputSpectrum[2*i] = spectrum[i].r; inputSpectrum[2*i+1] = spectrum[i].i; }
         session->Run (Ort::RunOptions { nullptr }, inputNames.data(), inputs[tensorBank].data(), tensors,
                       outputNames.data(), outputs[tensorBank].data(), tensors);
         tensorBank ^= 1;
         for (std::size_t i = 0; i < state.size(); ++i) state[i].swap (nextState[i]);
         for (int i = 0; i < bins; ++i) { spectrum[i].r = outputSpectrum[2*i]; spectrum[i].i = outputSpectrum[2*i+1]; }
-        kiss_fftri (synthesis.get(), spectrum.data(), time.data());
+        fft->inverse (spectrum.data(), time.data());
     }
-    struct FftDeleter { void operator() (kiss_fftr_state* value) const { std::free (value); } };
     std::shared_ptr<Ort::Session> session;
     Ort::MemoryInfo memory;
     BackendInfo description;
     SilenceTail silenceTail;
-    std::unique_ptr<kiss_fftr_state, FftDeleter> analysis, synthesis;
+    std::unique_ptr<RealFFT> fft;
     std::array<float, fftSize> window {}, time {};
     std::array<float, ringSize> history {}, accumulation {}, weights {};
     std::array<float, bins*2> inputSpectrum {}, outputSpectrum {};
-    std::array<kiss_fft_cpx, bins> spectrum {};
+    std::array<RealFFT::Complex, bins> spectrum {};
     std::array<std::vector<float>, 4> state, nextState;
     int64_t silentFrames = 0;
     std::array<Values, 2> inputs { emptyValues(), emptyValues() }, outputs { emptyValues(), emptyValues() };

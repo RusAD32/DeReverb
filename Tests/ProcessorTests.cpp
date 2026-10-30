@@ -1,5 +1,7 @@
 #include "PluginProcessor.h"
+#if !DEREVERB_FASTENHANCER_PROTOTYPE
 #include <DeReverbModel.h>
+#endif
 #include "SelectableBackend.h"
 #if DEREVERB_FASTENHANCER_PROTOTYPE
 #include "FastEnhancerModelFactory.h"
@@ -127,9 +129,9 @@ void testUvrComparison()
 void testRealModelStateFork()
 {
     // Cover Economy, CPU and a fork halfway through an active mode crossfade.
-    for (const int scenario : { 0, 1, 2, 3, 4, 5 })
+    for (const int scenario : { 0, 1, 4, 5 })
     {
-        int mode = scenario < 4 ? scenario : 0;
+        int mode = scenario < 4 ? scenario : scenario == 4 ? 0 : 1;
 #if DEREVERB_FASTENHANCER_PROTOTYPE
         const auto sharedFactory = dereverb::makeEmbeddedFastEnhancerFactory ([&] { return mode; });
 #endif
@@ -150,7 +152,7 @@ void testRealModelStateFork()
         std::vector<float> input (hop), rightInput (hop), output (hop), expected (hop), actual (hop);
         for (int frame = 0; frame < 100; ++frame)
         {
-            if (scenario >= 4 && frame == 15) mode = scenario == 4 ? 2 : 3;
+            if (scenario >= 4 && frame == 15) mode = scenario == 4 ? 1 : 0;
             if (frame == 50) require (forked->copyStateFrom (*left), "Could not copy actual selectable model state");
             for (int i = 0; i < hop; ++i)
             {
@@ -172,7 +174,7 @@ void testRealModelStateFork()
 void testDigitalSilence()
 {
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-    for (const int selection : { 0, 1, 2, 3 })
+    for (const int selection : { 0, 1 })
 #endif
     for (const double rate : { 48000.0, 44100.0 })
     {
@@ -193,7 +195,6 @@ void testDigitalSilence()
             p.setNonRealtime (true);
 #if DEREVERB_FASTENHANCER_PROTOTYPE
             p.parameters.getParameter ("mode")->setValueNotifyingHost (static_cast<float> (selection % 2));
-            p.parameters.getParameter ("modelSize")->setValueNotifyingHost (static_cast<float> (selection / 2));
 #endif
             if (reconstruct)
             {
@@ -235,7 +236,8 @@ void testDigitalSilence()
             require (! p.statusText().contains ("Sleeping"), "Final digital silence reset FastEnhancer");
             if (! reconstruct)
             {
-                dereverb::HostRateEngine reference (dereverb::makeEmbeddedFastEnhancerModelFactory (selection),
+                dereverb::HostRateEngine reference ([selection]
+                    { return dereverb::makeEmbeddedFastEnhancerModel (selection); },
                     2, rate, false, 4097);
                 juce::AudioBuffer<float> expected (2, count);
                 for (int ch = 0; ch < 2; ++ch)
@@ -364,7 +366,7 @@ void testStemControls()
 #if DEREVERB_FASTENHANCER_PROTOTYPE
 void testHostSilenceResume()
 {
-    for (const int selection : { 0, 1, 2, 3 })
+    for (const int selection : { 0, 1 })
       for (const double rate : { 48000.0, 44100.0 })
       for (const int silence : { 1, 2 })
     {
@@ -375,7 +377,6 @@ void testHostSilenceResume()
             p.setPlayHead (&head);
             p.setNonRealtime (true);
             p.parameters.getParameter ("mode")->setValueNotifyingHost (static_cast<float> (selection % 2));
-            p.parameters.getParameter ("modelSize")->setValueNotifyingHost (static_cast<float> (selection / 2));
             p.parameters.getParameter ("silenceMode")->setValueNotifyingHost (silence / 2.f);
             p.prepareToPlay (rate, 257);
             require (p.isReady(), p.statusText().toRawUTF8());
@@ -438,7 +439,7 @@ void testHostSilenceResume()
 
 void testLongSilencePause()
 {
-    for (const int selection : { 0, 1, 2, 3 })
+    for (const int selection : { 0, 1 })
       for (const int silence : { 1, 2 })
     {
         std::vector<float> resumed[2];
@@ -447,7 +448,6 @@ void testLongSilencePause()
             DeReverbProcessor p;
             p.setNonRealtime (true);
             p.parameters.getParameter ("mode")->setValueNotifyingHost (static_cast<float> (selection % 2));
-            p.parameters.getParameter ("modelSize")->setValueNotifyingHost (static_cast<float> (selection / 2));
             p.parameters.getParameter ("silenceMode")->setValueNotifyingHost (static_cast<float> (silence) / 2);
             p.prepareToPlay (48000, 512);
             require (p.isReady(), p.statusText().toRawUTF8());
@@ -570,14 +570,14 @@ int main (int argc, char** argv)
 #if DEREVERB_FASTENHANCER_PROTOTYPE
         if (argc > 1 && juce::String (argv[1]) == "--render-input")
         {
-            require (argc >= 5, "Usage: --render-input input output selection[0..3] [block=257] [realtime=0] [zero-floor=0] [silence=0|1|2] [simulate-host-suspend=0]");
+            require (argc >= 5, "Usage: --render-input input output selection[0..1] [block=257] [realtime=0] [zero-floor=0] [silence=0|1|2] [simulate-host-suspend=0]");
             const int selection = std::stoi (argv[4]);
             const int block = argc > 5 ? std::stoi (argv[5]) : 257;
             const bool realtime = argc > 6 && std::stoi (argv[6]) != 0;
             const float floor = argc > 7 ? std::stof (argv[7]) : 0.0f;
             const int silence = argc > 8 ? std::stoi (argv[8]) : 2;
             const bool hostSuspend = argc > 9 && std::stoi (argv[9]) != 0;
-            require (selection >= 0 && selection < 4 && block > 0, "Invalid render options");
+            require (selection >= 0 && selection < 2 && block > 0, "Invalid render options");
             require (silence >= 0 && silence <= 2, "Invalid silence mode");
             juce::AudioFormatManager formats; formats.registerBasicFormats();
             std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (juce::File (argv[2])));
@@ -590,7 +590,6 @@ int main (int argc, char** argv)
             layout.outputBuses.set (0, layout.inputBuses[0]);
             require (p.setBusesLayout (layout), "Cannot set render layout");
             p.parameters.getParameter ("mode")->setValueNotifyingHost (static_cast<float> (selection % 2));
-            p.parameters.getParameter ("modelSize")->setValueNotifyingHost (static_cast<float> (selection / 2));
             p.parameters.getParameter ("silenceMode")->setValueNotifyingHost (static_cast<float> (silence) / 2);
             p.setNonRealtime (! realtime);
             p.setPlayHead (&playHead);
@@ -659,24 +658,13 @@ int main (int argc, char** argv)
             juce::DocumentWindow window ("DeReverb editor check", juce::Colours::black, juce::DocumentWindow::closeButton);
             window.setContentOwned (editor, true);
             window.setVisible (true);
-            juce::ComboBox* size = nullptr;
-            juce::ComboBox* checkpoint = nullptr;
+            juce::ComboBox* model = nullptr;
             for (auto* child : editor->getChildren())
-                if (auto* combo = dynamic_cast<juce::ComboBox*> (child))
-                {
-                    if (combo->getItemText (0) == "Small") size = combo;
-                    else if (combo->getItemText (0).startsWith ("Best")) checkpoint = combo;
-                }
-            require (size && checkpoint, "Editor selectors missing");
-            size->setSelectedId (2, juce::sendNotificationSync);
-            checkpoint->setSelectedId (2, juce::sendNotificationSync);
-            require (p.parameters.getRawParameterValue ("modelSize")->load() == 1.f
-                     && p.parameters.getRawParameterValue ("mode")->load() == 1.f, "Editor selectors did not update both parameters");
-            checkpoint->setSelectedId (1, juce::sendNotificationSync);
-            juce::Thread::sleep (300);
-            juce::Timer::callPendingTimersSynchronously();
-            require (checkpoint->getItemText (0).contains ("36000"), "Medium checkpoint labels did not update");
-            require (checkpoint->getText().contains ("36000"), "Selected Medium checkpoint text did not update");
+                if (auto* combo=dynamic_cast<juce::ComboBox*>(child); combo && combo->getItemText(0).startsWith("Fresh Small")) model=combo;
+            require(model && model->getNumItems()==2,"Expected exactly Fresh Small and final TCN");
+            model->setSelectedId(2,juce::sendNotificationSync);
+            require(p.parameters.getRawParameterValue("mode")->load()==1.f,"TCN selector did not update parameter");
+            require(model->getItemText(1).contains("96000"),"Final TCN label missing");
             const auto image = editor->createComponentSnapshot (editor->getLocalBounds());
             auto stream = juce::File (snapshot).createOutputStream();
             require (stream != nullptr, "Cannot write editor snapshot");
@@ -684,7 +672,7 @@ int main (int argc, char** argv)
             stream->truncate();
             juce::PNGImageFormat png;
             require (png.writeImageToStream (image, *stream), "Cannot encode editor snapshot");
-            std::cout << "PASS: native editor Small/Medium and Best/Latest attachments and labels\n";
+            std::cout << "PASS: native editor Fresh Small / final TCN selector\n";
             return 0;
         }
 #endif
@@ -702,7 +690,7 @@ int main (int argc, char** argv)
         processor.prepareToPlay (48000, 257);
         require (processor.isReady(), processor.statusText().toRawUTF8());
         #if DEREVERB_FASTENHANCER_PROTOTYPE
-        require (processor.getLatencySamples() == 3584, "Expected common four-model 74.67 ms PDC");
+        require (processor.getLatencySamples() == 3584, "Expected common model 74.67 ms PDC");
         #elif DEREVERB_UVR_PROTOTYPE
         require (processor.getLatencySamples() > 80000, "Expected UVR latency plus SRC buffering");
 #else
@@ -734,7 +722,6 @@ int main (int argc, char** argv)
         processor.parameters.getParameter ("output")->setValueNotifyingHost (0.5f);
         processor.parameters.getParameter ("mode")->setValueNotifyingHost (1.0f);
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-        processor.parameters.getParameter ("modelSize")->setValueNotifyingHost (1.0f);
         processor.parameters.getParameter ("silenceMode")->setValueNotifyingHost (0.0f);
 #endif
         processor.parameters.getParameter ("cleanLevel")->setValueNotifyingHost (0.0f);
@@ -748,12 +735,21 @@ int main (int argc, char** argv)
         require (restored.parameters.getRawParameterValue ("mode")->load() == 1.0f,
                  "Mode did not round-trip");
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-        require (restored.parameters.getRawParameterValue ("modelSize")->load() == 1.f, "Model size did not round-trip");
         require (restored.parameters.getRawParameterValue ("silenceMode")->load() == 0.f, "Silence mode did not round-trip");
 #endif
         require (restored.parameters.getRawParameterValue ("cleanLevel")->load() == -60.0f
                  && restored.parameters.getRawParameterValue ("reverbLevel")->load() == 12.0f,
                  "Stem controls did not round-trip");
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+        require(processor.parameters.getParameter("modelSize")==nullptr,"Retired model-size parameter still exposed");
+        auto oldFourModel=processor.parameters.copyState();
+        oldFourModel.removeProperty("modelSetVersion",nullptr);
+        juce::ValueTree oldSize("PARAM");oldSize.setProperty("id","modelSize",nullptr);oldSize.setProperty("value",1.f,nullptr);oldFourModel.appendChild(oldSize,nullptr);
+        juce::MemoryBlock oldFourModelState;
+        juce::AudioProcessor::copyXmlToBinary(*oldFourModel.createXml(),oldFourModelState);
+        restored.setStateInformation(oldFourModelState.getData(),static_cast<int>(oldFourModelState.getSize()));
+        require(restored.parameters.getRawParameterValue("mode")->load()==0.f,"Old four-model preset did not migrate to Fresh Small");
+#endif
         auto legacy = processor.parameters.copyState();
         for (const auto* id : { "cleanLevel", "reverbLevel", "mode", "modelSize", "silenceMode" })
             legacy.removeChild (legacy.getChildWithProperty ("id", id), nullptr);
@@ -765,8 +761,6 @@ int main (int argc, char** argv)
                  && restored.parameters.getRawParameterValue ("mode")->load() < 0.5f,
                  "Legacy preset retained delta monitor or newer model selection");
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-        require (restored.parameters.getRawParameterValue ("modelSize")->load() < .5f,
-                 "Legacy preset did not select Small");
         require (restored.parameters.getRawParameterValue ("silenceMode")->load() == 2.f,
                  "Legacy preset did not select the default two-second pause");
 #endif

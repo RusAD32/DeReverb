@@ -248,7 +248,17 @@ bool checkController (Steinberg::IPluginFactory& factory,
             const auto title = toAscii (info.title);
             foundStrength = foundStrength || title == "Strength";
             foundOutput = foundOutput || title == "Output";
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+            if (title == "Model" && info.stepCount == 1)
+            {
+                Steinberg::Vst::String128 first {}, second {};
+                foundMode = controller->getParamStringByValue(info.id,0.,first)==Steinberg::kResultOk
+                    && controller->getParamStringByValue(info.id,1.,second)==Steinberg::kResultOk
+                    && toAscii(first)=="Fresh Small" && toAscii(second)=="TCN Final";
+            }
+#else
             foundMode = foundMode || title == "Mode";
+#endif
             foundClean = foundClean || title == "Clean level";
             foundReverb = foundReverb || title == "Reverb level";
         }
@@ -271,7 +281,7 @@ bool checkController (Steinberg::IPluginFactory& factory,
     if (! ok)
         std::cerr << "Could not initialize the VST3 edit controller\n";
     else if (! foundStrength || ! foundOutput || ! foundMode || ! foundClean || ! foundReverb)
-        std::cerr << "Expected Strength, Output, Mode, Clean level and Reverb level parameters were not exposed\n";
+        std::cerr << "Expected Strength, Output, model choice, Clean level and Reverb level parameters were not exposed\n";
 
     controller->release();
     return ok && foundStrength && foundOutput && foundMode && foundClean && foundReverb;
@@ -528,7 +538,7 @@ bool checkComponent (Steinberg::IPluginFactory& factory,
 #if DEREVERB_FASTENHANCER_PROTOTYPE
                 const auto latency = processor->getLatencySamples();
                 const auto processingContractOk = (test.rate == 48000 ? latency == 3584
-                    : latency > test.rate * 0.05 && latency < test.rate * 0.15)
+                    : latency > test.rate * 0.06 && latency < test.rate * 0.19)
                     && processor->getTailSamples() >= latency + test.rate * (2.0 + 1024.0 / 48000.0) - 1
                     && processor->getTailSamples() < latency + test.rate * 3;
 #elif DEREVERB_UVR_PROTOTYPE

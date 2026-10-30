@@ -1,7 +1,7 @@
 #include "EnhancementBackend.h"
 
 #include <onnxruntime_cxx_api.h>
-#include <kiss_fftr.h>
+#include "RealFFT.h"
 
 #include <algorithm>
 #include <array>
@@ -97,9 +97,7 @@ public:
         // The five-tap deep filter and overlap-add can emit audio beyond the
         // nominal delay. Four hops conservatively include arbitrary hop phase.
         description = { "DPDFNet-" + std::to_string (variant) + " 48 kHz (CPU)", 48000, hop, 5 * hop, 7 * hop, 4 * hop };
-        analysis.reset (kiss_fftr_alloc (fftSize, 0, nullptr, nullptr));
-        synthesis.reset (kiss_fftr_alloc (fftSize, 1, nullptr, nullptr));
-        if (! analysis || ! synthesis) throw std::bad_alloc();
+        fft = std::make_unique<RealFFT> (fftSize);
         window.resize (static_cast<std::size_t> (fftSize));
         for (int n = 0; n < fftSize; ++n)
         {
@@ -146,7 +144,7 @@ public:
             time[i + static_cast<std::size_t> (hop)] = input[n] * window[i + static_cast<std::size_t> (hop)];
             previous[i] = input[n];
         }
-        kiss_fftr (analysis.get(), time.data(), spectrum.data());
+        fft->forward (time.data(), spectrum.data());
         for (int f = 0; f < bins; ++f)
         {
             inputSpectrum[static_cast<std::size_t> (2 * f)] = spectrum[static_cast<std::size_t> (f)].r;
@@ -171,7 +169,7 @@ public:
             spectrum[static_cast<std::size_t> (f)].r = outputSpectrum[static_cast<std::size_t> (2 * f)];
             spectrum[static_cast<std::size_t> (f)].i = outputSpectrum[static_cast<std::size_t> (2 * f + 1)];
         }
-        kiss_fftri (synthesis.get(), spectrum.data(), time.data());
+        fft->inverse (spectrum.data(), time.data());
         const auto scale = 1.0f / static_cast<float> (fftSize);
         for (int n = 0; n < hop; ++n)
         {
@@ -183,17 +181,16 @@ public:
     }
 
 private:
-    struct FftDeleter { void operator() (kiss_fftr_state* p) const { std::free (p); } };
     Ort::AllocatorWithDefaultOptions allocator;
     Ort::Session session;
     Ort::MemoryInfo memory;
     BackendInfo description;
     std::array<std::string, 2> inputNames, outputNames;
     int bins = 0, fftSize = 0, hop = 0;
-    std::unique_ptr<kiss_fftr_state, FftDeleter> analysis, synthesis;
+    std::unique_ptr<RealFFT> fft;
     std::vector<float> window, time, previous, overlap, inputSpectrum, outputSpectrum;
     std::vector<float> initialState, state, nextState;
-    std::vector<kiss_fft_cpx> spectrum;
+    std::vector<RealFFT::Complex> spectrum;
 };
 }
 

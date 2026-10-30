@@ -1,6 +1,6 @@
 #include "FastEnhancerBackend.h"
 #include <onnxruntime_cxx_api.h>
-#include <kiss_fftr.h>
+#include "RealFFT.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -59,9 +59,7 @@ public:
             if (std::string (in.get()) != inputNames[i] || std::string (out.get()) != outputNames[i])
                 throw std::runtime_error ("Unexpected FastEnhancer tensor names");
         }
-        analysis.reset (kiss_fftr_alloc (fftSize, 0, nullptr, nullptr));
-        synthesis.reset (kiss_fftr_alloc (fftSize, 1, nullptr, nullptr));
-        if (! analysis || ! synthesis) throw std::bad_alloc();
+        fft = std::make_unique<RealFFT> (fftSize);
         for (int i = 0; i < fftSize; ++i)
             window[i] = static_cast<float> (0.5 - 0.5 * std::cos (2.0 * std::numbers::pi * i / fftSize));
         for (int i = 0; i < hop; ++i)
@@ -157,7 +155,7 @@ private:
             time.fill (0);
             return;
         }
-        kiss_fftr (analysis.get(), time.data(), spectrum.data());
+        fft->forward (time.data(), spectrum.data());
         for (int i = 0; i < bins; ++i)
         {
             inputSpectrum[2 * i] = spectrum[i].r;
@@ -172,18 +170,17 @@ private:
             spectrum[i].r = outputSpectrum[2 * i];
             spectrum[i].i = outputSpectrum[2 * i + 1];
         }
-        kiss_fftri (synthesis.get(), spectrum.data(), time.data());
+        fft->inverse (spectrum.data(), time.data());
     }
-    struct FftDeleter { void operator() (kiss_fftr_state* p) const { std::free (p); } };
     std::shared_ptr<Ort::Session> session;
     Ort::MemoryInfo memory;
     BackendInfo description;
     SilenceTail silenceTail;
-    std::unique_ptr<kiss_fftr_state, FftDeleter> analysis, synthesis;
+    std::unique_ptr<RealFFT> fft;
     std::array<float, fftSize> window {}, time {};
     std::array<float, hop> previous {}, overlap {}, normalization {};
     std::array<float, bins * 2> inputSpectrum {}, outputSpectrum {};
-    std::array<kiss_fft_cpx, bins> spectrum {};
+    std::array<RealFFT::Complex, bins> spectrum {};
     std::array<std::vector<float>, 3> state, nextState;
     int64_t silentFrames = 0;
     std::array<Ort::Value, 8> boundInputs { Ort::Value { nullptr }, Ort::Value { nullptr }, Ort::Value { nullptr }, Ort::Value { nullptr }, Ort::Value { nullptr }, Ort::Value { nullptr }, Ort::Value { nullptr }, Ort::Value { nullptr } };

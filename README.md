@@ -1,33 +1,35 @@
-# DeReverb 0.8.2 — FastEnhancer checkpoint comparison
+# DeReverb 0.8.2 — Fresh Small / final TCN
 
-CPU-only speech dereverberation VST3 and standalone with four embedded FP32
-48 kHz FastEnhancer checkpoints:
+CPU speech dereverberation VST3 with exactly two embedded 48 kHz models:
 
-| Model | Best | Latest |
+| Choice | Checkpoint | Runtime |
 | --- | --- | --- |
-| Small, expressive-vocal v3 | 3,000 | 7,750 |
-| Medium, original expressive training | 36,000 | 46,750 |
+| Fresh Small | 64,000 | ONNX Runtime, dynamic INT8 dense/GRU weights; FP32 signal and state |
+| TCN Final | 96,000, completed original training without subsequent refinement | OpenVINO CPU FP32, 24 explicit convolution caches |
 
-Version **0.8.2** reports a two-second silent tail plus pipeline drain and
-preserves the frozen stream when a host resumes callbacks after drained silence.
-It includes the 0.8.1 phrase-onset fix and CPU-saving pause modes. The four
-weights are unchanged.
-Medium preservation refinement weights are not included. Playback needs no
-Python, downloads or GPU.
-One inference thread is the default; r8brain converts other supported host rates.
-Linux validation results: [four-model report](validation/medium-plugin-0.8-linux-x64.json).
+Choose either model in the single **Model** dropdown. Previous Small Latest and
+Medium variants are omitted from this build. Historical ONNX exports remain in
+the source tree for earlier experiments. The postfilter remains removed.
+No Python, downloads or GPU are required during playback. PFFFT performs the
+1024-point transforms; r8brain handles other supported host sample rates.
+The TCN has 3,097,411 parameters, 1.92 seconds of causal history, and predicts
+real suppression gains while retaining input phase. Provenance and export
+checks are recorded in `Models/tcn_manifest.json` and
+`validation-output/fresh-tcn-final-20261030/`.
+
+The version stays **0.8.2**. Both choices retain common PDC of **3,584 samples
+at 48 kHz (74.67 ms)** for normal maximum host blocks. Larger advertised blocks
+increase scheduling PDC; other sample rates include resampler buffering. Only
+the selected model runs in steady playback; both run briefly during switching.
+For comparisons, select the model before restarting playback with the same
+preceding audio. The TCN needs up to 1.92 seconds to fill its full history.
+New presets round-trip the two-model choice. Existing mode automation now
+addresses Fresh Small / TCN Final. Older Best/Latest + Small/Medium
+presets migrate to Fresh Small; deleted model choices cannot be restored.
+The weights retain the previously accepted noncommercial training-data scope,
+including EARS. This local build is not a new strict-acceptance release.
 
 ## Comparing in the DAW
-
-Choose **Model: Small / Medium**, then **Checkpoint: Best / Latest**. All four
-have identical PDC: **3,584 samples at 48 kHz (74.67 ms)** for normal maximum host blocks. Larger advertised blocks
-increase PDC to cover worker scheduling; other rates include resampler buffering.
-The existing Best/Latest parameter keeps its automation mapping; older 0.8
-presets select Small when the Model parameter is absent. After switching,
-allow about 420 ms of processed audio for recurrent warmup and crossfade, then
-compare. Only the active model runs during steady playback; both briefly run
-while switching. For repeatable comparisons, select a mode and restart playback
-from the same point, allowing the same preceding speech context.
 
 - **Strength:** delayed original to cleaned audio, 0–100%.
 - **Clean level:** cleaned signal after Strength, default 0 dB.
@@ -88,7 +90,7 @@ usual JUCE dependencies (ALSA, X11 extensions, fontconfig):
 
 ```sh
 python3 scripts/fetch_dependencies.py
-# The four deployed FastEnhancer ONNX files are included in Models/.
+# Original FP32 and separate dynamic INT8 exports are included in Models/.
 # Training checkpoints and training audio are not in Git.
 cmake --preset linux-release-x64 -DDEREVERB_FASTENHANCER_PROTOTYPE=ON -DDEREVERB_INFERENCE_THREADS=1
 cmake --build --preset linux-release-x64 -j 6
@@ -98,10 +100,13 @@ ctest --preset linux-release-x64
 Use `macos-release-arm64` on this Mac. To stage the exact local exports instead
 of copying package assets, run `python3 scripts/prepare_fastenhancer_plugin.py`.
 It verifies pinned checkpoint identities and ONNX hashes. The model manifest is
-`Models/fastenhancer_manifest.json`. No training is performed during the build.
+`Models/fastenhancer_manifest.json`; `Models/fastenhancer_int8_manifest.json`
+records the quantized exports and their source hashes. To regenerate INT8 exports
+in the local development workspace, run `.venv-export/bin/python scripts/prepare_fastenhancer_int8.py`.
+No training is performed during the build.
 
 ```sh
-build/macos-release-arm64/DeReverbRender input.wav best.wav 257 0 1 3000
+build/macos-release-arm64/DeReverbRender input.wav best.wav 257 0 1 64000
 build/macos-release-arm64/DeReverbRender input.wav latest.wav 257 0 1 7750
 .venv/bin/python scripts/validate_fastenhancer_plugin.py
 .venv/bin/python scripts/check_exact_plugin_input.py
@@ -112,7 +117,7 @@ python3 scripts/package_macos.py
 ```
 
 Renderer arguments: input, output, block size, realtime (0/1), strength, model
-(3000/7750/36000/46750; legacy 2/8 also available), clean gain, reverb gain,
+(64000/7750/36000/46750; legacy 2/8 also available), clean gain, reverb gain,
 force independent stereo (0/1), inference threads (0 = build default). WAV
 output is trimmed for PDC and retains the input sample rate.
 
@@ -130,11 +135,13 @@ exercise the full processor/pause path with the `--render-input` option on
 
 The native frontend reproduces the author's periodic Hann, 1024-point centered
 STFT, reflected startup and window-square-normalized overlap-add. Small uses
-a 512-sample hop and three persistent GRU caches; Medium uses a 320-sample hop
-and four caches. Both retain context across ordinary hops. A buffered adapter
-aligns all four models to 1,536 samples of intrinsic latency plus 2,048 samples
+a 512-sample hop and three persistent GRU caches; TCN uses the same hop
+and 24 causal convolution caches. Both retain context across ordinary hops. A buffered adapter
+aligns both models to 1,536 samples of intrinsic latency plus 2,048 samples
 of worker allowance for normal host buffers. The native output is checked against the retained benchmark WAVs;
-KissFFT and PyTorch FFT differ slightly in FP32 rounding.
+PFFFT performs the native neural FFTs in FP32; the resampler uses double precision. Plans and aligned scratch buffers are prepared outside processing.
+DC/Nyquist packing and the existing inverse normalization are preserved; PFFFT
+and PyTorch FFT differ slightly in FP32 rounding.
 
 FastEnhancer by AHN Sung Hwan is MIT-licensed, source revision
 `85d98a689a85b956dec384f258b075859ca50263`. These are user-trained refinement
@@ -144,7 +151,7 @@ review the training-data licenses before publishing trained weights. No EARS
 evaluation audio is included in the plugin package.
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for FastEnhancer, ONNX
-Runtime, KissFFT, r8brain, legacy backends, and JUCE's separate AGPLv3/commercial
+Runtime, PFFFT, KissFFT (test reference), r8brain, legacy backends, and JUCE's separate AGPLv3/commercial
 terms. Validation results: `validation/fastenhancer-0.8-macos-arm64.json`.
 
 

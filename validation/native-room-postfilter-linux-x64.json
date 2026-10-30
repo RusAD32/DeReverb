@@ -1,0 +1,35 @@
+{
+  "model_step": 13000,
+  "postfilter": "D12-W2 -> selective-adaptive residual",
+  "default": "Off",
+  "plugin_sha256": "603e63a9650d5de959762672de7421d41c4aa001a64f16fa607b31fcc5b48a7a",
+  "latency_samples_48000": 6656,
+  "additional_latency_samples_48000": 3072,
+  "benchmark_cases": 96,
+  "pipeline_max_sample_difference": 2.384185791015625e-07,
+  "pipeline_max_rms_difference": 1.3540106969357311e-08,
+  "standalone_quantized_reference_max_difference": 4.854844883084297e-05,
+  "numerical_failures": [],
+  "checks": [
+    "Engine",
+    "Resampling",
+    "Processor: replay/reset, stems/bypass, model forks, block preparation, digital silence, postfilter switching and preset migration",
+    "VST3 factory/lifecycle",
+    "Native editor attachment and screenshot",
+    "257/4097 sample block partitions",
+    "96 full-context native-versus-Python renders"
+  ],
+  "realtime": {
+    "seconds": 4.17262,
+    "channels": 1,
+    "process_cpu_seconds": 0.319288,
+    "inference_threads": 1,
+    "sample_rate": 48000,
+    "latency_samples": 6656,
+    "tail_samples": 12800,
+    "cpu_load": 0.0721102,
+    "max_hop_ms": 2.91707,
+    "missed_hops": 0,
+    "dropped_hops": 0
+  }
+}

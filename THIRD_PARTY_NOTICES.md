@@ -8,10 +8,10 @@ Copyright (c) 2025 AHN Sung Hwan. MIT license.
 Source revision: `85d98a689a85b956dec384f258b075859ca50263`.
 Full license: `Licenses/FastEnhancer-MIT.txt`.
 The native C++ frontend adapts the author's periodic Hann STFT/ISTFT and
-explicit recurrent-cache inference contract. The two embedded ONNX exports
-contain user-trained refinement weights at steps 103000/128000. Exact source
-checkpoint and deployed graph SHA256 values are in
-`Models/fastenhancer_manifest.json`. Model training-data licenses remain
+explicit recurrent-cache inference contract. The current build embeds Fresh Small step 64000, with dynamic INT8 matrix weights
+and FP32 signal/state. Export SHA256 values are in `Models/fastenhancer_int8_manifest.json`.
+The other current model is the project's original causal TCN, trained to step 96000;
+its provenance is in `Models/tcn_manifest.json`. Model training-data licenses remain
 separate from the architecture's MIT license; this is a local comparison build.
 No training or evaluation audio is bundled.
 
@@ -21,7 +21,7 @@ DPDFNet by Daniel Rika, Nino Sapir and Ido Gus / Ceva Inc.
 <https://github.com/ceva-ip/DPDFNet>
 <https://huggingface.co/Ceva-IP/DPDFNet>
 
-The embedded `dpdfnet2_48khz_hr.onnx` and `dpdfnet8_48khz_hr.onnx` checkpoints are published under Apache-2.0.
+The historical `dpdfnet2_48khz_hr.onnx` and `dpdfnet8_48khz_hr.onnx` checkpoints are published under Apache-2.0. They are not embedded in the current Fresh Small / TCN build.
 The native backend and independent validation script adapt the upstream
 normalization-state initialization, Vorbis window, and streaming STFT/ISTFT
 procedure. The native implementation adds left startup padding and explicit
@@ -62,7 +62,7 @@ local copy of the VST3 client with kPrefetch mapped to non-realtime processing
 alongside kOffline, so unpaced host callbacks drain neural inference correctly.
 The original JUCE source and its copyright/license headers are retained.
 
-## r8brain-free-src and PFFFT double
+## r8brain-free-src and PFFFT
 
 Copyright (c) 2013-2026 Aleksey Vaneev. MIT license.
 <https://github.com/avaneev/r8brain-free-src>
@@ -70,7 +70,12 @@ Copyright (c) 2013-2026 Aleksey Vaneev. MIT license.
 Version 7.4, commit `26f847bf05853fa9e69a90c088c51a2ee46f3c97`, matching the
 PeakGuard implementation. DeReverb uses linear-phase conversion with a 3%
 transition band, 90 dB stopband attenuation and the bundled double-precision
-PFFFT backend. No change was made to the r8brain source.
+PFFFT backend. The same bundled PFFFT sources now provide float transforms for
+neural backends and double transforms for the room postfilter. Vendor source
+files remain unchanged. CMake generates a private double-only implementation
+header with floating-literal `f` suffixes removed: the bundled implementation's
+`#define float double` otherwise leaves those constants rounded to float precision.
+The generated header retains the original copyright/license notices.
 
 Sample rate converter designed by Aleksey Vaneev of Voxengo.
 
