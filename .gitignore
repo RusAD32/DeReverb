@@ -16,7 +16,16 @@ CMakeUserPresets.json
 
 !Models/fastenhancer_best_13000.onnx
 
-# Active two-model plugin assets
+# Active plugin model assets
 !Models/fastenhancer_best_64000.onnx
 !Models/fastenhancer_best_64000_int8_dynamic.onnx
 !Models/tcn_final_96000.onnx
+
+!Models/tcn_refined_12000.onnx
+
+!Models/lisen_refined_2500.onnx
+!Models/s3g_final_96000.onnx
+
+# Current two-model build (hash-pinned by selected_models.json)
+!Models/model_a_fast.onnx
+!Models/model_b_quality.onnx

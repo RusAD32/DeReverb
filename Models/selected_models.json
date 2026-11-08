@@ -1,0 +1,10 @@
+{
+  "a_fast": {
+    "file": "model_a_fast.onnx",
+    "sha256": "7916da52a23647796b6305c304dde21fb58446943c078d0cd428a3d98e32a588"
+  },
+  "b_quality": {
+    "file": "model_b_quality.onnx",
+    "sha256": "b1b079195faff4b8da68422c604009d14e97acc0ff00b80775fffb1461db386b"
+  }
+}

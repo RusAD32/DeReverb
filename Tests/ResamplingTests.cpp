@@ -208,6 +208,20 @@ void testSignalMeters()
 
 }
 
+void testExtraHeadroom()
+{
+    for (int rate : {44100, 48000, 96000})
+    {
+        dereverb::HostRateEngine normal(factory(),1,rate,false,32);
+        dereverb::HostRateEngine extra(factory(),1,rate,false,32,120.0);
+        require(extra.latencySamples()>normal.latencySamples(),"Extra headroom not reported to host");
+        Audio source(1,std::vector<float>(rate));source[0][rate/4]=.5f;
+        auto result=render(extra,source,true,0.f);
+        const int peak=static_cast<int>(std::max_element(result[0].begin(),result[0].end())-result[0].begin());
+        require(peak==rate/4+extra.latencySamples(),"Extra headroom broke resampled dry alignment");
+    }
+}
+
 int main()
 {
     try
@@ -216,6 +230,7 @@ int main()
                                44100, 44125, 48000, 64000, 88200, 96000, 128000,
                                176400, 192000, 352800, 384000 })
             for (const int channels : { 1, 2 }) testRate (rate, channels);
+        testExtraHeadroom();
         testSpectrum();
         testCleanAndRemoved();
         testSignalMeters();

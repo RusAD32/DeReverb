@@ -1,6 +1,6 @@
 #include "EnhancementBackend.h"
 
-#include <onnxruntime_cxx_api.h>
+#include "OnnxRuntime.h"
 #include "RealFFT.h"
 
 #include <algorithm>
@@ -18,7 +18,7 @@ namespace
 {
 Ort::Env& environment()
 {
-    static Ort::Env env (ORT_LOGGING_LEVEL_WARNING, "DeReverb");
+    static Ort::Env env = makeOnnxEnvironment (ORT_LOGGING_LEVEL_WARNING, "DeReverb");
     static const auto disabled = [&] { env.DisableTelemetryEvents(); return true; }();
     (void) disabled;
     return env;

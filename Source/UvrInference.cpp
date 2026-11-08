@@ -1,6 +1,6 @@
 #include "UvrInference.h"
 #include "UvrBackend.h"
-#include <onnxruntime_cxx_api.h>
+#include "OnnxRuntime.h"
 #if DEREVERB_UVR_OPENVINO
 #include <openvino/openvino.hpp>
 #endif
@@ -16,7 +16,7 @@ namespace
 constexpr int inputSize = 97344, outputSize = 19008;
 Ort::Env& environment()
 {
-    static Ort::Env env (ORT_LOGGING_LEVEL_WARNING, "DeReverb UVR");
+    static Ort::Env env = makeOnnxEnvironment (ORT_LOGGING_LEVEL_WARNING, "DeReverb UVR");
     static const auto disabled = [&] { env.DisableTelemetryEvents(); return true; }();
     (void) disabled;
     return env;

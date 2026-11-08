@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <numbers>
 #include <stdexcept>
 #include <vector>
@@ -14,13 +15,26 @@ namespace
 {
 constexpr int fftSize = 1024, hop = 512, bins = 513, blocks = 24, hidden = 312;
 using Caches = std::array<std::vector<float>, blocks>;
+#if defined(_WIN32)
+// Release OpenVINO before FreeLibrary enters DllMain's loader lock. Its Core
+// teardown may wait for worker threads, so it cannot be a DLL static destructor.
+// The aliasing model pointer keeps Core alive until the last backend/factory
+// releases the compiled model, with the model destroyed before Core.
+struct TcnRuntime
+{
+    ov::Core core;
+    ov::CompiledModel model;
+};
+#else
 ov::Core& core() { static ov::Core instance; return instance; }
+#endif
 class TcnBackend final : public EnhancementBackend
 {
 public:
-    TcnBackend (std::shared_ptr<ov::CompiledModel> shared, int step, SilenceTail tail)
+    TcnBackend (std::shared_ptr<ov::CompiledModel> shared, int step, SilenceTail tail, bool quantized)
         : network (std::move (shared)), request (network->create_infer_request()),
-          description { "TCN final step " + std::to_string (step) + " (OpenVINO FP32)", 48000, hop, hop, 4*hop, 2*hop },
+          description { "TCN refinement step " + std::to_string (step)
+                        + (quantized ? " (OpenVINO partial INT8)" : " (OpenVINO FP32)"), 48000, hop, hop, 4*hop, 2*hop },
           silenceTail (std::move (tail)), fft (fftSize)
     {
         description.handlesSilenceInternally = true;
@@ -45,6 +59,7 @@ public:
         }
         request.set_tensor("spec_in",ov::Tensor(ov::element::f32,spectrumShape,inputSpectrum.data()));
         request.set_tensor("spec_out",ov::Tensor(ov::element::f32,spectrumShape,outputSpectrum.data()));
+        for(int i=0;i<blocks;++i){request.set_tensor(inputNames[i],inputs[0][i]);request.set_tensor(outputNames[i],outputs[0][i]);}
         for (int i=0; i<fftSize; ++i) window[i]=static_cast<float>(.5-.5*std::cos(2*std::numbers::pi*i/fftSize));
         for (int i=0; i<hop; ++i) normalization[i]=window[i]*window[i]+window[i+hop]*window[i+hop];
         reset();
@@ -102,12 +117,8 @@ private:
         if (zero && tailFrames>0 && silentFrames>tailFrames) {time.fill(0);return;}
         fft.forward(time.data(),spectrum.data());
         for (int i=0; i<bins; ++i) {inputSpectrum[2*i]=spectrum[i].r;inputSpectrum[2*i+1]=spectrum[i].i;}
-        for (int i=0; i<blocks; ++i)
-        {
-            request.set_tensor(inputNames[i],inputs[current][i]);
-            request.set_tensor(outputNames[i],outputs[current][i]);
-        }
-        request.infer();current^=1;
+        request.infer();
+        for(int i=0;i<blocks;++i)std::copy(caches[1][i].begin(),caches[1][i].end(),caches[0][i].begin());
         for (int i=0; i<bins; ++i) {spectrum[i].r=outputSpectrum[2*i];spectrum[i].i=outputSpectrum[2*i+1];}
         fft.inverse(spectrum.data(),time.data());
     }
@@ -126,14 +137,31 @@ private:
     int current=0;int64_t silentFrames=0;bool started=false,primed=false;
 };
 }
-FastEnhancerFactory makeTcnFactory(const void* model,std::size_t bytes,int step,int threads,SilenceTail tail)
+FastEnhancerFactory makeTcnFactory(const void* model,std::size_t bytes,int step,int threads,SilenceTail tail,
+                                  const void* weights,std::size_t weightBytes)
 {
     if (threads==0) threads=defaultInferenceThreads();
     if (threads!=1 && threads!=2 && threads!=4) throw std::runtime_error("Invalid TCN inference thread count");
-    auto graph=core().read_model(std::string(static_cast<const char*>(model),bytes),ov::Tensor{});
-    auto compiled=std::make_shared<ov::CompiledModel>(core().compile_model(graph,"CPU",
+    const bool quantized=weights!=nullptr;
+    if (quantized != (weightBytes>0)) throw std::runtime_error("TCN IR requires nonempty weights");
+    ov::Tensor packedWeights;
+    if (quantized)
+    {
+        packedWeights=ov::Tensor(ov::element::u8,ov::Shape{weightBytes});
+        std::memcpy(packedWeights.data(),weights,weightBytes);
+    }
+#if defined(_WIN32)
+    auto runtime=std::make_shared<TcnRuntime>();
+    auto& inferenceCore=runtime->core;
+    auto compiled=std::shared_ptr<ov::CompiledModel>(runtime,&runtime->model);
+#else
+    auto& inferenceCore=core();
+    auto compiled=std::make_shared<ov::CompiledModel>();
+#endif
+    auto graph=inferenceCore.read_model(std::string(static_cast<const char*>(model),bytes),packedWeights);
+    *compiled=inferenceCore.compile_model(graph,"CPU",
         ov::hint::performance_mode(ov::hint::PerformanceMode::LATENCY),ov::num_streams(1),
-        ov::inference_num_threads(threads),ov::hint::inference_precision(ov::element::f32),ov::hint::enable_cpu_pinning(false)));
-    return [compiled=std::move(compiled),step,tail=std::move(tail)] {return std::make_unique<TcnBackend>(compiled,step,tail);};
+        ov::inference_num_threads(threads),ov::hint::inference_precision(ov::element::f32),ov::hint::enable_cpu_pinning(false));
+    return [compiled=std::move(compiled),step,tail=std::move(tail),quantized] {return std::make_unique<TcnBackend>(compiled,step,tail,quantized);};
 }
 }

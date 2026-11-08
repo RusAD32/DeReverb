@@ -33,9 +33,14 @@ int main (int argc, char** argv)
         juce::Slider *clean = nullptr, *reverb = nullptr;
         juce::ToggleButton *cleanEnable = nullptr, *reverbEnable = nullptr;
         juce::ComboBox* model = nullptr;
+        juce::Label *warningText = nullptr, *warningLamp = nullptr;
+        juce::TextButton* safeMode = nullptr;
         int dials = 0, buttons = 0, combos = 0, meters = 0;
         for (auto* component : editor->getChildren())
         {
+            if (component->getName() == "Processing overload warning") warningText = dynamic_cast<juce::Label*> (component);
+            if (component->getName() == "Processing overload indicator") warningLamp = dynamic_cast<juce::Label*> (component);
+            if (component->getName() == "Safe mode") safeMode = dynamic_cast<juce::TextButton*> (component);
             if (component->getName() == "Input level" || component->getName() == "Clean level meter"
                 || component->getName() == "Reverb level meter") ++meters;
             if (auto* slider = dynamic_cast<juce::Slider*> (component))
@@ -55,6 +60,15 @@ int main (int argc, char** argv)
         require (dials == 2 && buttons == 2 && combos == 1 && clean && reverb && cleanEnable && reverbEnable && model,
                  "Editor must contain just two level dials, two Enable buttons and one selector");
         require (meters == 3, "Expected input, clean and removed-signal meters");
+        require (safeMode && ! safeMode->getToggleState(), "Safe mode control must default off");
+        safeMode->setToggleState (true, juce::sendNotificationSync);
+        require (get (p, "safeMode") == 1.f, "Safe mode control did not reach its saved parameter");
+        set (p, "safeMode", 0.f);
+        require (! safeMode->getToggleState(), "Safe mode state did not update its control");
+        require (warningText && warningLamp && ! warningText->isVisible() && ! warningLamp->isVisible(),
+                 "Load warning should exist and be hidden before any missed deadlines");
+        require (warningText->getText().contains ("Plugin cannot keep up") && warningText->getText().contains ("Possibly high CPU load"),
+                 "Load warning must explain what happened and its possible cause");
         for (auto* slider : { clean, reverb })
         {
             require (slider->getSliderStyle() == juce::Slider::RotaryHorizontalVerticalDrag, "Expected rotary level dial");
@@ -69,13 +83,19 @@ int main (int argc, char** argv)
         auto* level = p.parameters.getParameter ("cleanLevel");
         require (level->convertFrom0to1 (level->getValueForText (juce::String::fromUTF8 ("−∞"))) == -60,
                  "Infinity text must parse as mute");
-        require (model->getNumItems() == 2 && model->getItemText (0) == "Model A" && model->getItemText (1) == "Model B", "Model names/order must be anonymous A/B");
-        model->setSelectedId (2, juce::sendNotificationSync);
-        require (get (p, "mode") == 1, "Model A must retain internal TCN index 1");
-        model->setSelectedId (1, juce::sendNotificationSync);
-        require (get (p, "mode") == 0, "Model B must retain internal FastEnhancer index 0");
-        set (p, "mode", 1);
-        require (model->getSelectedId() == 2, "Host model automation did not update editor");
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+        require (model->getSelectedId() == 2 && get (p, "mode") == 1.f, "Editor must initially select Fast");
+        require(model->getNumItems()==2 && model->getItemText(0)=="Model A (Fast)" && model->getItemText(1)=="Model B (Quality)","Current model labels/order changed");
+        model->setSelectedId(2,juce::sendNotificationSync);
+        require(get(p,"mode")==1 && p.parameters.getParameter("mode")->getValue()==1.f,"Model A endpoint changed");
+        model->setSelectedId(1,juce::sendNotificationSync);
+        require(get(p,"mode")==0,"Model B endpoint changed");
+        p.parameters.getParameter("mode")->setValueNotifyingHost(1.f);
+        require(model->getSelectedId()==2,"Model A automation did not update editor");
+#else
+        model->setSelectedId(2,juce::sendNotificationSync);
+        require(get(p,"mode")==1,"Model A selection failed");
+#endif
         reverb->setValue (-9, juce::sendNotificationSync);
         reverbEnable->setToggleState (true, juce::sendNotificationSync);
         cleanEnable->setToggleState (false, juce::sendNotificationSync);
@@ -90,7 +110,7 @@ int main (int argc, char** argv)
         p.getStateInformation (saved);
         DeReverbProcessor resumed;
         resumed.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
-        require (get (resumed, "mode") == 1 && get (resumed, "cleanEnabled") == 1 && get (resumed, "reverbEnabled") == 0
+        require (get (resumed, "mode") == get(p,"mode") && get (resumed, "cleanEnabled") == 1 && get (resumed, "reverbEnabled") == 0
                  && get (resumed, "cleanLevel") == 0 && get (resumed, "reverbLevel") == 0, "New controls did not round-trip");
         auto legacy = p.parameters.copyState();
         for (const auto* id : { "cleanEnabled", "reverbEnabled" }) legacy.removeChild (legacy.getChildWithProperty ("id", id), nullptr);

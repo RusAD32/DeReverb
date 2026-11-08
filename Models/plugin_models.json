@@ -1,24 +1,39 @@
 {
+  "version": "0.9.0",
+  "model_set_version": 3,
   "models": [
     {
-      "selection": 0,
-      "name": "Fresh Small",
-      "step": 64000,
-      "file": "fastenhancer_best_64000_int8_dynamic.onnx",
-      "sha256": "14241fc1ce00da8ce26c11c56339e2557467c245d0091d879a9a53a08992e720",
-      "runtime": "ONNX Runtime dynamic INT8"
+      "label": "Model A (Fast)",
+      "parameter_choice_index": 1,
+      "file": "model_a_fast.onnx",
+      "sha256": "7916da52a23647796b6305c304dde21fb58446943c078d0cd428a3d98e32a588",
+      "runtime": "OpenVINO CPU on Linux/Windows; ONNX Runtime CPU on macOS",
+      "internal_hop": 1024,
+      "hidden_channels": 288,
+      "default": true
     },
     {
-      "selection": 1,
-      "name": "TCN Final",
-      "step": 96000,
-      "file": "tcn_final_96000.onnx",
-      "sha256": "713bd4a9319c4578763ee8651f36166568329d9b32a0ec73b927477d25d5732c",
-      "runtime": "OpenVINO CPU FP32",
-      "checkpoint_sha256": "da783bec6bffdbd03328eeb68de8eeddcc9b3c1a4b5e2d43a7983db35c727927"
+      "label": "Model B (Quality)",
+      "parameter_choice_index": 0,
+      "file": "model_b_quality.onnx",
+      "sha256": "b1b079195faff4b8da68422c604009d14e97acc0ff00b80775fffb1461db386b",
+      "runtime": "OpenVINO CPU on Linux/Windows; ONNX Runtime CPU on macOS",
+      "internal_hop": 512,
+      "hidden_channels": 384,
+      "default": false
     }
   ],
-  "version": "0.8.2",
+  "host_model_order": [
+    "Model B (Quality)",
+    "Model A (Fast)"
+  ],
+  "default_model": "Model A (Fast)",
   "postfilter": false,
-  "latency_samples_48000": 3584
+  "latency_samples_48000": 5632,
+  "safe_mode": {
+    "default": false,
+    "scheduling_reserve_ms": 256,
+    "latency_samples_48000": 15872
+  },
+  "source_manifest": "selected_models.json"
 }

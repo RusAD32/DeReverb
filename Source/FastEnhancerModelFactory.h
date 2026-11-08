@@ -1,6 +1,6 @@
 #pragma once
 #include "FastEnhancerBackend.h"
-#include "TcnBackend.h"
+#include "NewTcnBackend.h"
 #include "SelectableBackend.h"
 #include <DeReverbFastModel.h>
 #include <array>
@@ -11,19 +11,23 @@ inline FastEnhancerFactory makeEmbeddedFastEnhancerModelFactory(int mode,int thr
 {
     FastEnhancerFactory core;
     if (mode==0)
-    {
-#if DEREVERB_FASTENHANCER_INT8
-        core=makeFastEnhancerFactory(DeReverbFastModel::fastenhancer_best_64000_int8_dynamic_onnx,
-            DeReverbFastModel::fastenhancer_best_64000_int8_dynamic_onnxSize,64000,threads,tail);
+#if defined(__APPLE__)
+        core=makeNewTcnFactory(DeReverbFastModel::model_b_quality_onnx,
+            DeReverbFastModel::model_b_quality_onnxSize,false,"Model B (Quality), 95k ORT INT8",512,384,threads,tail);
 #else
-        core=makeFastEnhancerFactory(DeReverbFastModel::fastenhancer_best_64000_onnx,
-            DeReverbFastModel::fastenhancer_best_64000_onnxSize,64000,threads,tail);
+        core=makeNewTcnFactory(DeReverbFastModel::model_b_quality_onnx,
+            DeReverbFastModel::model_b_quality_onnxSize,true,"Model B (Quality), 95k OpenVINO INT8",512,384,threads,tail);
 #endif
-    }
     else if (mode==1)
-        core=makeTcnFactory(DeReverbFastModel::tcn_final_96000_onnx,DeReverbFastModel::tcn_final_96000_onnxSize,96000,threads,tail);
-    else throw std::runtime_error("Unknown model: expected Fresh Small or final TCN");
-    return [core=std::move(core)] {return makeAlignedFastEnhancer(core());};
+#if defined(__APPLE__)
+        core=makeNewTcnFactory(DeReverbFastModel::model_a_fast_onnx,
+            DeReverbFastModel::model_a_fast_onnxSize,false,"Model A (Fast), 130k pruned 1024-hop ORT INT8",1024,288,threads,tail);
+#else
+        core=makeNewTcnFactory(DeReverbFastModel::model_a_fast_onnx,
+            DeReverbFastModel::model_a_fast_onnxSize,true,"Model A (Fast), 130k pruned 1024-hop OpenVINO INT8",1024,288,threads,tail);
+#endif
+    else throw std::runtime_error("Unknown model: expected Model B or Model A");
+    return core;
 }
 inline std::unique_ptr<EnhancementBackend> makeEmbeddedFastEnhancerModel(int mode,int threads=0,SilenceTail tail={})
 {return makeEmbeddedFastEnhancerModelFactory(mode,threads,std::move(tail))();}

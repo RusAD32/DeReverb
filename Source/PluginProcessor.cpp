@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include <cmath>
+#include <cstdlib>
 #if !DEREVERB_FASTENHANCER_PROTOTYPE
 #include <DeReverbModel.h>
 #endif
@@ -46,8 +47,79 @@ DeReverbProcessor::DeReverbProcessor()
     reverbLevel = parameters.getRawParameterValue ("reverbLevel");
     cleanEnabled = parameters.getRawParameterValue ("cleanEnabled");
     reverbEnabled = parameters.getRawParameterValue ("reverbEnabled");
+    safeMode = parameters.getRawParameterValue ("safeMode");
+    if (const auto* flag = std::getenv ("DEREVERB_DEBUG_LOG"))
+        if (juce::String (flag) == "1") setDebugLogging (true);
+    // Non-automatable configuration may also arrive through restored state
+    // with no editor open. Never rebuild or post GUI messages from audio.
+    startTimerHz (10);
 }
-DeReverbProcessor::~DeReverbProcessor() { releaseResources(); }
+DeReverbProcessor::~DeReverbProcessor() { stopTimer(); releaseResources(); }
+
+void DeReverbProcessor::timerCallback()
+{
+    if (ready.load() && (safeMode->load() >= 0.5f) != preparedSafeMode.load())
+        applyProcessingOptions();
+}
+
+void DeReverbProcessor::applyProcessingOptions()
+{
+    if ((safeMode->load() >= 0.5f) == preparedSafeMode.load()) return;
+    const auto previouslySuspended = isSuspended();
+    // JUCE synchronizes this flag with its callback lock. Release that lock
+    // before model construction: suspended host callbacks must keep returning.
+    suspendProcessing (true);
+    struct Resume
+    {
+        DeReverbProcessor& processor; bool previous;
+        ~Resume() { processor.suspendProcessing (previous); }
+    } resume { *this, previouslySuspended };
+    const std::lock_guard lock (lifecycleMutex);
+    if (engine && (safeMode->load() >= 0.5f) != preparedSafeMode.load())
+        prepareEngine (preparedSampleRate, preparedBlockSize);
+}
+
+bool DeReverbProcessor::setDebugLogging (bool enabled)
+{
+    if (! enabled) { debugLog.stop(); return true; }
+    if (debugLog.isEnabled()) return true;
+    const auto directory = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+                               .getChildFile ("DeReverbLogs");
+    if (directory.createDirectory().failed()) return false;
+    debugLogFile = directory.getChildFile ("DeReverb-" + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S")
+                                          + "-" + juce::Uuid().toString() + ".jsonl");
+    return debugLog.start (std::filesystem::u8path (debugLogFile.getFullPathName().toStdString()),
+                           JucePlugin_VersionString);
+}
+
+void DeReverbProcessor::captureDebug (const juce::AudioBuffer<float>& audio,
+    const dereverb::SignalPeaks& peaks, bool bypassed, std::chrono::steady_clock::time_point begin) noexcept
+{
+    dereverb::RealtimeDebugLog::Snapshot s;
+    s.callback = ++debugCallbacks;
+    debugSamples += static_cast<uint64_t> (audio.getNumSamples()); s.samples = debugSamples;
+    s.block = audio.getNumSamples(); s.channels = audio.getNumChannels(); s.rate = preparedSampleRate;
+    s.schedulingMs = preparedSchedulingMs;
+    s.offline = isNonRealtime(); s.bypassed = bypassed;
+    s.cleanEnabled = cleanEnabled->load() >= 0.5f; s.reverbEnabled = reverbEnabled->load() >= 0.5f;
+    s.cleanDb = cleanLevel->load(); s.reverbDb = reverbLevel->load(); s.outputDb = output->load();
+    s.strength = strength->load(); s.model = static_cast<int> (mode->load()); s.resets = debugResets.load();
+    s.hostSample = expectedHostSample.value_or (-1); s.inputPeak = peaks.input;
+    for (int ch = 0; ch < audio.getNumChannels(); ++ch)
+        for (int i = 0; i < audio.getNumSamples(); ++i)
+            if (const auto v = audio.getSample (ch, i); std::isfinite (v))
+                s.outputPeak = std::max (s.outputPeak, std::abs (v));
+    if (engine)
+    {
+        s.late = engine->missedDeadlines(); s.dropped = engine->droppedInputs();
+        s.inferenceLoad = engine->cpuLoad(); s.maxHopMs = engine->maxHopMilliseconds();
+        s.latency = engine->latencySamples();
+    }
+    const auto now = std::chrono::steady_clock::now();
+    s.callbackMs = std::chrono::duration<double, std::milli> (now - begin).count();
+    s.steadyMs = std::chrono::duration<double, std::milli> (now.time_since_epoch()).count();
+    debugLog.submit (s);
+}
 
 auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::ParameterLayout
 {
@@ -59,7 +131,7 @@ auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::
     result.add (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { "mode", 1 }, "Model",
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-        juce::StringArray { "Model B", "Model A" }, 1));
+        juce::StringArray { "Model B (Quality)", "Model A (Fast)" }, 1));
 #elif DEREVERB_UVR_PROTOTYPE
         juce::StringArray { "Model B", "Model A" }, 0));
 #else
@@ -90,6 +162,9 @@ auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::
         juce::ParameterID { "cleanEnabled", 1 }, "Clean Enable", true));
     result.add (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { "reverbEnabled", 1 }, "Reverb Enable", false));
+    result.add (std::make_unique<juce::AudioParameterBool> (
+        juce::ParameterID { "safeMode", 1 }, "Safe mode", false,
+        juce::AudioParameterBoolAttributes().withAutomatable (false)));
     return result;
 }
 
@@ -103,23 +178,40 @@ bool DeReverbProcessor::isBusesLayoutSupported (const BusesLayout& b) const
 
 void DeReverbProcessor::prepareToPlay (double rate, int blockSize)
 {
-    levelMeters.reset();
     const std::lock_guard lock (lifecycleMutex);
+    prepareEngine (rate, blockSize);
+}
+
+void DeReverbProcessor::prepareEngine (double rate, int blockSize)
+{
+    debugResets.fetch_add (1, std::memory_order_relaxed);
+    levelMeters.reset();
     ready.store (false);
     engine.reset();
+    processingWarning.reset();
     preparationError.clear();
     preparedSampleRate = rate;
     preparedBlockSize = blockSize;
+    const bool useSafeMode = safeMode->load() >= 0.5f;
+    preparedSafeMode.store (useSafeMode);
+    preparedSchedulingMs = useSafeMode ? 256.0 : 0.0;
+    if (const auto* value = std::getenv ("DEREVERB_SCHEDULING_MS"))
+    {
+        char* end = nullptr;
+        const auto ms = std::strtod (value, &end);
+        if (end != value && *end == '\0' && std::isfinite (ms) && ms >= 0 && ms <= 500)
+            preparedSchedulingMs = std::max (preparedSchedulingMs, ms);
+    }
     expectedHostSample.reset();
     wasTransportRunning = false;
     silentInputSamples = 0;
     silenceSuspended.store (false);
     silenceDrainSamples = 0;
     hostSilenceDrained = false;
-    setLatencySamples (0);
     reportedTailSeconds.store (0);
     if (! dereverb::HostRateEngine::supportsSampleRate (rate))
     {
+        setLatencySamples (0);
         preparationError = "Unsupported session rate. Use a standard rate from 8 to 384 kHz. Audio is passing through unchanged.";
         return;
     }
@@ -127,7 +219,7 @@ void DeReverbProcessor::prepareToPlay (double rate, int blockSize)
     {
 #if DEREVERB_FASTENHANCER_PROTOTYPE
         auto factory = dereverb::makeEmbeddedFastEnhancerFactory (
-            [this] { return static_cast<int> (mode->load()); }, 0,
+            [this] { return static_cast<int>(mode->load()); }, 0,
             [this] { return static_cast<int> (silenceMode->load()) * 1000; });
 #else
         dereverb::StreamingEngine::Factory factory = [this]
@@ -144,7 +236,8 @@ void DeReverbProcessor::prepareToPlay (double rate, int blockSize)
 #endif
         };
 #endif
-        engine = std::make_unique<dereverb::HostRateEngine> (std::move (factory), getTotalNumInputChannels(), rate, true, blockSize);
+        engine = std::make_unique<dereverb::HostRateEngine> (std::move (factory), getTotalNumInputChannels(), rate,
+                                                           true, blockSize, preparedSchedulingMs);
         setLatencySamples (engine->latencySamples());
         // Keep a stable maximum tail across parameter changes. This covers
         // either pause choice even if a host caches getTailLengthSeconds().
@@ -156,6 +249,7 @@ void DeReverbProcessor::prepareToPlay (double rate, int blockSize)
     catch (const std::exception& e)
     {
         engine.reset();
+        setLatencySamples (0);
         preparationError = "Model unavailable: " + juce::String (e.what()) + ". Audio is passing through unchanged.";
     }
 }
@@ -170,6 +264,7 @@ void DeReverbProcessor::releaseResources()
 
 void DeReverbProcessor::reset()
 {
+    debugResets.fetch_add (1, std::memory_order_relaxed);
     levelMeters.reset();
     // Audio-side buffers reset on the next callback; model state resets on its
     // worker. Epoch tags reject queued results from the previous transport.
@@ -184,7 +279,15 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
 {
     juce::ScopedNoDenormals noDenormals;
     dereverb::SignalPeaks peaks;
-    auto* capture = levelMeters.isActive() ? &peaks : nullptr;
+    const auto logging = debugLog.isEnabled();
+    const auto debugBegin = logging ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point {};
+    auto* capture = levelMeters.isActive() || logging ? &peaks : nullptr;
+    struct CaptureDebug
+    {
+        DeReverbProcessor* owner; const juce::AudioBuffer<float>& audio;
+        const dereverb::SignalPeaks& peaks; bool bypassed; std::chrono::steady_clock::time_point begin;
+        ~CaptureDebug() { if (owner) owner->captureDebug (audio, peaks, bypassed, begin); }
+    } captureDebug { logging ? this : nullptr, audio, peaks, bypassed, debugBegin };
     struct PublishPeaks
     {
         dereverb::SignalMeters& meters;
@@ -214,6 +317,7 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
                 }
                 if (needsReset && engine)
                 {
+                    debugResets.fetch_add (1, std::memory_order_relaxed);
                     engine->requestReset();
                     silentInputSamples = 0;
                     silenceSuspended.store (false);
@@ -247,6 +351,7 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
                              ? juce::Decibels::decibelsToGain (cleanLevel->load(), -60.0f) : 0.0f),
                          bypassed ? 0.0f : (reverbEnabled->load() >= 0.5f
                              ? juce::Decibels::decibelsToGain (reverbLevel->load(), -60.0f) : 0.0f), capture);
+        processingWarning.observe (engine->missedDeadlines(), engine->droppedInputs(), ! isNonRealtime());
     };
     if (engine->backendInfo().handlesSilenceInternally)
     {
@@ -346,7 +451,7 @@ juce::String DeReverbProcessor::statusText() const
 void DeReverbProcessor::getStateInformation (juce::MemoryBlock& data)
 {
     auto state = parameters.copyState();
-    state.setProperty ("modelSetVersion", 1, nullptr);
+    state.setProperty ("modelSetVersion", 3, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, data);
 }
 void DeReverbProcessor::setStateInformation (const void* data, int bytes)
@@ -359,6 +464,7 @@ void DeReverbProcessor::setStateInformation (const void* data, int bytes)
         for (const auto defaultValue : { std::pair { "cleanLevel", 0.0f },
                                          std::pair { "reverbLevel", -60.0f },
                                          std::pair { "mode", 0.0f },
+                                         std::pair { "safeMode", 0.0f },
                                          std::pair { "silenceMode", 2.0f } })
             if (! state.getChildWithProperty ("id", defaultValue.first).isValid())
             {
@@ -385,15 +491,26 @@ void DeReverbProcessor::setStateInformation (const void* data, int bytes)
                                static_cast<float> (level.getProperty ("value"))), nullptr);
         }
         // Old Best/Latest + Small/Medium presets predate the new two-model set.
-        // Restore them to Fresh Small, rather than silently choosing a new TCN.
+        // Restore them to Model B; keep the legacy choice mapping.
         if (!state.hasProperty("modelSetVersion"))
         {
             auto selection=state.getChildWithProperty("id","mode");
             selection.setProperty("value",0.f,nullptr);
         }
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+        else if (static_cast<int>(state.getProperty("modelSetVersion")) < 3)
+        {
+            auto selection=state.getChildWithProperty("id","mode");
+            const int previous=juce::roundToInt(static_cast<float>(selection.getProperty("value")));
+            // Version 2: B=0, C=1, A=2. Version 1: B=0, A=1.
+            const int version=static_cast<int>(state.getProperty("modelSetVersion"));
+            selection.setProperty("value",version<2 ? (previous==1 ? 1.f : 0.f)
+                                                  : (previous==2 ? 1.f : 0.f),nullptr);
+        }
+#endif
         const auto oldSize=state.getChildWithProperty("id","modelSize");
         if (oldSize.isValid()) state.removeChild(oldSize,nullptr);
-        state.setProperty("modelSetVersion",1,nullptr);
+        state.setProperty("modelSetVersion",3,nullptr);
         const auto retired = state.getChildWithProperty ("id", "roomPostFilter");
         if (retired.isValid()) state.removeChild (retired, nullptr);
         parameters.replaceState (state);

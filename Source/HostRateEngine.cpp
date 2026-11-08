@@ -88,7 +88,8 @@ struct Channel
 
 struct HostRateEngine::Impl
 {
-    Impl (StreamingEngine::Factory factory, int channels, double rate, bool startWorker, int maximumHostBlockSamples)
+    Impl (StreamingEngine::Factory factory, int channels, double rate, bool startWorker, int maximumHostBlockSamples,
+          double minimumSchedulingMs)
         : hostRate (rate)
     {
         if (! supportsSampleRate (rate))
@@ -96,6 +97,9 @@ struct HostRateEngine::Impl
         // Inspect one backend before preparing host/model burst accounting.
         auto firstBackend = factory();
         modelRate = firstBackend->info().sampleRate;
+        if (! std::isfinite (minimumSchedulingMs) || minimumSchedulingMs < 0 || minimumSchedulingMs > 500)
+            throw std::runtime_error ("Scheduling headroom must be between 0 and 500 ms");
+        const auto minimumSchedulingSamples = static_cast<int> (std::ceil (minimumSchedulingMs * modelRate / 1000.0));
         const auto makeEngine = [&] (int maximumModelBurst)
         {
             // StreamingEngine consumes the factory synchronously during construction.
@@ -104,7 +108,8 @@ struct HostRateEngine::Impl
                 if (firstBackend) return std::move (firstBackend);
                 return factory();
             };
-            engine = std::make_unique<StreamingEngine> (preparedFactory, channels, startWorker, maximumModelBurst);
+            engine = std::make_unique<StreamingEngine> (preparedFactory, channels, startWorker, maximumModelBurst,
+                                                       minimumSchedulingSamples);
         };
         if (static_cast<int> (rate) == modelRate)
         {
@@ -286,8 +291,9 @@ bool HostRateEngine::supportsSampleRate (double rate) noexcept
     return std::isfinite (rate) && rate >= 8000 && rate <= 384000
         && std::floor (rate) == rate && static_cast<int> (rate) % 25 == 0;
 }
-HostRateEngine::HostRateEngine (StreamingEngine::Factory f, int channels, double rate, bool worker, int maximumBlock)
-    : impl (std::make_unique<Impl> (std::move (f), channels, rate, worker, maximumBlock)) {}
+HostRateEngine::HostRateEngine (StreamingEngine::Factory f, int channels, double rate, bool worker, int maximumBlock,
+                              double minimumSchedulingMs)
+    : impl (std::make_unique<Impl> (std::move (f), channels, rate, worker, maximumBlock, minimumSchedulingMs)) {}
 HostRateEngine::~HostRateEngine() = default;
 void HostRateEngine::process (float* const* audio, int n, float mix, float gain, bool offline, float cleanLevel, float reverbLevel,
                              SignalPeaks* peaks) noexcept

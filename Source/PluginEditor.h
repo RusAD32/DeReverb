@@ -8,6 +8,7 @@ public:
     ~DeReverbEditor() override;
     void paint (juce::Graphics&) override;
     void resized() override;
+    void parentHierarchyChanged() override;
 
 private:
     struct LookAndFeel;
@@ -15,6 +16,7 @@ private:
     void timerCallback() override;
     void configureDial (juce::Slider&, juce::Label&, const juce::String&);
     void updateStemAppearance();
+    void updateProcessingWarning();
     DeReverbProcessor& owner;
     std::unique_ptr<LookAndFeel> theme;
     std::unique_ptr<juce::Drawable> logo;
@@ -23,10 +25,14 @@ private:
     juce::Label cleanLabel, reverbLabel, modelLabel;
     juce::ToggleButton cleanEnable { "Enable" }, reverbEnable { "Enable" };
     juce::ComboBox model;
+    juce::TextButton debugEnable { "Debug log" }, showDebugLog { "Show log" };
+    juce::TextButton safeMode { "Safe mode" };
+    juce::Label warningLamp, warningText;
     std::unique_ptr<LevelMeter> inputMeter, cleanMeter, reverbMeter;
     double lastMeterUpdate = 0;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> cleanAttachment, reverbAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> cleanEnableAttachment, reverbEnableAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> safeModeAttachment;
     std::unique_ptr<juce::ParameterAttachment> modelAttachment;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DeReverbEditor)
 };

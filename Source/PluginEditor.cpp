@@ -1,6 +1,12 @@
 #include "PluginEditor.h"
 #include <DeReverbArtwork.h>
 #include <cmath>
+#if JUCE_WINDOWS
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
+ #include <windows.h>
+#endif
 
 namespace
 {
@@ -224,10 +230,8 @@ DeReverbEditor::DeReverbEditor (DeReverbProcessor& p)
     modelLabel.setColour (juce::Label::textColourId, secondary);
     modelLabel.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (modelLabel);
-    // Internal values remain 0=FastEnhancer, 1=TCN for existing sessions.
-    // Item IDs map directly to those values; visual order is independently A/B.
-    model.addItem ("Model A", 2);
-    model.addItem ("Model B", 1);
+    model.addItem ("Model A (Fast)", 2);
+    model.addItem ("Model B (Quality)", 1);
     model.setName ("Model");
     model.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (model);
@@ -235,6 +239,43 @@ DeReverbEditor::DeReverbEditor (DeReverbProcessor& p)
         [this] (float value) { model.setSelectedId (juce::roundToInt (value) + 1, juce::dontSendNotification); }, nullptr);
     model.onChange = [this] { modelAttachment->setValueAsCompleteGesture (static_cast<float> (model.getSelectedId() - 1)); };
     modelAttachment->sendInitialUpdate();
+    debugEnable.setClickingTogglesState (true);
+    debugEnable.setToggleState (owner.isDebugLogging(), juce::dontSendNotification);
+    debugEnable.setTooltip ("Record control changes, late inference results and callback timing. No audio is recorded.");
+    debugEnable.onClick = [this]
+    {
+        if (! owner.setDebugLogging (debugEnable.getToggleState()))
+        {
+            debugEnable.setToggleState (false, juce::dontSendNotification);
+            debugEnable.setTooltip ("Could not create a debug log in Documents/DeReverbLogs.");
+        }
+        showDebugLog.setEnabled (owner.getDebugLogFile().existsAsFile());
+    };
+    showDebugLog.onClick = [this] { owner.getDebugLogFile().revealToUser(); };
+    showDebugLog.setEnabled (owner.getDebugLogFile().existsAsFile());
+    addAndMakeVisible (debugEnable); addAndMakeVisible (showDebugLog);
+    safeMode.setName ("Safe mode");
+    safeMode.setClickingTogglesState (true);
+    safeMode.setTooltip ("Keep a 256 ms processing reserve to tolerate short inference stalls. Adds latency (about 331 ms total at 48 kHz). Change with playback stopped: processing briefly pauses while buffers are rebuilt. Does not prevent audio-device overloads.");
+    safeModeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.parameters, "safeMode", safeMode);
+    safeMode.onClick = [this] { owner.applyProcessingOptions(); };
+    addAndMakeVisible (safeMode);
+    warningLamp.setName ("Processing overload indicator");
+    warningLamp.setText (juce::String::fromUTF8 ("●"), juce::dontSendNotification);
+    warningLamp.setFont (juce::FontOptions { 18.0f });
+    warningLamp.setColour (juce::Label::textColourId, juce::Colour::fromRGB (255, 70, 70));
+    warningLamp.setJustificationType (juce::Justification::centred);
+    warningText.setName ("Processing overload warning");
+    warningText.setText ("Plugin cannot keep up\nPossibly high CPU load", juce::dontSendNotification);
+    warningText.setFont (juce::FontOptions { 12.0f, juce::Font::bold });
+    warningText.setColour (juce::Label::textColourId, juce::Colour::fromRGB (255, 145, 145));
+    warningText.setJustificationType (juce::Justification::centredLeft);
+    for (auto* label : { &warningLamp, &warningText })
+    {
+        label->setTooltip ("A processing deadline was missed or audio input was dropped. Try reducing FX load or increasing the audio buffer. The bulb holds for 2 seconds; this message holds for 30 seconds after the last failure.");
+        addChildComponent (*label);
+    }
+    updateProcessingWarning();
     updateStemAppearance();
     inputMeter = std::make_unique<LevelMeter> (true, secondary);
     cleanMeter = std::make_unique<LevelMeter> (false, juce::Colour::fromRGB (132, 226, 44));
@@ -259,8 +300,26 @@ DeReverbEditor::~DeReverbEditor()
     setLookAndFeel (nullptr);
 }
 
+void DeReverbEditor::parentHierarchyChanged()
+{
+#if JUCE_WINDOWS
+    // JUCE 8 defaults to Direct2D. Wine's implementation can corrupt clipped
+    // paths and gradients; select the software backend once the host attaches
+    // the editor to a native peer. Native Windows keeps its default renderer.
+    const auto ntdll = GetModuleHandleW (L"ntdll.dll");
+    if (ntdll != nullptr && GetProcAddress (ntdll, "wine_get_version") != nullptr)
+        if (auto* peer = getPeer())
+        {
+            const auto software = peer->getAvailableRenderingEngines().indexOf ("Software Renderer");
+            if (software >= 0 && peer->getCurrentRenderingEngine() != software)
+                peer->setCurrentRenderingEngine (software);
+        }
+#endif
+}
+
 void DeReverbEditor::timerCallback()
 {
+    updateProcessingWarning();
     const auto now = juce::Time::getMillisecondCounterHiRes();
     const auto elapsed = juce::jlimit (0.0, 0.25, (now - lastMeterUpdate) / 1000.0);
     lastMeterUpdate = now;
@@ -268,6 +327,15 @@ void DeReverbEditor::timerCallback()
     inputMeter->update (peaks.input, elapsed);
     cleanMeter->update (peaks.clean, elapsed);
     reverbMeter->update (peaks.reverb, elapsed);
+}
+
+void DeReverbEditor::updateProcessingWarning()
+{
+    const auto state = owner.processingWarningState();
+    const bool changed = warningText.isVisible() != state.message;
+    warningLamp.setVisible (state.lamp);
+    warningText.setVisible (state.message);
+    if (changed) repaint (0, 0, 395, 55);
 }
 
 void DeReverbEditor::configureDial (juce::Slider& slider, juce::Label& label, const juce::String& name)
@@ -299,22 +367,25 @@ void DeReverbEditor::paint (juce::Graphics& g)
     g.setColour (juce::Colours::black.withAlpha (0.16f));
     g.fillRect (getLocalBounds().removeFromTop (56));
     g.setColour (border); g.drawHorizontalLine (55, 0, static_cast<float> (getWidth()));
-    if (logo) logo->drawWithin (g, { 16, 8, 36, 36 }, juce::RectanglePlacement::centred, 1.0f);
-    g.setColour (text); g.setFont (juce::FontOptions { 20.0f, juce::Font::bold });
-    const auto titleFont = g.getCurrentFont();
-    const auto titleWidth = juce::GlyphArrangement::getStringWidth (titleFont, "DEREVERB");
-    g.drawFittedText ("DEREVERB", { 59, 10, juce::roundToInt (titleWidth) + 2, 34 }, juce::Justification::centredLeft, 1);
-    const auto echoX = 59.0f + titleWidth + 9.0f;
-    // Small echo mark follows the product-specific marks in the other plugins.
-    g.setColour (accent.withAlpha (0.65f));
-    for (int i = 0; i < 3; ++i)
+    if (! warningText.isVisible())
     {
-        const auto radius = 5.0f + static_cast<float> (i) * 5.0f;
-        juce::Path arc;
-        arc.addCentredArc (echoX, 27, radius, radius, 0,
-                           juce::MathConstants<float>::pi * 0.22f,
-                           juce::MathConstants<float>::pi * 0.78f, true);
-        g.strokePath (arc, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        if (logo) logo->drawWithin (g, { 16, 8, 36, 36 }, juce::RectanglePlacement::centred, 1.0f);
+        g.setColour (text); g.setFont (juce::FontOptions { 20.0f, juce::Font::bold });
+        const auto titleFont = g.getCurrentFont();
+        const auto titleWidth = juce::GlyphArrangement::getStringWidth (titleFont, "DEREVERB");
+        g.drawFittedText ("DEREVERB", { 59, 10, juce::roundToInt (titleWidth) + 2, 34 }, juce::Justification::centredLeft, 1);
+        const auto echoX = 59.0f + titleWidth + 9.0f;
+        // Small echo mark follows the product-specific marks in the other plugins.
+        g.setColour (accent.withAlpha (0.65f));
+        for (int i = 0; i < 3; ++i)
+        {
+            const auto radius = 5.0f + static_cast<float> (i) * 5.0f;
+            juce::Path arc;
+            arc.addCentredArc (echoX, 27, radius, radius, 0,
+                               juce::MathConstants<float>::pi * 0.22f,
+                               juce::MathConstants<float>::pi * 0.78f, true);
+            g.strokePath (arc, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
     }
     const juce::Rectangle<float> card { 16, 64, 608, 258 };
     g.setColour (juce::Colours::white.withAlpha (0.045f)); g.fillRoundedRectangle (card, 10);
@@ -333,6 +404,11 @@ void DeReverbEditor::resized()
     cleanEnable.setBounds (120, 286, 112, 28);
     reverbEnable.setBounds (408, 286, 112, 28);
     inputMeter->setBounds (399, 12, 225, 30);
-    modelLabel.setBounds (213, 334, 62, 30);
-    model.setBounds (287, 334, 140, 30);
+    warningLamp.setBounds (16, 17, 18, 22);
+    warningText.setBounds (38, 8, 350, 40);
+    modelLabel.setBounds (218, 334, 48, 30);
+    model.setBounds (270, 334, 160, 30);
+    debugEnable.setBounds (16, 334, 96, 30);
+    safeMode.setBounds (120, 334, 92, 30);
+    showDebugLog.setBounds (504, 334, 120, 30);
 }

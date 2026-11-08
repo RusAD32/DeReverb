@@ -1,5 +1,6 @@
 #include "StreamingEngine.h"
 #include "SelectableBackend.h"
+#include "ProcessingWarning.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -10,6 +11,40 @@
 namespace
 {
 void require (bool ok, const char* message) { if (! ok) throw std::runtime_error (message); }
+
+struct WarningClock
+{
+    using duration = std::chrono::milliseconds;
+    using time_point = std::chrono::time_point<WarningClock, duration>;
+    static inline duration elapsed { 0 };
+    static time_point now() noexcept { return time_point (elapsed); }
+};
+
+void testProcessingWarning()
+{
+    dereverb::ProcessingWarning<WarningClock> warning;
+    const auto at = [&] (int ms) { WarningClock::elapsed = WarningClock::duration (ms); return warning.state(); };
+    require (! at (0).message && ! warning.state().lamp, "Fresh processor showed a load warning");
+    warning.observe (1, 0, true);
+    require (warning.state().message && warning.state().lamp, "Missed deadline did not light the warning");
+    require (at (1999).lamp && ! at (2000).lamp && warning.state().message, "Bulb hold must be shorter than text hold");
+    warning.observe (1, 0, true); // A cumulative counter must not extend the hold every callback.
+    require (at (29999).message && ! at (30000).message, "Warning text did not expire after 30 seconds");
+    warning.observe (2, 0, true);
+    require (at (31000).lamp, "New miss did not restart the bulb hold");
+    warning.observe (2, 1, true);
+    require (at (32999).lamp && ! at (33000).lamp && warning.state().message, "Dropped input did not restart both holds");
+    require (at (60999).message && ! at (61000).message, "Repeated failure did not extend the text hold");
+    warning.observe (3, 1, false);
+    require (! warning.state().message, "Offline processing caused a CPU warning");
+    warning.observe (3, 1, true);
+    require (! warning.state().message, "Returning to realtime replayed an old offline event");
+    warning.observe (4, 1, true);
+    warning.reset();
+    require (! warning.state().message && ! warning.state().lamp, "Prepare/reset left a stale warning");
+    warning.observe (0, 0, true);
+    require (! warning.state().message, "Counter reset triggered a warning");
+}
 
 class DelayedIdentity final : public dereverb::EnhancementBackend
 {
@@ -167,10 +202,98 @@ std::vector<std::vector<float>> render (dereverb::StreamingEngine& engine, bool 
 }
 }
 
+namespace
+{
+class HalfGainDelay final : public dereverb::EnhancementBackend
+{
+    const dereverb::BackendInfo description {"fault probe", 48000, 512, 3584, 2048};
+    std::vector<float> history = std::vector<float> (3584);
+    int position = 0;
+public:
+    const dereverb::BackendInfo& info() const noexcept override { return description; }
+    void reset() override { std::fill (history.begin(), history.end(), 0); position = 0; }
+    void processHop (const float* in, float* out) override
+    {
+        for (int i = 0; i < 512; ++i)
+        { out[i] = .5f * history[position]; history[position] = in[i]; position = (position + 1) % 3584; }
+    }
+};
+void testUnderrunTransitions()
+{
+    for (int block : {16, 32, 64, 128, 257, 512})
+    {
+        std::vector<std::vector<float>> stems;
+        for (int stem = 0; stem < 3; ++stem)
+        {
+            dereverb::StreamingEngine engine ([] { return std::make_unique<HalfGainDelay>(); }, 2, false, block);
+            std::vector<float> result (48000);
+            for (int pos = 0; pos < 48000; pos += block)
+            {
+                int n = std::min (block, 48000-pos); std::vector<float> a(n,.25f), b(n,-.125f);
+                float* channels[] {a.data(),b.data()};
+                engine.process (channels,n,1,1,!(pos>=16384 && pos<21504),stem==1?0.f:1.f,stem==0?0.f:1.f);
+                std::copy (a.begin(),a.end(),result.begin()+pos);
+                for (int i=0;i<n;++i) require (std::abs (b[i]+.5f*a[i])<1e-7f,"Stereo concealment lost channel relationship");
+            }
+            require (engine.missedDeadlines()>0 && engine.droppedInputs()==0,"Fault injection did not miss a deadline");
+            float jump=0;
+            for (int i=10000;i<47000;++i) jump=std::max(jump,std::abs(result[i]-result[i-1]));
+            require (jump<.0014f,"Underrun/recovery still makes a hard step");
+            require (std::abs (result[46000]-(stem==2?.25f:.125f))<1e-7f,"Concealment did not recover exact on-time output");
+            stems.push_back (std::move (result));
+            engine.requestReset(); std::vector<float>a(64),b(64); float* pointers[]{a.data(),b.data()};
+            engine.process (pointers,64,1,1,false);
+            require (std::all_of(a.begin(),a.end(),[](float v){return v==0;}) && std::all_of(b.begin(),b.end(),[](float v){return v==0;}),"Reset leaked concealment history");
+        }
+        for (int i=10000;i<47000;++i)
+            require (std::abs(stems[0][i]+stems[1][i]-.25f)<1e-7f && stems[2][i]==.25f,"Stem complementarity failed during underrun");
+    }
+    // Recovery must also fade if the very first usable inference output was late.
+    {
+        dereverb::StreamingEngine engine ([] { return std::make_unique<HalfGainDelay>(); },1,false,32);
+        float previous=.25f,maximum=0;
+        for(int pos=0;pos<30000;pos+=32)
+        {
+            float audio[32];std::fill_n(audio,32,.25f);float* p=audio;
+            engine.process(&p,32,1,1,pos>=16384);
+            for(int i=0;i<32;++i){if(pos+i>=10000)maximum=std::max(maximum,std::abs(audio[i]-previous));previous=audio[i];}
+        }
+        require(engine.missedDeadlines()>0 && maximum<.0014f,"First late-output recovery clicked");
+    }
+    // Added headroom prevents this shorter stall, not just its audible step.
+    for (int headroom : {0,4096})
+    {
+        dereverb::StreamingEngine engine ([] { return std::make_unique<HalfGainDelay>(); },1,false,32,headroom);
+        require (engine.latencySamples()==3584+(headroom?4096:2048),"Extra headroom not included in PDC");
+        for(int pos=0;pos<30000;pos+=32)
+        { float audio[32];std::fill_n(audio,32,.25f);float* p=audio;engine.process(&p,32,1,1,!(pos>=16384&&pos<19456)); }
+        require (headroom?engine.missedDeadlines()==0:engine.missedDeadlines()>0,"Scheduling headroom did not prevent injected short stall");
+    }
+    // Safe mode's 256 ms reserve must absorb a 234.7 ms inference stall,
+    // representative of the long stalls seen under real CPU contention.
+    for (int headroom : { 0, 12288 })
+    {
+        dereverb::StreamingEngine engine ([] { return std::make_unique<HalfGainDelay>(); }, 1, false, 32, headroom);
+        for (int pos = 0; pos < 65536; pos += 32)
+        {
+            float audio[32]; std::fill_n (audio, 32, .25f); float* pointer = audio;
+            engine.process (&pointer, 32, 1, 1, ! (pos >= 32768 && pos < 44032));
+            if (headroom && pos > engine.latencySamples() + 512)
+                for (auto sample : audio) require (sample == .125f, "Safe reserve failed to preserve processing through a transient stall");
+        }
+        require (headroom ? engine.missedDeadlines() == 0 : engine.missedDeadlines() > 0,
+                 "Safe reserve must prevent the injected long-stall deadline misses");
+        require (engine.droppedInputs() == 0, "Safe reserve input queue overflowed");
+    }
+}
+}
+
 int main()
 {
     try
     {
+        testProcessingWarning();
+        testUnderrunTransitions();
         testModeSwitching();
         testDualMono();
         // A complete large callback must fit in the asynchronous allowance,

@@ -1,5 +1,5 @@
 #include "FastEnhancerBackend.h"
-#include <onnxruntime_cxx_api.h>
+#include "OnnxRuntime.h"
 #include "RealFFT.h"
 #include <algorithm>
 #include <array>
@@ -14,13 +14,23 @@ namespace dereverb
 namespace
 {
 constexpr int fftSize = 1024, hop = 512, bins = 513, stateSize = 48 * 48;
+#if defined(_WIN32)
+// Keep runtime teardown outside DllMain, after the last session is released.
+struct FastEnhancerRuntime
+{
+    Ort::Env env = makeOnnxEnvironment (ORT_LOGGING_LEVEL_WARNING, "DeReverbFastEnhancer");
+    Ort::Session session { nullptr };
+    FastEnhancerRuntime() { env.DisableTelemetryEvents(); }
+};
+#else
 Ort::Env& environment()
 {
-    static Ort::Env env (ORT_LOGGING_LEVEL_WARNING, "DeReverbFastEnhancer");
+    static Ort::Env env = makeOnnxEnvironment (ORT_LOGGING_LEVEL_WARNING, "DeReverbFastEnhancer");
     static const bool disabled = [&] { env.DisableTelemetryEvents(); return true; }();
     (void) disabled;
     return env;
 }
+#endif
 Ort::SessionOptions options (int threads)
 {
     if (threads == 0) threads = defaultInferenceThreads();
@@ -193,11 +203,17 @@ private:
 }
 std::unique_ptr<EnhancementBackend> makeFastEnhancer (const void* model, std::size_t bytes, int step, int threads, SilenceTail tail)
 {
-    return std::make_unique<FastEnhancerBackend> (std::make_shared<Ort::Session> (environment(), model, bytes, options (threads)), step, std::move (tail));
+    return makeFastEnhancerFactory (model, bytes, step, threads, std::move (tail))();
 }
 FastEnhancerFactory makeFastEnhancerFactory (const void* model, std::size_t bytes, int step, int threads, SilenceTail tail)
 {
+#if defined(_WIN32)
+    auto runtime = std::make_shared<FastEnhancerRuntime>();
+    runtime->session = Ort::Session (runtime->env, model, bytes, options (threads));
+    auto session = std::shared_ptr<Ort::Session> (runtime, &runtime->session);
+#else
     auto session = std::make_shared<Ort::Session> (environment(), model, bytes, options (threads));
+#endif
     return [session = std::move (session), step, tail = std::move (tail)]
     {
         return std::make_unique<FastEnhancerBackend> (session, step, tail);

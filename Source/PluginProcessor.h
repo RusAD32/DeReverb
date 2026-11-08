@@ -2,9 +2,12 @@
 
 #include <JuceHeader.h>
 #include "HostRateEngine.h"
+#include "RealtimeDebugLog.h"
+#include "ProcessingWarning.h"
+#include <chrono>
 #include <optional>
 
-class DeReverbProcessor final : public juce::AudioProcessor
+class DeReverbProcessor final : public juce::AudioProcessor, private juce::Timer
 {
 public:
     DeReverbProcessor();
@@ -31,12 +34,19 @@ public:
     void setStateInformation (const void*, int) override;
     juce::String statusText() const;
     bool isReady() const;
+    bool setDebugLogging (bool enabled); // Message thread only.
+    bool isDebugLogging() const noexcept { return debugLog.isEnabled(); }
+    juce::File getDebugLogFile() const { return debugLogFile; }
+    dereverb::ProcessingWarning<>::State processingWarningState() const noexcept { return processingWarning.state(); }
+    void applyProcessingOptions(); // Message thread only; suspend while changing latency.
     juce::AudioProcessorValueTreeState parameters;
     dereverb::SignalMeters levelMeters;
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout makeParameters();
     void process (juce::AudioBuffer<float>&, bool bypassed);
+    void prepareEngine (double rate, int blockSize); // lifecycleMutex held, callbacks stopped.
+    void timerCallback() override;
     mutable std::mutex lifecycleMutex;
     std::unique_ptr<dereverb::HostRateEngine> engine;
     juce::String preparationError;
@@ -50,13 +60,23 @@ private:
     std::atomic<float>* reverbLevel = nullptr;
     std::atomic<float>* cleanEnabled = nullptr;
     std::atomic<float>* reverbEnabled = nullptr;
+    std::atomic<float>* safeMode = nullptr;
+    std::atomic<bool> preparedSafeMode { false };
     double preparedSampleRate = 0;
     int preparedBlockSize = 0;
+    double preparedSchedulingMs = 0;
     std::optional<juce::int64> expectedHostSample;
     bool wasTransportRunning = false;
     juce::int64 silentInputSamples = 0;
     int silenceDrainSamples = 0;
     bool hostSilenceDrained = false;
     std::atomic<bool> silenceSuspended { false };
+    dereverb::RealtimeDebugLog debugLog;
+    dereverb::ProcessingWarning<> processingWarning;
+    juce::File debugLogFile;
+    uint64_t debugCallbacks = 0, debugSamples = 0;
+    std::atomic<uint64_t> debugResets { 0 };
+    void captureDebug (const juce::AudioBuffer<float>&, const dereverb::SignalPeaks&,
+                       bool bypassed, std::chrono::steady_clock::time_point) noexcept;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DeReverbProcessor)
 };

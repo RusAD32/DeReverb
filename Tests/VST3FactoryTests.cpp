@@ -18,6 +18,9 @@
 #include <thread>
 
 #if defined(_WIN32)
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
  #include <windows.h>
 #elif defined(__APPLE__)
  #include <CoreFoundation/CoreFoundation.h>
@@ -35,7 +38,12 @@ public:
     bool open (const std::string& modulePath)
     {
        #if defined(_WIN32)
-        handle = LoadLibraryW (std::filesystem::path (modulePath).wstring().c_str());
+        std::cout << "Loading Windows module\n";
+        handle = LoadLibraryExW (std::filesystem::absolute (modulePath).wstring().c_str(),
+                                nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+
+        std::cout << "Windows module load returned " << (handle != nullptr)
+                  << "; error=" << (handle == nullptr ? GetLastError() : 0) << '\n';
 
         if (handle == nullptr)
             return false;
@@ -121,7 +129,11 @@ public:
         auto ok = true;
 
         if (initialised && exit != nullptr)
+        {
+            std::cout << "Calling module exit\n";
             ok = exit();
+            std::cout << "Module exit returned\n";
+        }
 
         initialised = false;
         entry = nullptr;
@@ -130,7 +142,11 @@ public:
 
        #if defined(_WIN32)
         if (handle != nullptr)
+        {
+            std::cout << "Unloading Windows module\n";
             FreeLibrary (std::exchange (handle, nullptr));
+            std::cout << "Windows module unloaded\n";
+        }
        #elif defined(__APPLE__)
         if (handle != nullptr)
         {
@@ -209,6 +225,7 @@ bool checkController (Steinberg::IPluginFactory& factory,
     auto foundMode = false;
     auto foundClean = false;
     auto foundReverb = false;
+    auto foundSafeMode = false;
     Steinberg::Vst::IConnectionPoint* componentConnection = nullptr;
     Steinberg::Vst::IConnectionPoint* controllerConnection = nullptr;
 
@@ -254,13 +271,16 @@ bool checkController (Steinberg::IPluginFactory& factory,
                 Steinberg::Vst::String128 first {}, second {};
                 foundMode = controller->getParamStringByValue(info.id,0.,first)==Steinberg::kResultOk
                     && controller->getParamStringByValue(info.id,1.,second)==Steinberg::kResultOk
-                    && toAscii(first)=="Model B" && toAscii(second)=="Model A";
+                    && toAscii(first)=="Model B (Quality)" && toAscii(second)=="Model A (Fast)"
+                    && info.defaultNormalizedValue == 1.0;
             }
 #else
             foundMode = foundMode || title == "Model";
 #endif
             foundClean = foundClean || title == "Clean level";
             foundReverb = foundReverb || title == "Reverb level";
+            foundSafeMode = foundSafeMode || (title == "Safe mode" && info.stepCount == 1
+                && info.defaultNormalizedValue == 0.0 && (info.flags & Steinberg::Vst::ParameterInfo::kCanAutomate) == 0);
         }
 
         if (componentConnection != nullptr && controllerConnection != nullptr)
@@ -280,11 +300,11 @@ bool checkController (Steinberg::IPluginFactory& factory,
 
     if (! ok)
         std::cerr << "Could not initialize the VST3 edit controller\n";
-    else if (! foundStrength || ! foundOutput || ! foundMode || ! foundClean || ! foundReverb)
+    else if (! foundStrength || ! foundOutput || ! foundMode || ! foundClean || ! foundReverb || ! foundSafeMode)
         std::cerr << "Expected Strength, Output, model choice, Clean level and Reverb level parameters were not exposed\n";
 
     controller->release();
-    return ok && foundStrength && foundOutput && foundMode && foundClean && foundReverb;
+    return ok && foundStrength && foundOutput && foundMode && foundClean && foundReverb && foundSafeMode;
 }
 
 bool checkMonoBusNegotiation (Steinberg::Vst::IComponent& component,
@@ -537,7 +557,7 @@ bool checkComponent (Steinberg::IPluginFactory& factory,
             {
 #if DEREVERB_FASTENHANCER_PROTOTYPE
                 const auto latency = processor->getLatencySamples();
-                const auto processingContractOk = (test.rate == 48000 ? latency == 3584
+                const auto processingContractOk = (test.rate == 48000 ? latency == 5632
                     : latency > test.rate * 0.06 && latency < test.rate * 0.19)
                     && processor->getTailSamples() >= latency + test.rate * (2.0 + 1024.0 / 48000.0) - 1
                     && processor->getTailSamples() < latency + test.rate * 3;
@@ -570,6 +590,7 @@ bool checkComponent (Steinberg::IPluginFactory& factory,
 
 int main (int argc, char** argv)
 {
+    std::cout << std::unitbuf;
     const auto digitalZero = argc == 3 && std::string (argv[2]) == "--profile-zero";
     const auto profile = digitalZero || (argc == 3 && std::string (argv[2]) == "--profile");
     if (argc != 2 && ! profile)

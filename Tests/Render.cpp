@@ -35,13 +35,13 @@ int main (int argc, char** argv)
 {
     try
     {
-        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=64000|96000] [clean-gain=1] [reverb-gain=0] [force-independent=0] [threads=build-default] [float-output=0]");
+        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=95|130] [clean-gain=1] [reverb-gain=0] [force-independent=0] [threads=build-default] [float-output=0]");
         const auto blockSize = argc > 3 ? std::stoi (argv[3]) : 257;
         const bool realtime = argc > 4 && std::stoi (argv[4]) != 0;
         const float strength = argc > 5 ? std::stof (argv[5]) : 1.0f;
         const int variant = argc > 6 ? std::stoi (argv[6]) :
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-            64000;
+            95;
 #elif DEREVERB_UVR_PROTOTYPE
             112;
 #else
@@ -55,12 +55,12 @@ int main (int argc, char** argv)
         if (! std::isfinite (clean) || ! std::isfinite (reverb) || clean < 0 || reverb < 0)
             throw std::runtime_error ("Stem gains must be finite and non-negative");
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-        if (variant != 64000 && variant != 96000)
-            throw std::runtime_error ("This build includes Fresh Small 64000 and final TCN 96000");
+        if (variant != 95 && variant != 130)
+            throw std::runtime_error ("This build includes Model B 95k and Model A 130k pruned hop1024");
 #elif ! DEREVERB_UVR_PROTOTYPE
         if (variant != 2 && variant != 8) throw std::runtime_error ("This build only includes models 2 and 8");
 #endif
-        if (variant != 2 && variant != 8 && variant != 112 && variant != 64 && variant != 64000 && variant != 96000)
+        if (variant != 2 && variant != 8 && variant != 112 && variant != 64 && variant != 95 && variant != 130)
             throw std::runtime_error ("Unknown model variant");
         if (blockSize < 1 || blockSize > 65536) throw std::runtime_error ("Invalid block size");
         juce::AudioFormatManager formats; formats.registerBasicFormats();
@@ -74,14 +74,14 @@ int main (int argc, char** argv)
         const auto channels = static_cast<int> (reader->numChannels);
 #if DEREVERB_FASTENHANCER_PROTOTYPE
         dereverb::FastEnhancerFactory fastFactory;
-        if (variant == 64000 || variant == 96000)
-            fastFactory = dereverb::makeEmbeddedFastEnhancerModelFactory (variant == 64000 ? 0 : 1, threads);
+        if (variant == 95 || variant == 130)
+            fastFactory = dereverb::makeEmbeddedFastEnhancerModelFactory (variant == 95 ? 0 : 1, threads);
 #endif
         dereverb::HostRateEngine engine ([=]() -> std::unique_ptr<dereverb::EnhancementBackend>
         {
             std::unique_ptr<dereverb::EnhancementBackend> backend;
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-            if (variant == 64000 || variant == 96000)
+            if (variant == 95 || variant == 130)
                 backend = fastFactory();
             else throw std::runtime_error("Invalid model");
 #else

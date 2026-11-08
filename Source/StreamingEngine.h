@@ -20,7 +20,7 @@ class StreamingEngine final
 public:
     using Factory = std::function<std::unique_ptr<EnhancementBackend>()>;
     StreamingEngine (Factory factory, int channels, bool startWorker = true,
-                     int maximumBlockSamples = 0);
+                     int maximumBlockSamples = 0, int minimumSchedulingSamples = 0);
     ~StreamingEngine();
     StreamingEngine (const StreamingEngine&) = delete;
     StreamingEngine& operator= (const StreamingEngine&) = delete;
@@ -68,6 +68,11 @@ private:
     int channelCount, hop, latency, paddingHops;
     Queue inputQueue, outputQueue;
     std::vector<float> inputHop, outputHop, dryDelay;
+    // Only used at a missing-output transition. On-time output is untouched.
+    std::vector<float> lastCorrection, transitionAnchor;
+    int transitionRemaining = 0;
+    const int transitionSamples;
+    bool haveReachedOutputTimeline = false;
     int hopPosition = 0, dryPosition = 0;
     int64_t timelineHop = 0, nextWorkerSequence = 0;
     uint64_t audioEpoch = 0, workerEpoch = 0;

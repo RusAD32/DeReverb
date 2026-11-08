@@ -29,7 +29,8 @@ StreamingEngine::Packet* StreamingEngine::Queue::beginRead() noexcept
 }
 void StreamingEngine::Queue::endRead() noexcept { read.fetch_add (1, std::memory_order_release); }
 
-StreamingEngine::StreamingEngine (Factory factory, int channels, bool startWorker, int maximumBlockSamples)
+StreamingEngine::StreamingEngine (Factory factory, int channels, bool startWorker, int maximumBlockSamples,
+                                  int minimumSchedulingSamples)
     : backends ([&]
       {
           if (channels < 1 || channels > 2) throw std::runtime_error ("Only mono/stereo layouts are supported");
@@ -39,11 +40,14 @@ StreamingEngine::StreamingEngine (Factory factory, int channels, bool startWorke
       }()),
       channelCount (channels), hop (backends.front()->info().hopSize),
       latency (((backends.front()->info().intrinsicLatency
-                 + std::max (backends.front()->info().schedulingAllowance, maximumBlockSamples) + hop - 1) / hop) * hop),
+                 + std::max ({ backends.front()->info().schedulingAllowance, maximumBlockSamples,
+                               minimumSchedulingSamples }) + hop - 1) / hop) * hop),
       paddingHops ((latency - backends.front()->info().intrinsicLatency) / hop),
       inputQueue (channels * hop, paddingHops + 8), outputQueue (channels * hop, paddingHops + 8),
       inputHop (static_cast<std::size_t> (channels * hop)),
-      outputHop (inputHop.size()), dryDelay (static_cast<std::size_t> (channels * latency))
+      outputHop (inputHop.size()), dryDelay (static_cast<std::size_t> (channels * latency)),
+      lastCorrection (static_cast<std::size_t> (channels)), transitionAnchor (lastCorrection.size()),
+      transitionSamples (std::max (1, backends.front()->info().sampleRate / 500))
 {
     if (hop <= 0 || paddingHops < 1
         || backends.front()->info().intrinsicLatency % hop != 0)
@@ -188,11 +192,25 @@ void StreamingEngine::process (float* const* audio, int samples, float strength,
         hopPosition = dryPosition = 0;
         timelineHop = 0;
         validOutput = false;
+        haveReachedOutputTimeline = false;
+        transitionRemaining = 0;
+        std::fill (lastCorrection.begin(), lastCorrection.end(), 0.0f);
+        std::fill (transitionAnchor.begin(), transitionAnchor.end(), 0.0f);
     }
     strength = std::clamp (strength, 0.0f, 1.0f);
     for (int n = 0; n < samples; ++n)
     {
-        if (hopPosition == 0) selectOutput (offline);
+        if (hopPosition == 0)
+        {
+            const auto previouslyValid = validOutput;
+            selectOutput (offline);
+            if (haveReachedOutputTimeline && validOutput != previouslyValid)
+            {
+                std::copy (lastCorrection.begin(), lastCorrection.end(), transitionAnchor.begin());
+                transitionRemaining = transitionSamples;
+            }
+            haveReachedOutputTimeline = haveReachedOutputTimeline || validOutput || timelineHop >= paddingHops;
+        }
         smoothedStrength += std::clamp (strength - smoothedStrength, -1.0f / 480.0f, 1.0f / 480.0f);
         smoothedClean += std::clamp (cleanLevel - smoothedClean, -1.0f / 480.0f, 1.0f / 480.0f);
         smoothedReverb += std::clamp (reverbLevel - smoothedReverb, -1.0f / 480.0f, 1.0f / 480.0f);
@@ -205,12 +223,24 @@ void StreamingEngine::process (float* const* audio, int samples, float strength,
             inputHop[hopIndex] = input;
             const auto dry = dryDelay[dryIndex];
             dryDelay[dryIndex] = input;
-            const auto wet = validOutput ? outputHop[hopIndex] : dry;
-            const auto clean = dry + smoothedStrength * (wet - dry);
+            const auto channel = static_cast<std::size_t> (ch);
+            auto correction = validOutput ? outputHop[hopIndex] - dry : 0.0f;
+            if (transitionRemaining > 0)
+            {
+                // Retain the last applied correction while fading to dry;
+                // fading a correction already replaced by zero still clicks.
+                // Recovery crossfades to the correctly aligned current output.
+                const auto amount = static_cast<float> (transitionSamples - transitionRemaining + 1)
+                                  / static_cast<float> (transitionSamples);
+                correction = transitionAnchor[channel] * (1.0f - amount) + correction * amount;
+            }
+            lastCorrection[channel] = correction;
+            const auto clean = dry + smoothedStrength * correction;
             const auto reverb = dry - clean;
             if (peaks != nullptr) peaks->observe (input, clean, reverb);
             audio[ch][n] = (smoothedClean * clean + smoothedReverb * reverb) * smoothedGain;
         }
+        if (transitionRemaining > 0) --transitionRemaining;
         if (++dryPosition == latency) dryPosition = 0;
         if (++hopPosition == hop)
         {

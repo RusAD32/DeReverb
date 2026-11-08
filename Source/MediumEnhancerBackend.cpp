@@ -1,5 +1,5 @@
 #include "FastEnhancerBackend.h"
-#include <onnxruntime_cxx_api.h>
+#include "OnnxRuntime.h"
 #include "RealFFT.h"
 #include <algorithm>
 #include <array>
@@ -23,7 +23,7 @@ Values emptyValues()
 }
 Ort::Env& mediumEnvironment()
 {
-    static Ort::Env environment (ORT_LOGGING_LEVEL_WARNING, "DeReverbMedium");
+    static Ort::Env environment = makeOnnxEnvironment (ORT_LOGGING_LEVEL_WARNING, "DeReverbMedium");
     static const bool disabled = [&] { environment.DisableTelemetryEvents(); return true; }();
     (void) disabled;
     return environment;
