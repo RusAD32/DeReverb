@@ -1,0 +1,50 @@
+[
+  {
+    "model": "b",
+    "variant": "coreml",
+    "setup_s": 0.9422509169671685,
+    "mean_frame_ms": 1.75534243680886,
+    "cpu_frame_ms": 1.8020937500000007,
+    "node_calls": [
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "16158737747446316977_CoreML_16158737747446316977_0",
+        "calls": 40
+      },
+      {
+        "provider": "CPUExecutionProvider",
+        "op": "Log",
+        "calls": 80
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "16158737747446316977_CoreML_16158737747446316977_1",
+        "calls": 40
+      }
+    ]
+  },
+  {
+    "model": "a",
+    "variant": "coreml",
+    "setup_s": 0.7828212919412181,
+    "mean_frame_ms": 1.5457031222467776,
+    "cpu_frame_ms": 1.5911250000000057,
+    "node_calls": [
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "10721533988930283385_CoreML_10721533988930283385_0",
+        "calls": 40
+      },
+      {
+        "provider": "CPUExecutionProvider",
+        "op": "Log",
+        "calls": 80
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "10721533988930283385_CoreML_10721533988930283385_1",
+        "calls": 40
+      }
+    ]
+  }
+]

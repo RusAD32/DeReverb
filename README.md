@@ -100,3 +100,22 @@ build/linux-release-x64/DeReverbProcessorTests --safe-mode-only
 The checked-in CMake version remains 0.9.0. Training data, checkpoints, local
 listening renders and binary build archives are not required to build the plugin.
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [Licenses](Licenses).
+
+## Optional GPU inference
+
+GPU inference is available as a per-instance manual opt-in when a compatible
+runtime and device are present. See [GPU acceleration](gpu-acceleration.md) for
+build requirements, switching behavior, provider coverage and measured limits.
+CPU remains the default. The optional NVIDIA TensorRT build uses fused inference
+and per-stream CUDA graph replay: on the RTX 3060, eight Model B dual-mono
+instances used about 12–14% of one CPU core versus 117–118% with OpenVINO CPU.
+Ordinary CUDA and CoreML remain slower than CPU for these models. See the guide
+for reproducible measurements, optional runtime dependencies and platform limits.
+
+
+The `windows-nvidia-release-x64` preset enables the TensorRT/CUDA path; optional
+vendor DLL directories can be bundled with `DEREVERB_NVIDIA_RUNTIME_DIRS`.
+The `macos-gpu-release-arm64` preset enables CoreML-compatible model exports,
+reducing partitioning from 100 to 2, persistent conversion caching and private
+prediction sessions for concurrent streams. CPU remains faster for these small
+models on the tested Mac. See the GPU guide for setup and measured limits.

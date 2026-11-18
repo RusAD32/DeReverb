@@ -260,6 +260,11 @@ DeReverbEditor::DeReverbEditor (DeReverbProcessor& p)
     safeModeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.parameters, "safeMode", safeMode);
     safeMode.onClick = [this] { owner.applyProcessingOptions(); };
     addAndMakeVisible (safeMode);
+    gpuEnable.setName("GPU acceleration");
+    gpuEnable.setClickingTogglesState(true);
+    gpuEnable.onClick=[this]{owner.setGpuEnabled(gpuEnable.getToggleState());};
+    addChildComponent(gpuEnable);
+    gpuEnable.setVisible(owner.hasGpuAcceleration());
     warningLamp.setName ("Processing overload indicator");
     warningLamp.setText (juce::String::fromUTF8 ("●"), juce::dontSendNotification);
     warningLamp.setFont (juce::FontOptions { 18.0f });
@@ -319,6 +324,9 @@ void DeReverbEditor::parentHierarchyChanged()
 
 void DeReverbEditor::timerCallback()
 {
+    gpuEnable.setToggleState(owner.isGpuRequested(),juce::dontSendNotification);
+    gpuEnable.setButtonText(owner.hasGpuFailed()?"GPU retry":owner.isGpuLoading()?"Loading":"GPU");
+    gpuEnable.setTooltip(owner.gpuStatus());
     updateProcessingWarning();
     const auto now = juce::Time::getMillisecondCounterHiRes();
     const auto elapsed = juce::jlimit (0.0, 0.25, (now - lastMeterUpdate) / 1000.0);
@@ -411,4 +419,5 @@ void DeReverbEditor::resized()
     debugEnable.setBounds (16, 334, 96, 30);
     safeMode.setBounds (120, 334, 92, 30);
     showDebugLog.setBounds (504, 334, 120, 30);
+    gpuEnable.setBounds(436,334,64,30);
 }

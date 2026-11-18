@@ -1,0 +1,6 @@
+2026-11-09 13:21:02.456 Python[17114:20097746] 2026-11-09 13:21:02.456442 [W:onnxruntime:Default, telemetry_1ds.cc:600 operator()] Failed to persist telemetry device ID; using an in-memory identifier
+..
+----------------------------------------------------------------------
+Ran 2 tests in 0.068s
+
+OK

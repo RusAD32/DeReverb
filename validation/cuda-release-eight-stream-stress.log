@@ -1,0 +1,8 @@
+Detected provider: CUDA
+Independent stream relative RMS: 1.42669e-05
+Model B GPU vs CPU relative RMS: 0.0152783
+Independent stream relative RMS: 6.63325e-08
+Model A GPU vs CPU relative RMS: 8.85112e-05
+Eight-stream B max relative RMS vs serial GPU: 0
+Eight-stream A max relative RMS vs serial GPU: 0
+GPU switching tests passed

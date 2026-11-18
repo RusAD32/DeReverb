@@ -1,0 +1,76 @@
+{
+  "date": "2026-11-08",
+  "base_revision": "d4598c80edc2d02d6a3c7ad6a607a85861d44269",
+  "scope": "Correctness and lifecycle smoke tests; synthetic inputs, no speech-quality or NVIDIA performance claim",
+  "linux": {
+    "gpu": "NVIDIA GeForce RTX 3060",
+    "driver": "615.78.08",
+    "ort": "1.31.0 CUDA 12 SDK",
+    "sdk_sha256": "62d3af5269af2143b5d37494337573f1ffb8885f3ad7477ae0cb1cc79c8dedfd",
+    "cuda_runtime": "12.8.57",
+    "cudnn": "9.7.1.26",
+    "arena_mib_per_shared_model": 128,
+    "shared_with_training": true,
+    "performance_results": null,
+    "command": "DeReverbGpuTests --correctness",
+    "frames_per_stream": 64,
+    "hop_samples": 512,
+    "sample_rate": 48000,
+    "main_stream_relative_rms": {
+      "B": 0.0152783,
+      "A": 8.85112e-05
+    },
+    "concurrent_independent_stream_relative_rms": {
+      "B": 1.42669e-05,
+      "A": 6.63325e-08
+    },
+    "clean_process_exit": true,
+    "ctest_passed": [
+      "DeReverb.GpuSwitching",
+      "DeReverb.VST3Factory"
+    ],
+    "isolated_directory": "/home/rusad/vst/DeReverb-gpu-validation-20261108",
+    "canonical_source_or_training_settings_modified": false,
+    "teardown_fix": "Resources own Ort::Env together with sessions; removed non-Windows static environment lifetime"
+  },
+  "macos": {
+    "provider": "CoreML",
+    "ort": "1.31.0",
+    "command": "DeReverbGpuTests --correctness",
+    "frames_per_stream": 64,
+    "main_stream_relative_rms": {
+      "B": 0.0125952,
+      "A": 7.02535e-08
+    },
+    "concurrent_independent_stream_relative_rms": {
+      "B": 7.7279e-05,
+      "A": 0.000248007
+    },
+    "clean_process_exit": true,
+    "ctest_passed": [
+      "DeReverb.GpuSwitching",
+      "DeReverb.Engine",
+      "DeReverb.Processor",
+      "DeReverb.Editor",
+      "DeReverb.VST3Factory"
+    ]
+  },
+  "windows": {
+    "build": "Linux clang-cl MSVC ABI cross build",
+    "execution": "Wine with isolated prefix and Xvfb",
+    "passed": [
+      "Synthetic GPU switching tests",
+      "VST3 prefetch/offline equality",
+      "VST3 module load/exit/unload"
+    ],
+    "native_gpu_execution_tested": false
+  },
+  "source_sha256": {
+    "Source/GpuInference.cpp": "6acb1404310e7b9ac82e5be23358c2ef548abf04bc5156e1c42eab6c9f2a88f2",
+    "Source/GpuInference.h": "e051e7d60f41a9f04465c29e161a6ff9fae6b66c9a835a61420a61521edf99b1",
+    "Source/NewTcnBackend.cpp": "56d4d39b61423421cb448aa607d74107e41a2070a2ea540be0712e7429fda940",
+    "Source/NewTcnBackend.h": "8965baae15d9c5df2a56a945227632112c124c0e0dc2f9564538612b1e25728a",
+    "Tests/GpuTests.cpp": "d54f504553299b41d80f92b6cfd31f1c2aa6745eafce6354753ca105a269fa6f",
+    "scripts/fetch_cuda_runtime.py": "ea75a4237520db0c5af0c4a307d9e5548dee34ed5774248f3a1adf2ed523d2d3"
+  }
+}

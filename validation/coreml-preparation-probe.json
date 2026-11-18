@@ -1,0 +1,1658 @@
+[
+  {
+    "model": "b",
+    "variant": "original",
+    "setup_s": 4.035926874959841,
+    "mean_frame_ms": 6.613028624997241,
+    "cpu_frame_ms": 8.48134375000001,
+    "node_calls": [
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_0",
+        "calls": 40
+      },
+      {
+        "provider": "CPUExecutionProvider",
+        "op": "Log",
+        "calls": 80
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_1",
+        "calls": 40
+      },
+      {
+        "provider": "CPUExecutionProvider",
+        "op": "QuantizeLinear",
+        "calls": 3800
+      },
+      {
+        "provider": "CPUExecutionProvider",
+        "op": "Transpose",
+        "calls": 2880
+      },
+      {
+        "provider": "CPUExecutionProvider",
+        "op": "QLinearConv",
+        "calls": 1920
+      },
+      {
+        "provider": "CPUExecutionProvider",
+        "op": "DequantizeLinear",
+        "calls": 5640
+      },
+      {
+        "provider": "CPUExecutionProvider",
+        "op": "PRelu",
+        "calls": 1960
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_2",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_3",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_4",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_5",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_6",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_7",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_8",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_9",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_10",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_11",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_12",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_13",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_14",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_15",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_16",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_17",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_18",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_19",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_20",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_21",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_22",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_23",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_24",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_25",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_26",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_27",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_28",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_29",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_30",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_31",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_32",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_33",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_34",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_35",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_36",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_37",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_38",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_39",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_40",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_41",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_42",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_43",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_44",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_45",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_46",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_47",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_48",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_49",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_50",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_51",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_52",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_53",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_54",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_55",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_56",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_57",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_58",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_59",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_60",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_61",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_62",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_63",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_64",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_65",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_66",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_67",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_68",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_69",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_70",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_71",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_72",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_73",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_74",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_75",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_76",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_77",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_78",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_79",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_80",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_81",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_82",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_83",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_84",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_85",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_86",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_87",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_88",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_89",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_90",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_91",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_92",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_93",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_94",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_95",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_96",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_97",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_98",
+        "calls": 40
+      },
+      {
+        "provider": "CPUExecutionProvider",
+        "op": "Gather",
+        "calls": 200
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14155193858432914562_CoreML_14155193858432914562_99",
+        "calls": 40
+      }
+    ]
+  },
+  {
+    "model": "b",
+    "variant": "prepared",
+    "setup_s": 2.5549817910650745,
+    "mean_frame_ms": 4.003229158115573,
+    "cpu_frame_ms": 5.148593749999986,
+    "node_calls": [
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_0",
+        "calls": 40
+      },
+      {
+        "provider": "CPUExecutionProvider",
+        "op": "Log",
+        "calls": 80
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_1",
+        "calls": 40
+      },
+      {
+        "provider": "CPUExecutionProvider",
+        "op": "PRelu",
+        "calls": 1960
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_2",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_3",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_4",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_5",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_6",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_7",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_8",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_9",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_10",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_11",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_12",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_13",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_14",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_15",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_16",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_17",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_18",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_19",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_20",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_21",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_22",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_23",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_24",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_25",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_26",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_27",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_28",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_29",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_30",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_31",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_32",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_33",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_34",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_35",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_36",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_37",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_38",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_39",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_40",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_41",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_42",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_43",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_44",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_45",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_46",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_47",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_48",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_49",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_50",
+        "calls": 40
+      },
+      {
+        "provider": "CPUExecutionProvider",
+        "op": "Gather",
+        "calls": 200
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "18288088704163914308_CoreML_18288088704163914308_51",
+        "calls": 40
+      }
+    ]
+  },
+  {
+    "model": "a",
+    "variant": "original",
+    "setup_s": 3.5948631250066683,
+    "mean_frame_ms": 9.81979165590019,
+    "cpu_frame_ms": 11.555781250000008,
+    "node_calls": [
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_0",
+        "calls": 40
+      },
+      {
+        "provider": "CPUExecutionProvider",
+        "op": "Log",
+        "calls": 80
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_1",
+        "calls": 40
+      },
+      {
+        "provider": "CPUExecutionProvider",
+        "op": "QuantizeLinear",
+        "calls": 3800
+      },
+      {
+        "provider": "CPUExecutionProvider",
+        "op": "Transpose",
+        "calls": 2880
+      },
+      {
+        "provider": "CPUExecutionProvider",
+        "op": "QLinearConv",
+        "calls": 1920
+      },
+      {
+        "provider": "CPUExecutionProvider",
+        "op": "DequantizeLinear",
+        "calls": 5640
+      },
+      {
+        "provider": "CPUExecutionProvider",
+        "op": "PRelu",
+        "calls": 1960
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_2",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_3",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_4",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_5",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_6",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_7",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_8",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_9",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_10",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_11",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_12",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_13",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_14",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_15",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_16",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_17",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_18",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_19",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_20",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_21",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_22",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_23",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_24",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_25",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_26",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_27",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_28",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_29",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_30",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_31",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_32",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_33",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_34",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_35",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_36",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_37",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_38",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_39",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_40",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_41",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_42",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_43",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_44",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_45",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_46",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_47",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_48",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_49",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_50",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_51",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_52",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_53",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_54",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_55",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_56",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_57",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_58",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_59",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_60",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_61",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_62",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_63",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_64",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_65",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_66",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_67",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_68",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_69",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_70",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_71",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_72",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_73",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_74",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_75",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_76",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_77",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_78",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_79",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_80",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_81",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_82",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_83",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_84",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_85",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_86",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_87",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_88",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_89",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_90",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_91",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_92",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_93",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_94",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_95",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_96",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_97",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_98",
+        "calls": 40
+      },
+      {
+        "provider": "CPUExecutionProvider",
+        "op": "Gather",
+        "calls": 200
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "3858936913353124974_CoreML_3858936913353124974_99",
+        "calls": 40
+      }
+    ]
+  },
+  {
+    "model": "a",
+    "variant": "prepared",
+    "setup_s": 2.8401391659863293,
+    "mean_frame_ms": 4.865790375333745,
+    "cpu_frame_ms": 5.585781250000032,
+    "node_calls": [
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_0",
+        "calls": 40
+      },
+      {
+        "provider": "CPUExecutionProvider",
+        "op": "Log",
+        "calls": 80
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_1",
+        "calls": 40
+      },
+      {
+        "provider": "CPUExecutionProvider",
+        "op": "PRelu",
+        "calls": 1960
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_2",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_3",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_4",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_5",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_6",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_7",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_8",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_9",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_10",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_11",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_12",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_13",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_14",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_15",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_16",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_17",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_18",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_19",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_20",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_21",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_22",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_23",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_24",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_25",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_26",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_27",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_28",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_29",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_30",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_31",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_32",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_33",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_34",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_35",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_36",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_37",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_38",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_39",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_40",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_41",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_42",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_43",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_44",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_45",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_46",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_47",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_48",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_49",
+        "calls": 40
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_50",
+        "calls": 40
+      },
+      {
+        "provider": "CPUExecutionProvider",
+        "op": "Gather",
+        "calls": 200
+      },
+      {
+        "provider": "CoreMLExecutionProvider",
+        "op": "14935654142600468863_CoreML_14935654142600468863_51",
+        "calls": 40
+      }
+    ]
+  }
+]

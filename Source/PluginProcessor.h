@@ -4,6 +4,7 @@
 #include "HostRateEngine.h"
 #include "RealtimeDebugLog.h"
 #include "ProcessingWarning.h"
+#include "GpuInference.h"
 #include <chrono>
 #include <optional>
 
@@ -39,6 +40,12 @@ public:
     juce::File getDebugLogFile() const { return debugLogFile; }
     dereverb::ProcessingWarning<>::State processingWarningState() const noexcept { return processingWarning.state(); }
     void applyProcessingOptions(); // Message thread only; suspend while changing latency.
+    bool hasGpuAcceleration() const noexcept { return gpu->provider!=dereverb::GpuProvider::none; }
+    void setGpuEnabled(bool enabled) { gpu->setEnabled(enabled); }
+    bool isGpuRequested() const noexcept { return gpu->isRequested(); }
+    bool isGpuLoading() const noexcept { return gpu->isLoading(); }
+    bool hasGpuFailed() const noexcept { return gpu->hasFailed(); }
+    juce::String gpuStatus() const { return gpu->status(); }
     juce::AudioProcessorValueTreeState parameters;
     dereverb::SignalMeters levelMeters;
 
@@ -48,6 +55,7 @@ private:
     void prepareEngine (double rate, int blockSize); // lifecycleMutex held, callbacks stopped.
     void timerCallback() override;
     mutable std::mutex lifecycleMutex;
+    std::shared_ptr<dereverb::GpuController> gpu;
     std::unique_ptr<dereverb::HostRateEngine> engine;
     juce::String preparationError;
     std::atomic<bool> ready { false };

@@ -1,0 +1,3 @@
+Module-relative GPU DLL discovery with vendor PATH dependency passed
+
+Native Windows VM GPU DLL discovery with vendor PATH dependency passed; GPU inference not tested

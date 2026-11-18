@@ -35,11 +35,13 @@ int main (int argc, char** argv)
         juce::ComboBox* model = nullptr;
         juce::Label *warningText = nullptr, *warningLamp = nullptr;
         juce::TextButton* safeMode = nullptr;
+        juce::TextButton* gpuEnable = nullptr;
         int dials = 0, buttons = 0, combos = 0, meters = 0;
         for (auto* component : editor->getChildren())
         {
             if (component->getName() == "Processing overload warning") warningText = dynamic_cast<juce::Label*> (component);
             if (component->getName() == "Processing overload indicator") warningLamp = dynamic_cast<juce::Label*> (component);
+            if (component->getName() == "GPU acceleration") gpuEnable = dynamic_cast<juce::TextButton*> (component);
             if (component->getName() == "Safe mode") safeMode = dynamic_cast<juce::TextButton*> (component);
             if (component->getName() == "Input level" || component->getName() == "Clean level meter"
                 || component->getName() == "Reverb level meter") ++meters;
@@ -60,6 +62,9 @@ int main (int argc, char** argv)
         require (dials == 2 && buttons == 2 && combos == 1 && clean && reverb && cleanEnable && reverbEnable && model,
                  "Editor must contain just two level dials, two Enable buttons and one selector");
         require (meters == 3, "Expected input, clean and removed-signal meters");
+        require (gpuEnable && gpuEnable->isVisible() == p.hasGpuAcceleration(), "GPU button visibility disagrees with discovery");
+        require (! gpuEnable->getToggleState() && ! p.isGpuRequested(), "Opening the editor activated GPU inference");
+        require (p.parameters.getParameter("gpu") == nullptr, "GPU opt-in must not be restored or automated");
         require (safeMode && ! safeMode->getToggleState(), "Safe mode control must default off");
         safeMode->setToggleState (true, juce::sendNotificationSync);
         require (get (p, "safeMode") == 1.f, "Safe mode control did not reach its saved parameter");

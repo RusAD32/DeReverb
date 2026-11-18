@@ -1,0 +1,277 @@
+#include "GpuInference.h"
+#include "NewTcnBackend.h"
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+#include <DeReverbFastModel.h>
+#include "FastEnhancerModelFactory.h"
+#endif
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <iostream>
+#include <stdexcept>
+#include <string_view>
+
+using namespace dereverb;
+namespace
+{
+void require(bool condition,const char* message){if(!condition)throw std::runtime_error(message);}
+struct Fake final:EnhancementBackend
+{
+    BackendInfo description{"fake",1000,10,10,40,20};
+    std::shared_ptr<std::atomic<bool>> crash;
+    int position=0;
+    explicit Fake(std::shared_ptr<std::atomic<bool>> fail={}):crash(std::move(fail)){}
+    const BackendInfo& info()const noexcept override{return description;}
+    void reset()override{position=0;}
+    bool copyStateFrom(const EnhancementBackend& other)override
+    {
+        auto* fake=dynamic_cast<const Fake*>(&other);
+        if(!fake)return false;
+        position=fake->position;return true;
+    }
+    void processHop(const float* input,float* output)override
+    {
+        if(crash && crash->load()){++position;throw std::runtime_error("injected device loss");}
+        for(int i=0;i<10;++i)output[i]=input[i]+static_cast<float>(position++);
+    }
+};
+template<class Condition>void waitFor(Condition condition,int timeoutSeconds=5)
+{
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(timeoutSeconds);
+    while(!condition())
+    {
+        require(std::chrono::steady_clock::now()<deadline,"GPU loader timeout");
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+}
+void switchingTests()
+{
+    auto controller=std::make_shared<GpuController>(GpuProvider::cuda);
+    std::atomic<int> loads{0};auto crash=std::make_shared<std::atomic<bool>>(false);
+    auto factory=[&]{++loads;return std::make_unique<Fake>(crash);};
+    auto backend=makeGpuSwitchingBackend(std::make_unique<Fake>(),factory,controller);
+    auto second=makeGpuSwitchingBackend(std::make_unique<Fake>(),factory,controller);
+    std::array<float,10> input{},output{};int expected=0;
+    auto process=[&]
+    {
+        backend->processHop(input.data(),output.data());
+        for(float sample:output)require(std::abs(sample-static_cast<float>(expected++))<0.001f,"Switch lost stream state");
+    };
+    for(int i=0;i<5;++i)process();
+    require(loads==0,"GPU initialized without consent");
+    controller->setEnabled(true);
+    waitFor([&]{return !controller->isLoading();});
+    require(loads==2,"Independent channels were not initialized");
+    for(int i=0;i<30;++i)process();
+    // Preserve stereo divergence state, including an already active GPU path.
+    require(second->copyStateFrom(*backend),"Dual-mono state copy failed");
+    std::array<float,10> right{};
+    second->processHop(input.data(),right.data());process();
+    for(int i=0;i<10;++i)require(std::abs(right[i]-output[i])<.001f,"Stereo stream copy differs");
+    crash->store(true);process();
+    require(controller->hasFailed() && !controller->isRequested(),"Device loss did not select CPU");
+    for(int i=0;i<10;++i)process();
+    crash->store(false);controller->setEnabled(true);
+    for(int i=0;i<25;++i)process();
+    controller->setEnabled(false);
+    for(int i=0;i<25;++i)process();
+    require(loads==2,"Toggle recompiled a cached GPU model");
+    // Failure while fading must not advance the CPU checkpoint twice.
+    controller->setEnabled(true);process();crash->store(true);process();
+    backend->reset();expected=0;process();
+    require(!controller->isRequested(),"Reset reenabled GPU after failure");
+}
+void initializationFailureTest()
+{
+    auto controller=std::make_shared<GpuController>(GpuProvider::cuda);
+    std::atomic<int> attempts{0};
+    auto backend=makeGpuSwitchingBackend(std::make_unique<Fake>(),[&]()->std::unique_ptr<EnhancementBackend>
+    {++attempts;throw std::runtime_error("injected unsupported model");},controller);
+    controller->setEnabled(true);waitFor([&]{return controller->hasFailed();});
+    require(!controller->isRequested(),"Initialization failure kept GPU enabled");
+    std::array<float,10> input{},output{};backend->processHop(input.data(),output.data());
+    require(output[9]==9,"Initialization failure interrupted CPU");
+    controller->setEnabled(true);waitFor([&]{return controller->hasFailed();});
+    require(attempts==2,"Explicit retry did not retry initialization");
+}
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+GpuProvider providerOverride=GpuProvider::none;
+GpuProvider testProvider(){return providerOverride==GpuProvider::none?availableGpuProvider():providerOverride;}
+void deviceTest(bool correctnessOnly)
+{
+    const auto provider=testProvider();
+    std::cout<<"Detected provider: "<<gpuProviderName(provider)<<std::endl;
+    require(provider!=GpuProvider::none,"No compatible GPU/provider detected");
+    for(int model=0;model<2;++model)
+    {
+        const bool a=model==1;
+        auto* data=a?DeReverbFastModel::model_a_fast_onnx:DeReverbFastModel::model_b_quality_onnx;
+        const auto bytes=static_cast<size_t>(a?DeReverbFastModel::model_a_fast_onnxSize:DeReverbFastModel::model_b_quality_onnxSize);
+        auto cpuFactory=makeNewTcnFactory(data,bytes,false,"CPU",a?1024:512,a?288:384);
+        auto cpu=cpuFactory();auto otherCpu=cpuFactory();
+        auto factory=makeEmbeddedGpuTcnFactory(a?1:0,provider);
+        auto gpu=factory();
+        auto anotherFactory=makeEmbeddedGpuTcnFactory(a?1:0,provider);
+        auto other=anotherFactory();
+        std::array<float,512> input{},output{},reference{},independent{};
+        double error=0,energy=0,cpuSeconds=0,gpuSeconds=0;
+        const int frames=correctnessOnly?64:100;
+        double otherError=0,otherEnergy=0;std::exception_ptr concurrentFailure;
+        // Two factory clients submit independent streams concurrently to the
+        // shared GPU model. No audio/cache tensors may leak across clients.
+        std::jthread concurrent([&]
+        {
+            try
+            {
+                std::array<float,512> samples{},expected{};
+                for(int frame=0;frame<frames;++frame)
+                {
+                    for(int i=0;i<512;++i)samples[i]=.04f*std::sin(static_cast<float>(frame*512+i)*.07f);
+                    otherCpu->processHop(samples.data(),expected.data());
+                    other->processHop(samples.data(),independent.data());
+                    for(int i=0;i<512;++i)
+                    {
+                        require(std::isfinite(independent[i]),"Nonfinite concurrent GPU stream");
+                        otherError+=(independent[i]-expected[i])*(independent[i]-expected[i]);
+                        otherEnergy+=expected[i]*expected[i];
+                    }
+                }
+            }
+            catch(...){concurrentFailure=std::current_exception();}
+        });
+        // Keep optional timing output free of competing test-client work.
+        // Correctness mode deliberately exercises simultaneous submissions.
+        if(!correctnessOnly)concurrent.join();
+        for(int frame=0;frame<frames;++frame)
+        {
+            for(int i=0;i<512;++i)input[i]=.05f*std::sin(static_cast<float>(frame*512+i)*.03f);
+            if(frame==frames/2)require(gpu->copyStateFrom(*cpu),"CPU->GPU state transfer failed");
+            auto start=std::chrono::steady_clock::now();
+            cpu->processHop(input.data(),reference.data());
+            cpuSeconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
+            start=std::chrono::steady_clock::now();gpu->processHop(input.data(),output.data());
+            gpuSeconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
+            for(int i=0;i<512;++i)
+            {
+                require(std::isfinite(output[i]),"Nonfinite GPU render");
+                error+=(output[i]-reference[i])*(output[i]-reference[i]);energy+=reference[i]*reference[i];
+            }
+        }
+        if(concurrent.joinable())concurrent.join();
+        if(concurrentFailure)std::rethrow_exception(concurrentFailure);
+        require(std::sqrt(otherError/std::max(otherEnergy,1.e-20))<.05,"Concurrent GPU streams differ excessively from independent CPU states");
+        std::cout<<"Independent stream relative RMS: "<<std::sqrt(otherError/std::max(otherEnergy,1.e-20))<<std::endl;
+        std::cout<<"Model "<<(a?'A':'B')<<" GPU vs CPU relative RMS: "<<std::sqrt(error/std::max(energy,1.e-20))<<std::endl;
+        if(!correctnessOnly)std::cout<<"CPU "<<cpuSeconds<<" s, GPU "<<gpuSeconds<<" s for "<<(frames*512./48000)<<" s mono audio (FFT/OLA included)"<<std::endl;
+        require(std::sqrt(error/std::max(energy,1.e-20))<.05,"GPU output differs excessively from CPU");
+        // Check both packed checkpoint banks after device execution. A fork
+        // must import them lazily without retaining the source's device buffers.
+        require(other->copyStateFrom(*gpu),"GPU->GPU snapshot transfer failed");
+        require(otherCpu->copyStateFrom(*gpu),"GPU->CPU recovery snapshot failed");
+        error=energy=0;
+        for(int frame=0;frame<24;++frame)
+        {
+            for(int i=0;i<512;++i)input[i]=.03f*std::cos(static_cast<float>(frame*512+i)*.053f);
+            gpu->processHop(input.data(),output.data());
+            other->processHop(input.data(),independent.data());
+            otherCpu->processHop(input.data(),reference.data());
+            for(int i=0;i<512;++i){
+                require(output[i]==independent[i],"GPU fork differs from source after snapshot import");
+                error+=(output[i]-reference[i])*(output[i]-reference[i]);energy+=reference[i]*reference[i];
+            }
+        }
+        require(std::sqrt(error/std::max(energy,1.e-20))<.05,"CPU recovery from GPU snapshot differs excessively");
+        gpu->reset();other->reset();
+        for(int frame=0;frame<16;++frame){
+            gpu->processHop(input.data(),output.data());other->processHop(input.data(),independent.data());
+            for(int i=0;i<512;++i)require(output[i]==independent[i],"Reset did not clear resident GPU state");
+        }
+        std::cout<<"GPU snapshot recovery, fork and resident reset passed"<<std::endl;
+    }
+}
+void concurrencyStress()
+{
+    constexpr int clients=8,frames=64,hop=512;
+    const auto provider=testProvider();
+    for(int model=0;model<2;++model)
+    {
+        const bool a=model==1;
+        auto* data=a?DeReverbFastModel::model_a_fast_onnx:DeReverbFastModel::model_b_quality_onnx;
+        const auto bytes=static_cast<size_t>(a?DeReverbFastModel::model_a_fast_onnxSize:DeReverbFastModel::model_b_quality_onnxSize);
+        auto factory=makeEmbeddedGpuTcnFactory(a?1:0,provider);
+        std::array<std::unique_ptr<EnhancementBackend>,clients> streams;
+        std::array<std::vector<float>,clients> input,reference;
+        for(int client=0;client<clients;++client)
+        {
+            // Each production CoreML stream gets its own native prediction model;
+            // CUDA/TensorRT continue to exercise their shared-session cache.
+            streams[client]=provider==GpuProvider::coreML?makeEmbeddedGpuTcnFactory(a?1:0,provider)():factory();input[client].resize(frames*hop);reference[client].resize(frames*hop);
+            for(int i=0;i<frames*hop;++i)input[client][i]=.04f*std::sin(i*(.027f+client*.003f))+.02f*std::cos(i*.091f);
+            for(int frame=0;frame<frames;++frame)streams[client]->processHop(input[client].data()+frame*hop,reference[client].data()+frame*hop);
+            streams[client]->reset();
+        }
+        std::array<double,clients> errors{};std::array<std::exception_ptr,clients> failures{};
+        std::vector<std::jthread> workers;
+        for(int client=0;client<clients;++client)workers.emplace_back([&,client]
+        {
+            try
+            {
+                double error=0,energy=0;std::array<float,hop> output{};
+                for(int frame=0;frame<frames;++frame)
+                {
+                    streams[client]->processHop(input[client].data()+frame*hop,output.data());
+                    for(int i=0;i<hop;++i){const auto expected=reference[client][frame*hop+i];
+                        require(std::isfinite(output[i]),"Concurrent stream became nonfinite");
+                        error+=(output[i]-expected)*(output[i]-expected);energy+=expected*expected;}
+                }
+                errors[client]=std::sqrt(error/std::max(energy,1.e-20));
+            }
+            catch(...){failures[client]=std::current_exception();}
+        });
+        for(auto& worker:workers)worker.join();
+        for(int client=0;client<clients;++client){if(failures[client])std::rethrow_exception(failures[client]);
+            require(errors[client]<1.e-5,"Concurrent GPU output differs from serial GPU reference");}
+        std::cout<<"Eight-stream "<<(a?'A':'B')<<" max relative RMS vs serial GPU: "<<*std::max_element(errors.begin(),errors.end())<<std::endl;
+    }
+}
+void pluginFactoryTest()
+{
+    auto control=std::make_shared<GpuController>(testProvider());int selection=0;
+    auto backend=makeEmbeddedFastEnhancerFactory([&]{return selection;},1,{},control)();
+    std::array<float,512> input{},output{};input.fill(.01f);
+    auto process=[&]{for(int frame=0;frame<32;++frame){backend->processHop(input.data(),output.data());
+        for(auto sample:output)require(std::isfinite(sample),"Plugin factory produced nonfinite output");}};
+    process();require(!control->isRequested(),"Plugin factory enabled GPU without consent");
+    control->setEnabled(true);waitFor([&]{return !control->isLoading();},180);
+    require(!control->hasFailed(),"Plugin GPU factory initialization failed");
+    std::cout<<"Plugin initialized backends: "<<control->status()<<std::endl;
+    process();selection=1;process();control->setEnabled(false);process();backend->reset();process();
+    std::cout<<"Plugin factory opt-in, model switch, CPU return and reset passed"<<std::endl;
+}
+#endif
+}
+int main(int argc,char** argv)
+{
+    try
+    {
+        switchingTests();initializationFailureTest();
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+        bool device=false,correctnessOnly=false,stress=false;
+        for(int i=1;i<argc;++i)
+        {
+            const std::string_view argument(argv[i]);
+            if(argument=="--device")device=true;
+            else if(argument=="--stress"){device=true;correctnessOnly=true;stress=true;}
+            else if(argument=="--correctness"){device=true;correctnessOnly=true;}
+            else if(argument=="--cuda")providerOverride=GpuProvider::cuda;
+            else throw std::runtime_error("Use --device, --correctness or --stress, optionally --cuda");
+        }
+        if(device)deviceTest(correctnessOnly);
+        if(stress)concurrencyStress();
+        if(device)pluginFactoryTest();
+#endif
+        std::cout<<"GPU switching tests passed\n";return 0;
+    }
+    catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
+}

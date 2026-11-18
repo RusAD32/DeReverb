@@ -1,0 +1,9 @@
+Test project /home/rusad/vst/DeReverb-gpu-validation-20261108/build-linux
+    Start 1: DeReverb.GpuSwitching
+1/2 Test #1: DeReverb.GpuSwitching ............   Passed    0.01 sec
+    Start 8: DeReverb.VST3Factory
+2/2 Test #8: DeReverb.VST3Factory .............   Passed    7.42 sec
+
+100% tests passed out of 2
+
+Total Test time (real) =   7.43 sec

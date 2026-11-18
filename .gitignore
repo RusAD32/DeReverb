@@ -1,6 +1,7 @@
 build*/
 Dependencies/
 Models/*.onnx
+Models/gpu/
 !Models/fastenhancer_best_3000.onnx
 !Models/fastenhancer_best_76000.onnx
 !Models/fastenhancer_latest_7750.onnx

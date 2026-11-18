@@ -35,7 +35,7 @@ int main (int argc, char** argv)
 {
     try
     {
-        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=95|130] [clean-gain=1] [reverb-gain=0] [force-independent=0] [threads=build-default] [float-output=0]");
+        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=95|130] [clean-gain=1] [reverb-gain=0] [force-independent=0] [threads=build-default] [float-output=0] [provider=cpu|cuda_legacy|cuda|cuda_folded|tensorrt|coreml|coreml_legacy]");
         const auto blockSize = argc > 3 ? std::stoi (argv[3]) : 257;
         const bool realtime = argc > 4 && std::stoi (argv[4]) != 0;
         const float strength = argc > 5 ? std::stof (argv[5]) : 1.0f;
@@ -52,6 +52,7 @@ int main (int argc, char** argv)
         const bool independent = argc > 9 && std::stoi (argv[9]) != 0;
         const int threads = argc > 10 ? std::stoi (argv[10]) : 0;
         const bool floatOutput = argc > 11 && std::stoi (argv[11]) != 0;
+        const std::string provider=argc>12?argv[12]:"cpu";
         if (! std::isfinite (clean) || ! std::isfinite (reverb) || clean < 0 || reverb < 0)
             throw std::runtime_error ("Stem gains must be finite and non-negative");
 #if DEREVERB_FASTENHANCER_PROTOTYPE
@@ -75,7 +76,16 @@ int main (int argc, char** argv)
 #if DEREVERB_FASTENHANCER_PROTOTYPE
         dereverb::FastEnhancerFactory fastFactory;
         if (variant == 95 || variant == 130)
-            fastFactory = dereverb::makeEmbeddedFastEnhancerModelFactory (variant == 95 ? 0 : 1, threads);
+        {
+            if(provider=="cpu")fastFactory=dereverb::makeEmbeddedFastEnhancerModelFactory(variant==95?0:1,threads);
+            else {
+                if(provider!="cuda" && provider!="cuda_legacy" && provider!="cuda_folded" && provider!="tensorrt" && provider!="coreml" && provider!="coreml_legacy")
+                    throw std::runtime_error("Unknown render provider");
+                dereverb::TcnGpuOptions options;options.preparedCoreML=provider!="coreml_legacy";options.residentState=provider!="cuda_legacy" && provider!="cuda_folded";
+                fastFactory=dereverb::makeEmbeddedGpuTcnFactory(variant==95?0:1,provider=="tensorrt"?dereverb::GpuProvider::tensorRT:provider.rfind("coreml",0)==0?dereverb::GpuProvider::coreML:dereverb::GpuProvider::cuda,
+                    threads,{},options,provider=="cuda_folded");
+            }
+        }
 #endif
         dereverb::HostRateEngine engine ([=]() -> std::unique_ptr<dereverb::EnhancementBackend>
         {

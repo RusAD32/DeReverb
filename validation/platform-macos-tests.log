@@ -1,0 +1,15 @@
+Test project /Users/rusad-v/vst/src/DeReverb/build-gpu
+    Start 1: DeReverb.GpuSwitching
+1/5 Test #1: DeReverb.GpuSwitching ............   Passed    0.02 sec
+    Start 3: DeReverb.Engine
+2/5 Test #3: DeReverb.Engine ..................   Passed    0.99 sec
+    Start 6: DeReverb.Processor
+3/5 Test #6: DeReverb.Processor ...............   Passed   32.99 sec
+    Start 7: DeReverb.Editor
+4/5 Test #7: DeReverb.Editor ..................   Passed    2.09 sec
+    Start 8: DeReverb.VST3Factory
+5/5 Test #8: DeReverb.VST3Factory .............   Passed    2.59 sec
+
+100% tests passed out of 5
+
+Total Test time (real) =  38.71 sec

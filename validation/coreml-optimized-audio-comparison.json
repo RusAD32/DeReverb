@@ -1,0 +1,36 @@
+{
+  "B": {
+    "sample_rate": 48000,
+    "samples_per_channel": 960000,
+    "channels": 2,
+    "comparison_to_cpu": {
+      "coreml_legacy": {
+        "rms_error": 5.570961006945848e-06,
+        "relative_rms_error": 9.171837316538514e-05,
+        "peak_error": 0.00010865926742553711
+      },
+      "coreml": {
+        "rms_error": 5.75292535832015e-06,
+        "relative_rms_error": 9.471417124426917e-05,
+        "peak_error": 0.00010889768600463867
+      }
+    }
+  },
+  "A": {
+    "sample_rate": 48000,
+    "samples_per_channel": 960000,
+    "channels": 2,
+    "comparison_to_cpu": {
+      "coreml_legacy": {
+        "rms_error": 2.456235024785709e-05,
+        "relative_rms_error": 0.00040452735869122403,
+        "peak_error": 0.0014433562755584717
+      },
+      "coreml": {
+        "rms_error": 2.525409437314148e-05,
+        "relative_rms_error": 0.0004159199746692445,
+        "peak_error": 0.0013054758310317993
+      }
+    }
+  }
+}

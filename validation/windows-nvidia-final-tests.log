@@ -1,0 +1,35 @@
+MESA-EGL: warning: DRI3 error: Could not get DRI3 device
+MESA-EGL: warning: Ensure your X server supports DRI3 to get accelerated rendering
+MESA-EGL: warning: pci id for fd 37: 10de:2504, driver (null)
+pci id for fd 38: 10de:2504, driver (null)
+pci id for fd 39: 10de:2504, driver (null)
+MESA-EGL: warning: egl: failed to create dri2 screen
+MESA-EGL: warning: pci id for fd 37: 10de:2504, driver (null)
+pci id for fd 38: 10de:2504, driver (null)
+pci id for fd 39: 10de:2504, driver (null)
+MESA-EGL: warning: egl: failed to create dri2 screen
+MESA-EGL: warning: pci id for fd 37: 10de:2504, driver (null)
+GPU switching tests passed
+X connection to :99 broken (explicit kill or server shutdown).
+X connection to :99 broken (explicit kill or server shutdown).
+Loading Windows module
+Windows module load returned 1; error=0
+MESA-EGL: warning: DRI3 error: Could not get DRI3 device
+MESA-EGL: warning: Ensure your X server supports DRI3 to get accelerated rendering
+MESA-EGL: warning: pci id for fd 48: 10de:2504, driver (null)
+pci id for fd 49: 10de:2504, driver (null)
+pci id for fd 50: 10de:2504, driver (null)
+MESA-EGL: warning: egl: failed to create dri2 screen
+MESA-EGL: warning: pci id for fd 48: 10de:2504, driver (null)
+pci id for fd 49: 10de:2504, driver (null)
+pci id for fd 50: 10de:2504, driver (null)
+MESA-EGL: warning: egl: failed to create dri2 screen
+MESA-EGL: warning: pci id for fd 48: 10de:2504, driver (null)
+Unpaced VST3 prefetch vs offline peak error: 0; offline peak: 0.255552
+Calling module exit
+Module exit returned
+Unloading Windows module
+Windows module unloaded
+DeReverb VST3 factory contract passed
+X connection to :99 broken (explicit kill or server shutdown).
+X connection to :99 broken (explicit kill or server shutdown).

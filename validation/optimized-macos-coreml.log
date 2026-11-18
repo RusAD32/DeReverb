@@ -1,0 +1,9 @@
+Detected provider: CoreML
+Independent stream relative RMS: 7.7279e-05
+Model B GPU vs CPU relative RMS: 0.0125952
+GPU snapshot recovery, fork and resident reset passed
+Independent stream relative RMS: 0.000248007
+Model A GPU vs CPU relative RMS: 7.02535e-08
+GPU snapshot recovery, fork and resident reset passed
+Plugin factory opt-in, model switch, CPU return and reset passed
+GPU switching tests passed

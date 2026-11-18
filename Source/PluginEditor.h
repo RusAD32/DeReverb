@@ -27,6 +27,7 @@ private:
     juce::ComboBox model;
     juce::TextButton debugEnable { "Debug log" }, showDebugLog { "Show log" };
     juce::TextButton safeMode { "Safe mode" };
+    juce::TextButton gpuEnable { "GPU" };
     juce::Label warningLamp, warningText;
     std::unique_ptr<LevelMeter> inputMeter, cleanMeter, reverbMeter;
     double lastMeterUpdate = 0;

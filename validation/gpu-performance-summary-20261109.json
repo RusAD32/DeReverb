@@ -1,0 +1,631 @@
+{
+  "date": "2026-11-09",
+  "configuration": {
+    "sample_rate": 48000,
+    "host_block_samples": 256,
+    "reported_latency_samples": 5632,
+    "cpu": "OpenVINO INT8, one inference thread per instance",
+    "cuda": "ORT CUDA EP, identical quantized ONNX, TF32 off, heuristic cuDNN, max-workspace off, 128MiB arena per shared model",
+    "workload": "Continuous synthetic multitone plus noise, no silence pause; two seconds paced warmup, six measured seconds, two balanced-order repeats",
+    "cpu_percent_units": "100% = one logical CPU core; process total across all instances",
+    "background_gpu_utilization_first_four_samples": [
+      8.0,
+      4.0,
+      7.0,
+      8.0
+    ],
+    "caveats": [
+      "Desktop GPU activity remained present; this was not a dedicated/headless test machine.",
+      "Overloaded CUDA cases drop audio and their CPU use is not a throughput-equivalent comparison.",
+      "Short tests establish observed behavior, not an absolute realtime guarantee."
+    ]
+  },
+  "baseline_serialized_cuda": {
+    "micro": [
+      {
+        "model": "A",
+        "device": "openvino",
+        "repeats": 3,
+        "mean_hop_ms": 0.236787237,
+        "cpu_core_percent": 2.21328403,
+        "p99_hop_ms": 0.608129
+      },
+      {
+        "model": "A",
+        "device": "ort",
+        "repeats": 3,
+        "mean_hop_ms": 0.760676874,
+        "cpu_core_percent": 6.96849422,
+        "p99_hop_ms": 1.787039
+      },
+      {
+        "model": "A",
+        "device": "cuda",
+        "repeats": 3,
+        "mean_hop_ms": 1.54330709,
+        "cpu_core_percent": 14.5253281,
+        "p99_hop_ms": 3.947257
+      },
+      {
+        "model": "B",
+        "device": "openvino",
+        "repeats": 3,
+        "mean_hop_ms": 0.563779473,
+        "cpu_core_percent": 5.27091859,
+        "p99_hop_ms": 0.778945
+      },
+      {
+        "model": "B",
+        "device": "ort",
+        "repeats": 3,
+        "mean_hop_ms": 1.83484183,
+        "cpu_core_percent": 17.1400189,
+        "p99_hop_ms": 2.180231
+      },
+      {
+        "model": "B",
+        "device": "cuda",
+        "repeats": 3,
+        "mean_hop_ms": 3.2163968,
+        "cpu_core_percent": 30.2699733,
+        "p99_hop_ms": 4.354406
+      }
+    ],
+    "paced": [
+      {
+        "model": "A",
+        "device": "openvino",
+        "instances": 1,
+        "layout": "dual_mono",
+        "cpu_core_percent_median": 5.42589215,
+        "misses": [
+          0,
+          0
+        ],
+        "drops": [
+          0,
+          0
+        ]
+      },
+      {
+        "model": "A",
+        "device": "cuda",
+        "instances": 1,
+        "layout": "dual_mono",
+        "cpu_core_percent_median": 19.3115226,
+        "misses": [
+          0,
+          0
+        ],
+        "drops": [
+          0,
+          0
+        ]
+      },
+      {
+        "model": "A",
+        "device": "openvino",
+        "instances": 5,
+        "layout": "dual_mono",
+        "cpu_core_percent_median": 33.69224805,
+        "misses": [
+          0,
+          0
+        ],
+        "drops": [
+          0,
+          0
+        ]
+      },
+      {
+        "model": "A",
+        "device": "cuda",
+        "instances": 5,
+        "layout": "dual_mono",
+        "cpu_core_percent_median": 81.3706153,
+        "misses": [
+          0,
+          0
+        ],
+        "drops": [
+          0,
+          0
+        ]
+      },
+      {
+        "model": "A",
+        "device": "openvino",
+        "instances": 8,
+        "layout": "dual_mono",
+        "cpu_core_percent_median": 57.0471366,
+        "misses": [
+          0,
+          0
+        ],
+        "drops": [
+          0,
+          0
+        ]
+      },
+      {
+        "model": "A",
+        "device": "cuda",
+        "instances": 8,
+        "layout": "dual_mono",
+        "cpu_core_percent_median": 107.6817415,
+        "misses": [
+          4496,
+          4496
+        ],
+        "drops": [
+          137,
+          223
+        ]
+      },
+      {
+        "model": "A",
+        "device": "openvino",
+        "instances": 8,
+        "layout": "stereo",
+        "cpu_core_percent_median": 108.9017595,
+        "misses": [
+          0,
+          0
+        ],
+        "drops": [
+          0,
+          0
+        ]
+      },
+      {
+        "model": "A",
+        "device": "cuda",
+        "instances": 8,
+        "layout": "stereo",
+        "cpu_core_percent_median": 107.0085755,
+        "misses": [
+          4420,
+          4402
+        ],
+        "drops": [
+          1555,
+          1525
+        ]
+      },
+      {
+        "model": "B",
+        "device": "openvino",
+        "instances": 1,
+        "layout": "dual_mono",
+        "cpu_core_percent_median": 9.025847685,
+        "misses": [
+          0,
+          0
+        ],
+        "drops": [
+          0,
+          0
+        ]
+      },
+      {
+        "model": "B",
+        "device": "cuda",
+        "instances": 1,
+        "layout": "dual_mono",
+        "cpu_core_percent_median": 35.85197435,
+        "misses": [
+          0,
+          0
+        ],
+        "drops": [
+          0,
+          0
+        ]
+      },
+      {
+        "model": "B",
+        "device": "openvino",
+        "instances": 5,
+        "layout": "dual_mono",
+        "cpu_core_percent_median": 66.62706295,
+        "misses": [
+          0,
+          0
+        ],
+        "drops": [
+          0,
+          0
+        ]
+      },
+      {
+        "model": "B",
+        "device": "cuda",
+        "instances": 5,
+        "layout": "dual_mono",
+        "cpu_core_percent_median": 104.3563855,
+        "misses": [
+          2709,
+          2721
+        ],
+        "drops": [
+          374,
+          320
+        ]
+      },
+      {
+        "model": "B",
+        "device": "openvino",
+        "instances": 8,
+        "layout": "dual_mono",
+        "cpu_core_percent_median": 118.5447495,
+        "misses": [
+          0,
+          0
+        ],
+        "drops": [
+          0,
+          0
+        ]
+      },
+      {
+        "model": "B",
+        "device": "cuda",
+        "instances": 8,
+        "layout": "dual_mono",
+        "cpu_core_percent_median": 106.53015500000001,
+        "misses": [
+          4395,
+          4392
+        ],
+        "drops": [
+          1633,
+          1587
+        ]
+      },
+      {
+        "model": "B",
+        "device": "openvino",
+        "instances": 8,
+        "layout": "stereo",
+        "cpu_core_percent_median": 226.0218385,
+        "misses": [
+          0,
+          0
+        ],
+        "drops": [
+          0,
+          0
+        ]
+      },
+      {
+        "model": "B",
+        "device": "cuda",
+        "instances": 8,
+        "layout": "stereo",
+        "cpu_core_percent_median": 106.5672,
+        "misses": [
+          4468,
+          4466
+        ],
+        "drops": [
+          3087,
+          3092
+        ]
+      }
+    ]
+  },
+  "profile_model_b": {
+    "hop_samples": 512,
+    "sample_rate": 48000,
+    "hops": 562,
+    "wrapper_wall_ms_per_hop": 3.4992758362989322,
+    "wrapper_stages": {
+      "window": {
+        "ms_per_hop": 0.002486217081850534,
+        "wall_percent": 0.07104947418149588
+      },
+      "fft_forward": {
+        "ms_per_hop": 0.004109466192170818,
+        "wall_percent": 0.1174376180792099
+      },
+      "pack": {
+        "ms_per_hop": 0.0005928434163701067,
+        "wall_percent": 0.01694188866794615
+      },
+      "session_mutex_wait": {
+        "ms_per_hop": 6.414590747330961e-05,
+        "wall_percent": 0.0018331194931221712
+      },
+      "ort_run": {
+        "ms_per_hop": 3.430926761565836,
+        "wall_percent": 98.04676516140589
+      },
+      "unpack": {
+        "ms_per_hop": 0.0012443220640569394,
+        "wall_percent": 0.03555941635549993
+      },
+      "fft_inverse": {
+        "ms_per_hop": 0.006199923487544484,
+        "wall_percent": 0.17717732975580275
+      },
+      "overlap_add": {
+        "ms_per_hop": 0.00320879359430605,
+        "wall_percent": 0.09169878981874958
+      },
+      "cpu_checkpoint": {
+        "ms_per_hop": 0.045329921708185054,
+        "wall_percent": 1.295408645353577
+      }
+    },
+    "cupti_totals": {
+      "gpu_kernel": {
+        "calls": 477138,
+        "ms": 1091.7568039999999,
+        "bytes": 0
+      },
+      "gpu_memcpy": {
+        "calls": 153426,
+        "ms": 144.424649,
+        "bytes": 523846944
+      },
+      "runtime_api": {
+        "calls": 1325196,
+        "ms": 1452.895455,
+        "bytes": 0
+      }
+    },
+    "kernels_per_frame": 849.0,
+    "copies_per_frame": 273.0,
+    "quantization_kernels_per_frame": 428.0,
+    "quantization_gpu_ms_per_frame": 0.6135169537366547,
+    "quantization_gpu_kernel_time_percent": 31.581807114618176,
+    "trace_notes": "Host API duration and device activity overlap; CUPTI adds overhead. Do not sum them or treat profiled wall time as the baseline benchmark."
+  },
+  "concurrent_cuda_paced": [
+    {
+      "kind": "paced",
+      "model": "A",
+      "device": "cuda",
+      "instances": 5,
+      "layout": "dual_mono",
+      "repeat": 0,
+      "wall_s": 6.00005283,
+      "cpu_s": 7.106052,
+      "cpu_core_percent": 118.433157,
+      "misses": 0,
+      "drops": 0,
+      "warmup_misses": 0,
+      "max_hop_including_warmup_ms": 20.298304,
+      "end_worker_load_sum": 1.71207129,
+      "callback_p99_ms": 0.042334,
+      "callback_max_ms": 0.050077,
+      "host_lateness_p99_ms": 0.05882,
+      "setup_ms": 3623.90074,
+      "latency_samples": 5632,
+      "checksum": 11679.5962
+    },
+    {
+      "kind": "paced",
+      "model": "A",
+      "device": "cuda",
+      "instances": 8,
+      "layout": "dual_mono",
+      "repeat": 0,
+      "wall_s": 6.00005805,
+      "cpu_s": 12.535767,
+      "cpu_core_percent": 208.927429,
+      "misses": 0,
+      "drops": 0,
+      "warmup_misses": 0,
+      "max_hop_including_warmup_ms": 33.602658,
+      "end_worker_load_sum": 3.46807198,
+      "callback_p99_ms": 0.070337,
+      "callback_max_ms": 0.094127,
+      "host_lateness_p99_ms": 0.058972,
+      "setup_ms": 5406.67251,
+      "latency_samples": 5632,
+      "checksum": 18701.254
+    },
+    {
+      "kind": "paced",
+      "model": "B",
+      "device": "cuda",
+      "instances": 5,
+      "layout": "dual_mono",
+      "repeat": 0,
+      "wall_s": 6.0000558,
+      "cpu_s": 10.990982,
+      "cpu_core_percent": 183.18133,
+      "misses": 0,
+      "drops": 0,
+      "warmup_misses": 0,
+      "max_hop_including_warmup_ms": 19.546321,
+      "end_worker_load_sum": 3.01317298,
+      "callback_p99_ms": 0.036239,
+      "callback_max_ms": 0.040072,
+      "host_lateness_p99_ms": 0.086901,
+      "setup_ms": 3422.1795,
+      "latency_samples": 5632,
+      "checksum": 11710.6237
+    },
+    {
+      "kind": "paced",
+      "model": "B",
+      "device": "cuda",
+      "instances": 8,
+      "layout": "dual_mono",
+      "repeat": 0,
+      "wall_s": 6.00005248,
+      "cpu_s": 21.755017,
+      "cpu_core_percent": 362.580445,
+      "misses": 0,
+      "drops": 0,
+      "warmup_misses": 0,
+      "max_hop_including_warmup_ms": 29.435608,
+      "end_worker_load_sum": 7.09024226,
+      "callback_p99_ms": 0.054544,
+      "callback_max_ms": 0.059568,
+      "host_lateness_p99_ms": 0.066729,
+      "setup_ms": 5098.58356,
+      "latency_samples": 5632,
+      "checksum": 18743.7249
+    },
+    {
+      "kind": "paced",
+      "model": "A",
+      "device": "cuda",
+      "instances": 5,
+      "layout": "dual_mono",
+      "repeat": 1,
+      "wall_s": 6.00005396,
+      "cpu_s": 5.897917,
+      "cpu_core_percent": 98.2977326,
+      "misses": 0,
+      "drops": 0,
+      "warmup_misses": 0,
+      "max_hop_including_warmup_ms": 19.730784,
+      "end_worker_load_sum": 1.57436192,
+      "callback_p99_ms": 0.036799,
+      "callback_max_ms": 0.03926,
+      "host_lateness_p99_ms": 0.089951,
+      "setup_ms": 3296.39054,
+      "latency_samples": 5632,
+      "checksum": 11679.5962
+    },
+    {
+      "kind": "paced",
+      "model": "A",
+      "device": "cuda",
+      "instances": 8,
+      "layout": "dual_mono",
+      "repeat": 1,
+      "wall_s": 6.00005555,
+      "cpu_s": 11.786436,
+      "cpu_core_percent": 196.438781,
+      "misses": 0,
+      "drops": 0,
+      "warmup_misses": 0,
+      "max_hop_including_warmup_ms": 23.883363,
+      "end_worker_load_sum": 3.54619022,
+      "callback_p99_ms": 0.05961,
+      "callback_max_ms": 0.069543,
+      "host_lateness_p99_ms": 0.057699,
+      "setup_ms": 5118.07076,
+      "latency_samples": 5632,
+      "checksum": 18701.254
+    },
+    {
+      "kind": "paced",
+      "model": "B",
+      "device": "cuda",
+      "instances": 5,
+      "layout": "dual_mono",
+      "repeat": 1,
+      "wall_s": 6.0000549,
+      "cpu_s": 11.225229,
+      "cpu_core_percent": 187.085438,
+      "misses": 0,
+      "drops": 0,
+      "warmup_misses": 0,
+      "max_hop_including_warmup_ms": 24.344067,
+      "end_worker_load_sum": 2.99070916,
+      "callback_p99_ms": 0.034674,
+      "callback_max_ms": 0.038905,
+      "host_lateness_p99_ms": 0.080015,
+      "setup_ms": 3427.62492,
+      "latency_samples": 5632,
+      "checksum": 11710.6237
+    },
+    {
+      "kind": "paced",
+      "model": "B",
+      "device": "cuda",
+      "instances": 8,
+      "layout": "dual_mono",
+      "repeat": 1,
+      "wall_s": 6.00005291,
+      "cpu_s": 22.694037,
+      "cpu_core_percent": 378.230615,
+      "misses": 0,
+      "drops": 0,
+      "warmup_misses": 0,
+      "max_hop_including_warmup_ms": 25.636094,
+      "end_worker_load_sum": 7.1655837,
+      "callback_p99_ms": 0.057199,
+      "callback_max_ms": 0.062937,
+      "host_lateness_p99_ms": 0.080584,
+      "setup_ms": 5190.8689,
+      "latency_samples": 5632,
+      "checksum": 18743.7249
+    }
+  ],
+  "concurrent_cuda_release_30s": [
+    {
+      "kind": "paced",
+      "model": "A",
+      "device": "cuda",
+      "instances": 8,
+      "layout": "dual_mono",
+      "repeat": 2,
+      "wall_s": 30.0000526,
+      "cpu_s": 60.700351,
+      "cpu_core_percent": 202.334149,
+      "misses": 0,
+      "drops": 0,
+      "warmup_misses": 1,
+      "max_hop_including_warmup_ms": 37.415225,
+      "end_worker_load_sum": 3.29370022,
+      "callback_p99_ms": 0.070899,
+      "callback_max_ms": 0.157745,
+      "host_lateness_p99_ms": 0.05906,
+      "setup_ms": 5301.37783,
+      "latency_samples": 5632,
+      "checksum": 75748.6438
+    },
+    {
+      "kind": "paced",
+      "model": "B",
+      "device": "cuda",
+      "instances": 8,
+      "layout": "dual_mono",
+      "repeat": 2,
+      "wall_s": 30.0000528,
+      "cpu_s": 114.978104,
+      "cpu_core_percent": 383.259672,
+      "misses": 0,
+      "drops": 0,
+      "warmup_misses": 0,
+      "max_hop_including_warmup_ms": 32.641263,
+      "end_worker_load_sum": 7.55834675,
+      "callback_p99_ms": 0.063821,
+      "callback_max_ms": 0.146424,
+      "host_lateness_p99_ms": 0.057859,
+      "setup_ms": 5452.34905,
+      "latency_samples": 5632,
+      "checksum": 75826.1023
+    }
+  ],
+  "optimization": {
+    "default": "DEREVERB_CUDA_CONCURRENT_RUNS=ON",
+    "effect": "Remove shared-session submission lock for CUDA only; keep other ORT GPU providers serialized",
+    "eight_stream_gpu_vs_serial_max_relative_rms": {
+      "A": 0,
+      "B": 0
+    },
+    "model_weights_or_quantization_changed": false,
+    "profiling_compiled_out_in_release": true,
+    "regression_checks": {
+      "macos": "5/5 selected CTest suites passed",
+      "linux": "GPU stress and 2/2 selected lifecycle/switching tests passed",
+      "windows": "Cross build and Wine switching/module lifecycle passed; native Windows GPU not measured"
+    },
+    "source_sha256": {
+      "Source/NewTcnBackend.cpp": "2b46425404710f4ae462e4f088bedc897284adfa49165c05e3898a566404dcff",
+      "Source/GpuInference.cpp": "33bee76e6cac93860ab8307f9b2f00ffb8dda53e19a29ffedd68ba6118aa6a34",
+      "Source/GpuProfiling.h": "2827811924ec21f1fe014f2b1b33dbe3c8bf0a0bed7dddee32891467305bacf6",
+      "Tests/GpuBenchmark.cpp": "4ff4dcaf2a5bc24168fa4f0767dc1d36deb85d527741d42a2be74b6f9dcfb059",
+      "Tests/GpuTests.cpp": "0c64e2a0f47a5c8f5ed46cd1e6a29a8905d5904d99c0337d4714b3c457962d7f",
+      "Tests/CudaActivityTrace.cpp": "f2f377d5b8c4b070bc32c5cc1712359bd70136ed4ce20a4c96dfde10b1dfea04"
+    }
+  }
+}

@@ -37,6 +37,15 @@ DeReverbProcessor::DeReverbProcessor()
                                      .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       parameters (*this, nullptr, "DeReverbState", makeParameters())
 {
+    gpu=std::make_shared<dereverb::GpuController>(
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+        dereverb::availableGpuProvider()
+#else
+        dereverb::GpuProvider::none
+#endif
+        ,juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+            .getChildFile("DeReverb/GpuCache").getFullPathName().toStdString()
+    );
     strength = parameters.getRawParameterValue ("strength");
     output = parameters.getRawParameterValue ("output");
     mode = parameters.getRawParameterValue ("mode");
@@ -54,7 +63,7 @@ DeReverbProcessor::DeReverbProcessor()
     // with no editor open. Never rebuild or post GUI messages from audio.
     startTimerHz (10);
 }
-DeReverbProcessor::~DeReverbProcessor() { stopTimer(); releaseResources(); }
+DeReverbProcessor::~DeReverbProcessor() { stopTimer(); releaseResources(); gpu.reset(); }
 
 void DeReverbProcessor::timerCallback()
 {
@@ -220,7 +229,7 @@ void DeReverbProcessor::prepareEngine (double rate, int blockSize)
 #if DEREVERB_FASTENHANCER_PROTOTYPE
         auto factory = dereverb::makeEmbeddedFastEnhancerFactory (
             [this] { return static_cast<int>(mode->load()); }, 0,
-            [this] { return static_cast<int> (silenceMode->load()) * 1000; });
+            [this] { return static_cast<int> (silenceMode->load()) * 1000; }, gpu);
 #else
         dereverb::StreamingEngine::Factory factory = [this]
         {

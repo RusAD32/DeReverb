@@ -11,29 +11,102 @@
         "CMAKE_OSX_DEPLOYMENT_TARGET": "14.0",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
       },
-      "environment": { "LDFLAGS": "" }
+      "environment": {
+        "LDFLAGS": ""
+      }
     },
     {
       "name": "windows-release-x64",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/windows-release-x64",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
     },
     {
       "name": "linux-release-x64",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/linux-release-x64",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "windows-nvidia-release-x64",
+      "inherits": "windows-release-x64",
+      "binaryDir": "${sourceDir}/build/windows-nvidia-release-x64",
+      "cacheVariables": {
+        "ONNXRUNTIME_ROOT": "${sourceDir}/Dependencies/onnxruntime-win-x64-gpu_cuda12-1.31.0",
+        "DEREVERB_TENSORRT": "ON",
+        "DEREVERB_GPU_MODEL_FOLDING": "ON"
+      }
+    },
+    {
+      "name": "macos-gpu-release-arm64",
+      "inherits": "macos-release-arm64",
+      "binaryDir": "${sourceDir}/build/macos-gpu-release-arm64",
+      "cacheVariables": {
+        "DEREVERB_COREML_MODELS": "ON"
+      }
     }
   ],
   "buildPresets": [
-    { "name": "macos-release-arm64", "configurePreset": "macos-release-arm64" },
-    { "name": "windows-release-x64", "configurePreset": "windows-release-x64" },
-    { "name": "linux-release-x64", "configurePreset": "linux-release-x64" }
+    {
+      "name": "macos-release-arm64",
+      "configurePreset": "macos-release-arm64"
+    },
+    {
+      "name": "windows-release-x64",
+      "configurePreset": "windows-release-x64"
+    },
+    {
+      "name": "linux-release-x64",
+      "configurePreset": "linux-release-x64"
+    },
+    {
+      "name": "windows-nvidia-release-x64",
+      "configurePreset": "windows-nvidia-release-x64"
+    },
+    {
+      "name": "macos-gpu-release-arm64",
+      "configurePreset": "macos-gpu-release-arm64"
+    }
   ],
   "testPresets": [
-    { "name": "macos-release-arm64", "configurePreset": "macos-release-arm64", "output": { "outputOnFailure": true } },
-    { "name": "windows-release-x64", "configurePreset": "windows-release-x64", "output": { "outputOnFailure": true } },
-    { "name": "linux-release-x64", "configurePreset": "linux-release-x64", "output": { "outputOnFailure": true } }
+    {
+      "name": "macos-release-arm64",
+      "configurePreset": "macos-release-arm64",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "windows-release-x64",
+      "configurePreset": "windows-release-x64",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "linux-release-x64",
+      "configurePreset": "linux-release-x64",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "windows-nvidia-release-x64",
+      "configurePreset": "windows-nvidia-release-x64",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "macos-gpu-release-arm64",
+      "configurePreset": "macos-gpu-release-arm64",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
   ]
 }
