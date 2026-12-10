@@ -1,10 +1,26 @@
 {
   "a_fast": {
-    "file": "model_a_fast.onnx",
-    "sha256": "7916da52a23647796b6305c304dde21fb58446943c078d0cd428a3d98e32a588"
+    "file": "mcrsn_compact_110000.onnx",
+    "sha256": "77e75991bf52ff85d84b2ab14da5a39e20ab5d90bc7678f471409d4ee009c447",
+    "checkpoint": "Compact MCRSN 110k",
+    "checkpoint_path": "../FastEnhancerTraining/runs/mel-activity-lr-20261127/winner/mel_95k_winner/checkpoints/step-005000.pt",
+    "checkpoint_sha256": "3c80d27c0841bb022208f8d69b40eb085e4902513ebd288be1d52dada37004e9",
+    "precision": "FP32"
   },
   "b_quality": {
-    "file": "model_b_quality.onnx",
-    "sha256": "b1b079195faff4b8da68422c604009d14e97acc0ff00b80775fffb1461db386b"
+    "file": "mcrsn_wide_120000.onnx",
+    "sha256": "217a129149b1c832aee7b424de960b471487e1c5f6fb265c49a2a3b01897c012",
+    "checkpoint": "Wide MCRSN 120k",
+    "checkpoint_path": "../FastEnhancerTraining/runs/mel-long-context-20261205/mel_envelope_120k/checkpoints/step-120000.pt",
+    "checkpoint_sha256": "b5a58ccae28d82fdafbd436e202b91244eaf03809f552c755899be224b2826b9",
+    "precision": "FP32"
+  },
+  "c_paired": {
+    "file": "tcn_paired_room_int8.onnx",
+    "sha256": "04b466b1a20c29a66d441d1dce3120f50e0708b2212e350a7b665eb558d7f2e5",
+    "checkpoint": "Paired-room TCN, local-loss 5k",
+    "checkpoint_path": "../FastEnhancerTraining/runs/tcn-paired-rooms-20261201/tcn_pair_local/checkpoints/step-005000.pt",
+    "checkpoint_sha256": "dca34d96c458d20050116ad0cb16a1b94936d360cd9652b7f12e59a65ea5dbbd",
+    "precision": "Selective INT8 (residual output projections)"
   }
 }

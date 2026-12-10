@@ -16,6 +16,12 @@
 
 namespace
 {
+#if DEREVERB_LOCAL_MODEL_SET
+constexpr int modelSetVersion = 4;
+#else
+constexpr int modelSetVersion = 3;
+#endif
+
 juce::NormalisableRange<float> levelParameterRange()
 {
     auto range = juce::NormalisableRange<float> (-60, 6,
@@ -57,6 +63,7 @@ DeReverbProcessor::DeReverbProcessor()
     cleanEnabled = parameters.getRawParameterValue ("cleanEnabled");
     reverbEnabled = parameters.getRawParameterValue ("reverbEnabled");
     safeMode = parameters.getRawParameterValue ("safeMode");
+    syncMode = parameters.getRawParameterValue ("syncMode");
     if (const auto* flag = std::getenv ("DEREVERB_DEBUG_LOG"))
         if (juce::String (flag) == "1") setDebugLogging (true);
     // Non-automatable configuration may also arrive through restored state
@@ -67,13 +74,28 @@ DeReverbProcessor::~DeReverbProcessor() { stopTimer(); releaseResources(); gpu.r
 
 void DeReverbProcessor::timerCallback()
 {
-    if (ready.load() && (safeMode->load() >= 0.5f) != preparedSafeMode.load())
+    if (ready.load() && processingOptionsChanged())
         applyProcessingOptions();
+}
+
+bool DeReverbProcessor::syncRequestedForModel() const noexcept
+{
+    return syncMode->load() >= 0.5f;
+}
+
+bool DeReverbProcessor::processingOptionsChanged() const noexcept
+{
+#if DEREVERB_LOCAL_MODEL_SET
+    if (static_cast<int> (mode->load()) != preparedModel.load()) return true;
+#endif
+    const auto synchronous = syncRequestedForModel();
+    return synchronous != preparedSyncMode.load()
+        || (! synchronous && safeMode->load() >= 0.5f) != preparedSafeMode.load();
 }
 
 void DeReverbProcessor::applyProcessingOptions()
 {
-    if ((safeMode->load() >= 0.5f) == preparedSafeMode.load()) return;
+    if (! processingOptionsChanged()) return;
     const auto previouslySuspended = isSuspended();
     // JUCE synchronizes this flag with its callback lock. Release that lock
     // before model construction: suspended host callbacks must keep returning.
@@ -84,7 +106,7 @@ void DeReverbProcessor::applyProcessingOptions()
         ~Resume() { processor.suspendProcessing (previous); }
     } resume { *this, previouslySuspended };
     const std::lock_guard lock (lifecycleMutex);
-    if (engine && (safeMode->load() >= 0.5f) != preparedSafeMode.load())
+    if (preparedBlockSize > 0 && processingOptionsChanged())
         prepareEngine (preparedSampleRate, preparedBlockSize);
 }
 
@@ -139,8 +161,11 @@ auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::
         juce::ParameterID { "output", 1 }, "Output", juce::NormalisableRange<float> (-24, 12, 0.1f), 0.0f));
     result.add (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { "mode", 1 }, "Model",
-#if DEREVERB_FASTENHANCER_PROTOTYPE
-        juce::StringArray { "Model B (Quality)", "Model A (Fast)" }, 1));
+#if DEREVERB_LOCAL_MODEL_SET
+        juce::StringArray { "Model B - Quality", "Model C - Quality (alt)", "Model A - Fast" }, 0,
+        juce::AudioParameterChoiceAttributes().withAutomatable (false)));
+#elif DEREVERB_FASTENHANCER_PROTOTYPE
+        juce::StringArray { "Model B - Quality", "Model A - Fast" }, 0));
 #elif DEREVERB_UVR_PROTOTYPE
         juce::StringArray { "Model B", "Model A" }, 0));
 #else
@@ -174,6 +199,9 @@ auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::
     result.add (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { "safeMode", 1 }, "Safe mode", false,
         juce::AudioParameterBoolAttributes().withAutomatable (false)));
+    result.add (std::make_unique<juce::AudioParameterBool> (
+        juce::ParameterID { "syncMode", 1 }, "Sync", true,
+        juce::AudioParameterBoolAttributes().withAutomatable (false)));
     return result;
 }
 
@@ -201,17 +229,23 @@ void DeReverbProcessor::prepareEngine (double rate, int blockSize)
     preparationError.clear();
     preparedSampleRate = rate;
     preparedBlockSize = blockSize;
-    const bool useSafeMode = safeMode->load() >= 0.5f;
+    const auto synchronous = syncRequestedForModel();
+    preparedSyncMode.store (synchronous);
+    const bool useSafeMode = ! synchronous && safeMode->load() >= 0.5f;
     preparedSafeMode.store (useSafeMode);
+#if DEREVERB_LOCAL_MODEL_SET
+    const auto selectedModel = static_cast<int> (mode->load());
+    preparedModel.store (selectedModel);
+#endif
     preparedSchedulingMs = useSafeMode ? 256.0 : 0.0;
-    if (const auto* value = std::getenv ("DEREVERB_SCHEDULING_MS"))
+    if (const auto* value = synchronous ? nullptr : std::getenv ("DEREVERB_SCHEDULING_MS"))
     {
         char* end = nullptr;
         const auto ms = std::strtod (value, &end);
         if (end != value && *end == '\0' && std::isfinite (ms) && ms >= 0 && ms <= 500)
             preparedSchedulingMs = std::max (preparedSchedulingMs, ms);
     }
-    expectedHostSample.reset();
+    clearTransportClock();
     wasTransportRunning = false;
     silentInputSamples = 0;
     silenceSuspended.store (false);
@@ -228,7 +262,11 @@ void DeReverbProcessor::prepareEngine (double rate, int blockSize)
     {
 #if DEREVERB_FASTENHANCER_PROTOTYPE
         auto factory = dereverb::makeEmbeddedFastEnhancerFactory (
+#if DEREVERB_LOCAL_MODEL_SET
+            [selectedModel] { return selectedModel; }, 0,
+#else
             [this] { return static_cast<int>(mode->load()); }, 0,
+#endif
             [this] { return static_cast<int> (silenceMode->load()) * 1000; }, gpu);
 #else
         dereverb::StreamingEngine::Factory factory = [this]
@@ -246,7 +284,7 @@ void DeReverbProcessor::prepareEngine (double rate, int blockSize)
         };
 #endif
         engine = std::make_unique<dereverb::HostRateEngine> (std::move (factory), getTotalNumInputChannels(), rate,
-                                                           true, blockSize, preparedSchedulingMs);
+                                                           true, blockSize, preparedSchedulingMs, synchronous);
         setLatencySamples (engine->latencySamples());
         // Keep a stable maximum tail across parameter changes. This covers
         // either pause choice even if a host caches getTailLengthSeconds().
@@ -280,8 +318,24 @@ void DeReverbProcessor::reset()
     if (engine) engine->requestReset();
     silentInputSamples = 0;
     silenceSuspended.store (false);
-    expectedHostSample.reset();
+    clearTransportClock();
     hostSilenceDrained = false;
+}
+
+bool DeReverbProcessor::TransportRate::matches (double advance, int blockSize) const noexcept
+{
+    // Both positions and the rate estimate come from integer sample positions.
+    const auto tolerance = 1.0 + (measuredBlockSize > 0
+        ? static_cast<double> (blockSize) / measuredBlockSize : 0.0);
+    return advance > 0 && std::abs (advance - ratio * blockSize) <= tolerance;
+}
+
+void DeReverbProcessor::clearTransportClock() noexcept
+{
+    expectedHostSample.reset();
+    transportRate = {};
+    candidateTransportRate.reset();
+    previousHostBlockSize = 0;
 }
 
 void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
@@ -313,7 +367,39 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
                 bool needsReset = ! wasTransportRunning;
                 if (const auto sample = position->getTimeInSamples())
                 {
-                    const bool jumped = expectedHostSample && *sample != *expectedHostSample;
+                    bool jumped = false;
+                    if (expectedHostSample)
+                    {
+                        // VST3 exposes the project timeline. At 2x it advances
+                        // twice as fast as the number of samples in the callback.
+                        const auto previous = *expectedHostSample - previousHostBlockSize;
+                        const auto advance = static_cast<double> (*sample) - static_cast<double> (previous);
+                        const auto ratio = advance / previousHostBlockSize;
+                        const bool plausibleRate = ratio >= 0.125 && ratio <= 8.0;
+                        if (transportRate.matches (advance, previousHostBlockSize))
+                        {
+                            // Prefer a longer observation to reduce rounding error.
+                            if (transportRate.measuredBlockSize > 0 && previousHostBlockSize > transportRate.measuredBlockSize)
+                                transportRate = { ratio, previousHostBlockSize };
+                            candidateTransportRate.reset();
+                        }
+                        else if (plausibleRate && candidateTransportRate
+                                 && candidateTransportRate->matches (advance, previousHostBlockSize))
+                        {
+                            if (previousHostBlockSize >= candidateTransportRate->measuredBlockSize)
+                                transportRate = { ratio, previousHostBlockSize };
+                            else
+                                transportRate = *candidateTransportRate;
+                            candidateTransportRate.reset();
+                        }
+                        else
+                        {
+                            jumped = true;
+                            candidateTransportRate.reset();
+                            if (plausibleRate)
+                                candidateTransportRate = TransportRate { ratio, previousHostBlockSize };
+                        }
+                    }
                     // Hosts may omit callbacks after the declared silent tail.
                     // Preserve the whole frozen stream on a forward resume.
                     // Stop/start, backward jumps and jumps before drain reset.
@@ -322,8 +408,11 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
                     const bool silentResume = jumped && *sample > *expectedHostSample
                         && hostSilenceDrained && silenceMode && silenceMode->load() > 0;
                     needsReset = needsReset || (jumped && ! silentResume);
-                    expectedHostSample = *sample + audio.getNumSamples();
+                    previousHostBlockSize = audio.getNumSamples();
+                    expectedHostSample = *sample + previousHostBlockSize;
                 }
+                else
+                    clearTransportClock();
                 if (needsReset && engine)
                 {
                     debugResets.fetch_add (1, std::memory_order_relaxed);
@@ -335,7 +424,7 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
             }
             else
             {
-                expectedHostSample.reset();
+                clearTransportClock();
                 hostSilenceDrained = false;
             }
             wasTransportRunning = running;
@@ -444,10 +533,11 @@ juce::String DeReverbProcessor::statusText() const
     if (! engine) return "Waiting for audio.";
     if (engine->hasFailed()) return "Inference stopped: " + juce::String (engine->error()) + ". Using aligned dry before level controls.";
     const auto modelRateText = juce::String (engine->backendInfo().sampleRate / 1000.0, 1);
-    const auto route = engine->isResampling()
+    auto route = engine->isResampling()
         ? juce::String (engine->sampleRate() / 1000.0, 3).trimCharactersAtEnd ("0").trimCharactersAtEnd (".")
             + " kHz host / " + modelRateText + " kHz model / r8brain"
         : modelRateText + " kHz host/model / direct";
+    route += preparedSyncMode.load() ? " / Sync" : " / Async";
     if (silenceSuspended.load())
         return route + "\nSleeping on digital silence  |  Latency "
             + juce::String (1000.0 * engine->latencySamples() / engine->sampleRate(), 1) + " ms";
@@ -460,7 +550,7 @@ juce::String DeReverbProcessor::statusText() const
 void DeReverbProcessor::getStateInformation (juce::MemoryBlock& data)
 {
     auto state = parameters.copyState();
-    state.setProperty ("modelSetVersion", 3, nullptr);
+    state.setProperty ("modelSetVersion", modelSetVersion, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, data);
 }
 void DeReverbProcessor::setStateInformation (const void* data, int bytes)
@@ -470,10 +560,13 @@ void DeReverbProcessor::setStateInformation (const void* data, int bytes)
         auto state = juce::ValueTree::fromXml (*xml);
         // Loading an older preset into an existing instance must not retain
         // its current delta-monitor levels (or a newer model selection).
+        const auto legacySafe = static_cast<float> (state.getChildWithProperty ("id", "safeMode")
+                                                        .getProperty ("value", 0.f));
         for (const auto defaultValue : { std::pair { "cleanLevel", 0.0f },
                                          std::pair { "reverbLevel", -60.0f },
                                          std::pair { "mode", 0.0f },
                                          std::pair { "safeMode", 0.0f },
+                                         std::pair { "syncMode", legacySafe >= 0.5f ? 0.0f : 1.0f },
                                          std::pair { "silenceMode", 2.0f } })
             if (! state.getChildWithProperty ("id", defaultValue.first).isValid())
             {
@@ -499,27 +592,26 @@ void DeReverbProcessor::setStateInformation (const void* data, int bytes)
             level.setProperty ("value", juce::jlimit (-60.0f, 6.0f,
                                static_cast<float> (level.getProperty ("value"))), nullptr);
         }
-        // Old Best/Latest + Small/Medium presets predate the new two-model set.
-        // Restore them to Model B; keep the legacy choice mapping.
+        // Old Best/Latest + Small/Medium presets restore to Model B.
         if (!state.hasProperty("modelSetVersion"))
         {
             auto selection=state.getChildWithProperty("id","mode");
             selection.setProperty("value",0.f,nullptr);
         }
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-        else if (static_cast<int>(state.getProperty("modelSetVersion")) < 3)
+        else if (static_cast<int>(state.getProperty("modelSetVersion")) < modelSetVersion)
         {
             auto selection=state.getChildWithProperty("id","mode");
             const int previous=juce::roundToInt(static_cast<float>(selection.getProperty("value")));
-            // Version 2: B=0, C=1, A=2. Version 1: B=0, A=1.
             const int version=static_cast<int>(state.getProperty("modelSetVersion"));
-            selection.setProperty("value",version<2 ? (previous==1 ? 1.f : 0.f)
-                                                  : (previous==2 ? 1.f : 0.f),nullptr);
+            // Version 2 used B/C/A. Versions 1 and 3 of the regular plugin used B/A.
+            const auto wasFast = previous == (version == 2 ? 2 : 1);
+            selection.setProperty("value",wasFast ? (modelSetVersion == 4 ? 2.f : 1.f) : 0.f,nullptr);
         }
 #endif
         const auto oldSize=state.getChildWithProperty("id","modelSize");
         if (oldSize.isValid()) state.removeChild(oldSize,nullptr);
-        state.setProperty("modelSetVersion",3,nullptr);
+        state.setProperty("modelSetVersion",modelSetVersion,nullptr);
         const auto retired = state.getChildWithProperty ("id", "roomPostFilter");
         if (retired.isValid()) state.removeChild (retired, nullptr);
         parameters.replaceState (state);

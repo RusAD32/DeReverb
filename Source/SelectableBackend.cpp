@@ -34,6 +34,8 @@ public:
     {
         for (auto& model : models) model->reset();
         active = selected();
+        if (! models[static_cast<std::size_t> (active)]->readyForSelection())
+            active = models.size() > 1 ? 1 : 0;
         target = active;
         transitionHop = -1;
     }
@@ -50,35 +52,60 @@ public:
     }
     void processHop (const float* input, float* output) override
     {
-        const auto selection = selected();
-        if (transitionHop < 0 && selection != active)
-        {
-            target = selection;
-            models[static_cast<std::size_t> (target)]->reset();
-            transitionHop = 0;
-        }
-        models[static_cast<std::size_t> (active)]->processHop (input, output);
+        beginTransition();
+        models[static_cast<std::size_t> (active)]->processHop(input,output);
         if (transitionHop < 0) return;
-        models[static_cast<std::size_t> (target)]->processHop (input, scratch.data());
-        // Warm the incoming recurrent model for 300 ms while retaining the
-        // existing wet signal, then crossfade for 100 ms. No dry/silent gap.
-        const auto hop = info().hopSize;
-        const auto warmup = (info().sampleRate * 3 / 10 + hop - 1) / hop;
-        const auto fade = (info().sampleRate / 10 + hop - 1) / hop;
-        if (transitionHop >= warmup)
-            for (int i = 0; i < hop; ++i)
+        models[static_cast<std::size_t> (target)]->processHop(input,scratch.data());
+        blend(output,scratch.data());
+        advance();
+    }
+
+
+private:
+    bool beginTransition()
+    {
+        const auto selection=selected();
+        if (transitionHop>=0 || selection==active
+            || !models[static_cast<std::size_t>(selection)]->readyForSelection())
+            return false;
+        target=selection;
+        models[static_cast<std::size_t>(target)]->reset();
+        transitionHop=0;
+        return true;
+    }
+
+    int warmHops() const noexcept
+    {
+        return (info().sampleRate*3/10+info().hopSize-1)/info().hopSize;
+    }
+
+    int fadeHops() const noexcept
+    {
+        return (info().sampleRate/10+info().hopSize-1)/info().hopSize;
+    }
+
+    void blend(float* output,const float* incoming) const
+    {
+        const auto hop=info().hopSize;
+        const auto warmup=warmHops();
+        if (transitionHop>=warmup)
+            for (int i=0;i<hop;++i)
             {
-                const auto mix = static_cast<float> ((transitionHop - warmup) * hop + i + 1)
-                               / static_cast<float> (fade * hop);
-                output[i] += mix * (scratch[static_cast<std::size_t> (i)] - output[i]);
+                const auto mix=static_cast<float>((transitionHop-warmup)*hop+i+1)
+                               /static_cast<float>(fadeHops()*hop);
+                output[i]+=mix*(incoming[i]-output[i]);
             }
-        if (++transitionHop == warmup + fade)
+    }
+
+    void advance()
+    {
+        if (++transitionHop==warmHops()+fadeHops())
         {
-            active = target;
-            transitionHop = -1;
+            active=target;
+            transitionHop=-1;
         }
     }
-private:
+
     int selected() const { return std::clamp (requested(), 0, static_cast<int> (models.size())-1); }
     std::vector<std::unique_ptr<EnhancementBackend>> models;
     std::function<int()> requested;

@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -44,6 +45,7 @@ public:
             check(retain(&context,0));
             if(blocking){
                 streamCreate=load<StreamCreate>("cuStreamCreate");streamDestroy=load<StreamDestroy>("cuStreamDestroy_v2");
+                streamSync=load<StreamDestroy>("cuStreamSynchronize");
                 asyncH2D=load<AsyncH2D>("cuMemcpyHtoDAsync_v2");asyncD2H=load<AsyncD2H>("cuMemcpyDtoHAsync_v2");
                 eventCreate=load<EventCreate>("cuEventCreate");eventRecord=load<EventRecord>("cuEventRecord");
                 eventSync=load<EventSync>("cuEventSynchronize");eventDestroy=load<EventSync>("cuEventDestroy_v2");
@@ -63,6 +65,7 @@ public:
         return key+"-driver"+std::to_string(version);
     }
     void* nativeStream()const{return stream;}
+    void drain() { if (stream) check(streamSync(stream)); }
     void* makeCompletionEvent(){if(!stream)return nullptr;void* e=nullptr;check(eventCreate(&e,1));return e;}
     void destroyEvent(void* e){if(e)eventDestroy(e);}
     void begin(){check(beginCapture(stream,1));}
@@ -71,7 +74,15 @@ public:
     void* compileGraph(void* graph){void* executable=nullptr;const auto code=instantiate(&executable,graph,0);destroyGraph(graph);check(code);return executable;}
     void replay(void* executable){check(launch(executable,stream));}
     void destroyReplay(void* executable)noexcept{if(executable)destroyExecutable(executable);}
-    void wait(void* e){if(e){check(eventRecord(e,stream));check(eventSync(e));}}
+    std::unique_lock<std::mutex> lockSubmission()
+    {
+        std::unique_lock lock (submissionMutex, std::defer_lock);
+        if (stream) lock.lock();
+        return lock;
+    }
+    void recordCompletion(void* e){if(e)check(eventRecord(e,stream));}
+    void synchronizeCompletion(void* e){if(e)check(eventSync(e));}
+    void wait(void* e){recordCompletion(e);synchronizeCompletion(e);}
     void upload(void* dst,const void* src,size_t bytes){check(stream?asyncH2D(reinterpret_cast<uint64_t>(dst),src,bytes,stream):h2d(reinterpret_cast<uint64_t>(dst),src,bytes));}
     void download(void* dst,const void* src,size_t bytes){check(stream?asyncD2H(dst,reinterpret_cast<uint64_t>(src),bytes,stream):d2h(dst,reinterpret_cast<uint64_t>(src),bytes));}
 private:
@@ -86,8 +97,9 @@ private:
     using H2D=int(DEREVERB_CUDA_CALL*)(uint64_t,const void*,size_t);using D2H=int(DEREVERB_CUDA_CALL*)(void*,uint64_t,size_t);
     using Error=int(DEREVERB_CUDA_CALL*)(int,const char**);
     Retain retain=nullptr;Release release=nullptr;Get getCurrent=nullptr,pop=nullptr;Push push=nullptr;
+    std::mutex submissionMutex;
     H2D h2d=nullptr;D2H d2h=nullptr;Error errorName=nullptr;void* context=nullptr;
-    StreamCreate streamCreate=nullptr;StreamDestroy streamDestroy=nullptr;void* stream=nullptr;
+    StreamCreate streamCreate=nullptr;StreamDestroy streamDestroy=nullptr,streamSync=nullptr;void* stream=nullptr;
     AsyncH2D asyncH2D=nullptr;AsyncD2H asyncD2H=nullptr;
     EventCreate eventCreate=nullptr;EventRecord eventRecord=nullptr;EventSync eventSync=nullptr,eventDestroy=nullptr;
     BeginCapture beginCapture=nullptr;EndCapture endCapture=nullptr;Instantiate instantiate=nullptr;GraphLaunch launch=nullptr;
@@ -120,8 +132,8 @@ private:
 class CudaStateIo {
 public:
     CudaStateIo(Ort::Session& s,std::shared_ptr<CudaTransfers> d,const std::vector<std::vector<int64_t>>& shapes,
-                const std::vector<std::string>& inputNames,const std::vector<std::string>& outputNames,bool graphs=false)
-      :session(s),driver(std::move(d)),capture(graphs),gpuMemory("Cuda",OrtDeviceAllocator,0,OrtMemTypeDefault),
+                const std::vector<std::string>& inputNames,const std::vector<std::string>& outputNames,bool graphs=false,bool manual=false)
+      :session(s),driver(std::move(d)),capture(manual),gpuMemory("Cuda",OrtDeviceAllocator,0,OrtMemTypeDefault),
        hostMemory("CudaPinned",OrtDeviceAllocator,0,OrtMemTypeCPUOutput) {
         static std::atomic<uint64_t> ids{0};graphBase=ids.fetch_add(2);
         CudaTransfers::Scope scope(*driver);
@@ -133,7 +145,7 @@ public:
         for(int bank=0;bank<2;++bank){bindings[bank]=Ort::IoBinding(session);
             bankOptions[bank].SetRunLogSeverityLevel(ORT_LOGGING_LEVEL_WARNING);
             if(driver->nativeStream())bankOptions[bank].AddConfigEntry("disable_synchronize_execution_providers","1");
-            if(capture && !driver->nativeStream())bankOptions[bank].AddConfigEntry("gpu_graph_id",std::to_string(graphBase+static_cast<uint64_t>(bank)).c_str());
+            if(graphs && !manual)bankOptions[bank].AddConfigEntry("gpu_graph_id",std::to_string(graphBase+static_cast<uint64_t>(bank)).c_str());
             for(size_t i=0;i<shapes.size();++i){
                 inputs[bank].push_back(Ort::Value::CreateTensor<float>(gpuMemory,gpu(bank)+offsets[i],sizes[i],shapes[i].data(),shapes[i].size()));
                 outputs[bank].push_back(Ort::Value::CreateTensor<float>(gpuMemory,gpu(1-bank)+offsets[i],sizes[i],shapes[i].data(),shapes[i].size()));
@@ -153,28 +165,32 @@ public:
     float* mutableState(int bank,int slot){dirty=true;return cpu(bank)+offsets[static_cast<size_t>(slot)+1];}
     void run(int bank,const float* spectrum,float* estimate){
         CudaTransfers::Scope scope(*driver);
-        try {
         std::copy_n(spectrum,sizes[0],cpu(bank));
-        if(dirty){for(int b=0;b<2;++b)driver->upload(gpu(b),cpu(b),elements*sizeof(float));dirty=false;}
-        else driver->upload(gpu(bank),cpu(bank),sizes[0]*sizeof(float));
-        if(capture && driver->nativeStream()){
-            if(!graphs[bank]){
-                // Warm lazy TRT allocations without advancing the input state:
-                // input and output cache banks are disjoint, so replay computes
-                // the same frame again before publishing its host snapshot.
-                session.Run(bankOptions[bank],bindings[bank]);driver->wait(completion);
-                driver->begin();void* graph=nullptr;
-                try{session.Run(bankOptions[bank],bindings[bank]);graph=driver->end();}
-                catch(...){driver->abortCapture();throw;}
-                graphs[bank]=driver->compileGraph(graph);
-            }
-            driver->replay(graphs[bank]);
-        } else session.Run(bankOptions[bank],bindings[bank]);
-        // One packed transfer publishes spectrum plus all recurrent caches.
-        // Both host banks remain available for exact CPU recovery/stream forks.
-        driver->download(cpu(1-bank),gpu(1-bank),elements*sizeof(float));
-        driver->wait(completion);
+        auto submission = driver->lockSubmission();
+        try {
+            if(dirty){driver->upload(gpu(bank),cpu(bank),elements*sizeof(float));dirty=false;}
+            else driver->upload(gpu(bank),cpu(bank),sizes[0]*sizeof(float));
+            if(capture && driver->nativeStream()){
+                if(!graphs[bank]){
+                    // Warm lazy TRT allocations using the same input bank before capture.
+                    session.Run(bankOptions[bank],bindings[bank]);driver->wait(completion);
+                    driver->begin();void* graph=nullptr;
+                    try{session.Run(bankOptions[bank],bindings[bank]);graph=driver->end();}
+                    catch(...){driver->abortCapture();throw;}
+                    graphs[bank]=driver->compileGraph(graph);
+                }
+                driver->replay(graphs[bank]);
+            } else session.Run(bankOptions[bank],bindings[bank]);
+            // The output packet includes the recurrent caches for CPU recovery and stereo forks.
+            driver->download(cpu(1-bank),gpu(1-bank),elements*sizeof(float));
+            driver->recordCompletion(completion);
         }catch(...){dirty=true;try{driver->wait(completion);}catch(...){}throw;}
+
+        // Keep each submission together, then let other instances enqueue while
+        // this instance sleeps on the event recorded after its own output copy.
+        if (submission.owns_lock()) submission.unlock();
+        try {driver->synchronizeCompletion(completion);}
+        catch (...) {dirty=true;throw;}
         std::copy_n(cpu(1-bank),sizes[0],estimate);
     }
 private:

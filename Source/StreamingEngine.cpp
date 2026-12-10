@@ -30,7 +30,7 @@ StreamingEngine::Packet* StreamingEngine::Queue::beginRead() noexcept
 void StreamingEngine::Queue::endRead() noexcept { read.fetch_add (1, std::memory_order_release); }
 
 StreamingEngine::StreamingEngine (Factory factory, int channels, bool startWorker, int maximumBlockSamples,
-                                  int minimumSchedulingSamples)
+                                  int minimumSchedulingSamples, bool runSynchronously)
     : backends ([&]
       {
           if (channels < 1 || channels > 2) throw std::runtime_error ("Only mono/stereo layouts are supported");
@@ -38,8 +38,10 @@ StreamingEngine::StreamingEngine (Factory factory, int channels, bool startWorke
           for (int i = 0; i < channels; ++i) result.push_back (factory());
           return result;
       }()),
-      channelCount (channels), hop (backends.front()->info().hopSize),
-      latency (((backends.front()->info().intrinsicLatency
+      synchronous (runSynchronously), channelCount (channels), hop (backends.front()->info().hopSize),
+      // Even inline inference can emit a hop only after its input is collected.
+      latency (synchronous ? backends.front()->info().intrinsicLatency + hop
+               : ((backends.front()->info().intrinsicLatency
                  + std::max ({ backends.front()->info().schedulingAllowance, maximumBlockSamples,
                                minimumSchedulingSamples }) + hop - 1) / hop) * hop),
       paddingHops ((latency - backends.front()->info().intrinsicLatency) / hop),
@@ -53,7 +55,7 @@ StreamingEngine::StreamingEngine (Factory factory, int channels, bool startWorke
         || backends.front()->info().intrinsicLatency % hop != 0)
         throw std::runtime_error ("Backend latency must be expressed in whole hops");
     dualMonoLinked = channelCount == 2 && backends[1]->copyStateFrom (*backends[0]);
-    if (startWorker)
+    if (startWorker && ! synchronous)
         worker = std::thread ([this]
         {
             while (! stopping.load (std::memory_order_acquire))
@@ -87,7 +89,8 @@ std::string StreamingEngine::error() const
 
 void StreamingEngine::processPending()
 {
-    const std::lock_guard lock (processingMutex);
+    std::unique_lock lock (processingMutex, std::defer_lock);
+    if (! synchronous) lock.lock();
     if (failed.load()) return;
     try
     {
@@ -197,13 +200,14 @@ void StreamingEngine::process (float* const* audio, int samples, float strength,
         std::fill (lastCorrection.begin(), lastCorrection.end(), 0.0f);
         std::fill (transitionAnchor.begin(), transitionAnchor.end(), 0.0f);
     }
+    const bool processInline = synchronous || offline;
     strength = std::clamp (strength, 0.0f, 1.0f);
     for (int n = 0; n < samples; ++n)
     {
         if (hopPosition == 0)
         {
             const auto previouslyValid = validOutput;
-            selectOutput (offline);
+            selectOutput (processInline);
             if (haveReachedOutputTimeline && validOutput != previouslyValid)
             {
                 std::copy (lastCorrection.begin(), lastCorrection.end(), transitionAnchor.begin());
@@ -254,9 +258,7 @@ void StreamingEngine::process (float* const* audio, int samples, float strength,
                     inputQueue.endWrite();
                 }
                 else drops.fetch_add (1, std::memory_order_relaxed);
-                // Offline hosts need not run at wall-clock speed. Waiting here
-                // is allowed only in their explicitly non-realtime mode.
-                if (offline) processPending();
+                if (processInline) processPending();
                 else wakeWorker();
             }
             ++timelineHop;

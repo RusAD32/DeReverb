@@ -89,7 +89,7 @@ struct Channel
 struct HostRateEngine::Impl
 {
     Impl (StreamingEngine::Factory factory, int channels, double rate, bool startWorker, int maximumHostBlockSamples,
-          double minimumSchedulingMs)
+          double minimumSchedulingMs, bool synchronous)
         : hostRate (rate)
     {
         if (! supportsSampleRate (rate))
@@ -109,7 +109,7 @@ struct HostRateEngine::Impl
                 return factory();
             };
             engine = std::make_unique<StreamingEngine> (preparedFactory, channels, startWorker, maximumModelBurst,
-                                                       minimumSchedulingSamples);
+                                                       minimumSchedulingSamples, synchronous);
         };
         if (static_cast<int> (rate) == modelRate)
         {
@@ -292,8 +292,9 @@ bool HostRateEngine::supportsSampleRate (double rate) noexcept
         && std::floor (rate) == rate && static_cast<int> (rate) % 25 == 0;
 }
 HostRateEngine::HostRateEngine (StreamingEngine::Factory f, int channels, double rate, bool worker, int maximumBlock,
-                              double minimumSchedulingMs)
-    : impl (std::make_unique<Impl> (std::move (f), channels, rate, worker, maximumBlock, minimumSchedulingMs)) {}
+                              double minimumSchedulingMs, bool synchronous)
+    : impl (std::make_unique<Impl> (std::move (f), channels, rate, worker, maximumBlock,
+                                   minimumSchedulingMs, synchronous)) {}
 HostRateEngine::~HostRateEngine() = default;
 void HostRateEngine::process (float* const* audio, int n, float mix, float gain, bool offline, float cleanLevel, float reverbLevel,
                              SignalPeaks* peaks) noexcept

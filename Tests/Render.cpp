@@ -35,12 +35,14 @@ int main (int argc, char** argv)
 {
     try
     {
-        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=95|130] [clean-gain=1] [reverb-gain=0] [force-independent=0] [threads=build-default] [float-output=0] [provider=cpu|cuda_legacy|cuda|cuda_folded|tensorrt|coreml|coreml_legacy]");
+        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=110|120|5, or 95|118|12 on GPU Test] [clean-gain=1] [reverb-gain=0] [force-independent=0] [threads=build-default] [float-output=0] [provider=cpu|cuda_legacy|cuda|cuda_folded|tensorrt|coreml|coreml_legacy]");
         const auto blockSize = argc > 3 ? std::stoi (argv[3]) : 257;
         const bool realtime = argc > 4 && std::stoi (argv[4]) != 0;
         const float strength = argc > 5 ? std::stof (argv[5]) : 1.0f;
         const int variant = argc > 6 ? std::stoi (argv[6]) :
-#if DEREVERB_FASTENHANCER_PROTOTYPE
+#if DEREVERB_LOCAL_MODEL_SET
+            110;
+#elif DEREVERB_FASTENHANCER_PROTOTYPE
             95;
 #elif DEREVERB_UVR_PROTOTYPE
             112;
@@ -56,13 +58,20 @@ int main (int argc, char** argv)
         if (! std::isfinite (clean) || ! std::isfinite (reverb) || clean < 0 || reverb < 0)
             throw std::runtime_error ("Stem gains must be finite and non-negative");
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-        if (variant != 95 && variant != 130)
-            throw std::runtime_error ("This build includes Model B 95k and Model A 130k pruned hop1024");
+#if DEREVERB_LOCAL_MODEL_SET
+        const auto modelMode=variant==110 ? 2 : variant==120 ? 0 : variant==5 ? 1 : -1;
+#else
+        const auto modelMode=variant==95 || variant==130 ? 1 : variant==118 ? 0 :
+                             -1;
+#endif
+        if(modelMode<0) throw std::runtime_error("Unknown model for this build");
 #elif ! DEREVERB_UVR_PROTOTYPE
         if (variant != 2 && variant != 8) throw std::runtime_error ("This build only includes models 2 and 8");
 #endif
-        if (variant != 2 && variant != 8 && variant != 112 && variant != 64 && variant != 95 && variant != 130)
+#if !DEREVERB_FASTENHANCER_PROTOTYPE
+        if (variant != 2 && variant != 8 && variant != 112 && variant != 64)
             throw std::runtime_error ("Unknown model variant");
+#endif
         if (blockSize < 1 || blockSize > 65536) throw std::runtime_error ("Invalid block size");
         juce::AudioFormatManager formats; formats.registerBasicFormats();
         const auto inputFile = juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]);
@@ -75,15 +84,17 @@ int main (int argc, char** argv)
         const auto channels = static_cast<int> (reader->numChannels);
 #if DEREVERB_FASTENHANCER_PROTOTYPE
         dereverb::FastEnhancerFactory fastFactory;
-        if (variant == 95 || variant == 130)
+        if (modelMode >= 0)
         {
-            if(provider=="cpu")fastFactory=dereverb::makeEmbeddedFastEnhancerModelFactory(variant==95?0:1,threads);
+            if(provider=="cpu"
+              )fastFactory=dereverb::makeEmbeddedFastEnhancerModelFactory(modelMode,threads);
             else {
                 if(provider!="cuda" && provider!="cuda_legacy" && provider!="cuda_folded" && provider!="tensorrt" && provider!="coreml" && provider!="coreml_legacy")
                     throw std::runtime_error("Unknown render provider");
                 dereverb::TcnGpuOptions options;options.preparedCoreML=provider!="coreml_legacy";options.residentState=provider!="cuda_legacy" && provider!="cuda_folded";
-                fastFactory=dereverb::makeEmbeddedGpuTcnFactory(variant==95?0:1,provider=="tensorrt"?dereverb::GpuProvider::tensorRT:provider.rfind("coreml",0)==0?dereverb::GpuProvider::coreML:dereverb::GpuProvider::cuda,
+                auto gpuFactory=dereverb::makeEmbeddedGpuTcnFactory(modelMode,provider=="tensorrt"?dereverb::GpuProvider::tensorRT:provider.rfind("coreml",0)==0?dereverb::GpuProvider::coreML:dereverb::GpuProvider::cuda,
                     threads,{},options,provider=="cuda_folded");
+                fastFactory=std::move(gpuFactory);
             }
         }
 #endif
@@ -91,7 +102,7 @@ int main (int argc, char** argv)
         {
             std::unique_ptr<dereverb::EnhancementBackend> backend;
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-            if (variant == 95 || variant == 130)
+            if (modelMode >= 0)
                 backend = fastFactory();
             else throw std::runtime_error("Invalid model");
 #else

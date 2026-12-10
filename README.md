@@ -1,58 +1,60 @@
 # DeReverb 0.9.0
 
-CPU dereverberation VST3 with two embedded 48 kHz TCN models. New instances
-select **Model A (Fast)**. Existing projects retain their saved model selection.
+CPU dereverberation VST3 with three embedded 48 kHz models. New instances
+select **Model B - Quality**. Existing projects retain their saved model selection.
 
-| Model | Inference hop | Hidden channels | CPU runtime |
-| --- | ---: | ---: | --- |
-| Model A (Fast) | 1024 samples | 288 | OpenVINO on Linux/Windows; ONNX Runtime on macOS |
-| Model B (Quality) | 512 samples | 384 | OpenVINO on Linux/Windows; ONNX Runtime on macOS |
+| Slot | Checkpoint | Added neural lookahead |
+| --- | --- | ---: |
+| Model A - Fast | Compact MCRSN 110k | 0 samples |
+| Model B - Quality | Wide MCRSN 120k | 4096 samples |
+| Model C - Quality (alt) | Paired-room TCN, local-loss arm at 5000 updates | 0 samples |
 
-Both model files are included and hash-checked against
+All three models use 512-sample hops. Models A and B use FP32. Model C uses
+INT8 in the residual blocks' output projections and FP32 elsewhere.
+Linux and Windows use OpenVINO on the CPU. macOS uses ONNX Runtime on the CPU.
+The model files are hash-checked against
 [Models/selected_models.json](Models/selected_models.json) during configuration.
 [Models/plugin_models.json](Models/plugin_models.json) records the current model
 mapping and latency settings. Older exports and research scripts are retained
 for historical experiments; they are not the active model set.
 
 No Python, model downloads or GPU are required during playback. PFFFT performs
-4096-point model transforms; r8brain handles other supported host sample rates.
+3072-point MCRSN and 4096-point TCN transforms. r8brain handles other supported host sample rates.
 The weights retain the project's noncommercial training-data scope, including EARS.
 
 ## Controls
 
 The 640 × 380 editor has Clean/Reverb level dials, independent Enable buttons,
-a Model selector, Safe mode and optional diagnostic logging. Stem levels range
+a Model selector and Advanced settings. Stem levels range
 from exact mute to +6 dB; double-click restores unity. Clean starts enabled and
 Reverb starts disabled. Both stems at unity reconstruct the aligned input.
 Input and pre-fader stem peak meters remain available while the editor is open.
 
-**Safe mode** keeps at least 256 ms of scheduling reserve for temporary inference
-stalls. It is opt-in and saved per instance with the project. At 48 kHz and
-normal maximum host blocks:
+**Advanced settings** opens the processing controls, including **GPU acceleration**
+when supported. Inference runs on the audio thread by default. Enable **Async mode**
+to use a worker. **Safe mode** adds a reserve for temporary inference stalls
+in worker mode. Sync and Safe mode are saved per instance.
 
-| Mode | Scheduling reserve | Reported total latency |
+| Mode at 48 kHz | Model A or C | Model B |
 | --- | ---: | ---: |
-| Normal | 42.67 ms | 5632 samples / 117.33 ms |
-| Safe | 256 ms | 15872 samples / 330.67 ms |
+| Sync | 4096 samples | 8192 samples |
+| Async | 5632 samples | 9728 samples |
+| Async with Safe mode | 15872 samples | 19968 samples |
 
-Change Safe mode with playback stopped: the plugin briefly suspends processing
-while rebuilding its buffers and notifying the host of the new latency. The
-control is deliberately non-automatable. Larger host blocks or an explicit
-`DEREVERB_SCHEDULING_MS` minimum can increase these values. Other sample rates
-include conversion buffering. Safe mode cannot prevent whole-device underruns
-or compensate indefinitely for sustained CPU overload.
-
-Realtime inference uses a worker. Missing results fall back to aligned dry with
-2 ms underrun/recovery transitions; the clean and removed stems remain
-complementary. Offline and VST3 prefetch rendering process synchronously, waiting
-for inference instead of relying on realtime worker deadlines.
+Select models and change these settings with playback stopped. Model selection
+rebuilds the processing engine and updates host delay compensation. The model
+selector is a per-instance setting.
+Larger host blocks or a `DEREVERB_SCHEDULING_MS` override can increase the Async
+figures. Other sample rates include conversion buffering. In Async mode, late
+results fall back to aligned dry with a short crossfade. Offline and VST3
+prefetch rendering wait for inference in either mode.
 
 After a missed update or dropped input, a **red indicator** appears for 2 seconds.
 The message **Plugin cannot keep up / Possibly high CPU load** remains for
 30 seconds after the latest failure, including after playback stops. It reports
 this plugin's processing failures, not every possible host/device underrun.
 
-**Debug log** writes JSONL timing, control, level and failure-counter events to
+In **Advanced settings**, **Debug log** writes JSONL timing, control, level and failure-counter events to
 `Documents/DeReverbLogs`; **Show log** reveals the file. No audio samples are
 recorded. Logging is off by default, with formatting and file writes on a separate
 thread. `DEREVERB_DEBUG_LOG=1` enables it at startup. To summarize a tester's log:
@@ -106,16 +108,14 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [Licenses](Licenses).
 GPU inference is available as a per-instance manual opt-in when a compatible
 runtime and device are present. See [GPU acceleration](gpu-acceleration.md) for
 build requirements, switching behavior, provider coverage and measured limits.
-CPU remains the default. The optional NVIDIA TensorRT build uses fused inference
-and per-stream CUDA graph replay: on the RTX 3060, eight Model B dual-mono
-instances used about 12–14% of one CPU core versus 117–118% with OpenVINO CPU.
-Ordinary CUDA and CoreML remain slower than CPU for these models. See the guide
-for reproducible measurements, optional runtime dependencies and platform limits.
+CPU is the default. On Linux, Models A and B use ONNX Runtime CUDA graph
+replay with blocking waits and independent playback sessions. Model C uses
+ordinary CUDA. On an RTX 3060 with training active, one async dual-mono
+instance at 48 kHz and 256-sample callbacks used about 2.7% of one CPU core
+for A and 6.0% for B, compared with 5.6% and 11.5% using OpenVINO.
+Model C used less CPU with OpenVINO. On the tested Apple Silicon Mac, CPU
+inference used less CPU time than Core ML for all three models.
 
-
-The `windows-nvidia-release-x64` preset enables the TensorRT/CUDA path; optional
-vendor DLL directories can be bundled with `DEREVERB_NVIDIA_RUNTIME_DIRS`.
-The `macos-gpu-release-arm64` preset enables CoreML-compatible model exports,
-reducing partitioning from 100 to 2, persistent conversion caching and private
-prediction sessions for concurrent streams. CPU remains faster for these small
-models on the tested Mac. See the GPU guide for setup and measured limits.
+Use the native model graphs for this model set. Configure with
+`DEREVERB_GPU_MODEL_FOLDING=OFF` and `DEREVERB_COREML_MODELS=OFF`.
+Set `DEREVERB_GPU_GRAPHS=0` before starting the host to compare eager CUDA.

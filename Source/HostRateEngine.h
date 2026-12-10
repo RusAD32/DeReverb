@@ -13,7 +13,7 @@ class HostRateEngine final
 public:
     HostRateEngine (StreamingEngine::Factory, int channels, double hostSampleRate,
                     bool startWorker = true, int maximumHostBlockSamples = 0,
-                    double minimumSchedulingMs = 0);
+                    double minimumSchedulingMs = 0, bool synchronous = false);
     ~HostRateEngine();
     HostRateEngine (const HostRateEngine&) = delete;
     HostRateEngine& operator= (const HostRateEngine&) = delete;

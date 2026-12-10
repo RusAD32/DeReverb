@@ -20,7 +20,8 @@ class StreamingEngine final
 public:
     using Factory = std::function<std::unique_ptr<EnhancementBackend>()>;
     StreamingEngine (Factory factory, int channels, bool startWorker = true,
-                     int maximumBlockSamples = 0, int minimumSchedulingSamples = 0);
+                     int maximumBlockSamples = 0, int minimumSchedulingSamples = 0,
+                     bool synchronous = false);
     ~StreamingEngine();
     StreamingEngine (const StreamingEngine&) = delete;
     StreamingEngine& operator= (const StreamingEngine&) = delete;
@@ -46,8 +47,8 @@ private:
         uint64_t epoch = 0;
         std::vector<float> audio;
     };
-    // One producer and consumer per queue. Worker and offline producer/consumer
-    // share a mutex, acquired only off the realtime audio thread.
+    // The audio callback owns both ends in Sync mode. Otherwise the worker
+    // and offline callback serialize access to the inference side.
     struct Queue
     {
         explicit Queue (int valuesPerPacket, int minimumPackets);
@@ -65,6 +66,7 @@ private:
     void wakeWorker() noexcept;
     void selectOutput (bool offline) noexcept;
     std::vector<std::unique_ptr<EnhancementBackend>> backends;
+    const bool synchronous;
     int channelCount, hop, latency, paddingHops;
     Queue inputQueue, outputQueue;
     std::vector<float> inputHop, outputHop, dryDelay;

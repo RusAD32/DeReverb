@@ -6,93 +6,146 @@
 #include <array>
 #include <cstdlib>
 #include <stdexcept>
+#include <string_view>
+
 namespace dereverb
 {
+#if DEREVERB_LOCAL_MODEL_SET
+inline constexpr int embeddedModelCount=3;
+#else
+inline constexpr int embeddedModelCount=2;
+#endif
+
+#if DEREVERB_LOCAL_MODEL_SET
+struct EmbeddedModel
+{
+    const void* data;
+    std::size_t bytes;
+    const char* name;
+    int hidden;
+    SpectrumLayout layout;
+};
+
+inline EmbeddedModel embeddedModel(int index)
+{
+    using namespace DeReverbFastModel;
+    switch(index)
+    {
+        case 0: return {mcrsn_wide_120000_onnx, mcrsn_wide_120000_onnxSize,
+                        "Wide MCRSN 120k", 128, SpectrumLayout::lookaheadMel};
+        case 1: return {tcn_paired_room_int8_onnx, tcn_paired_room_int8_onnxSize,
+                        "Paired-room TCN", 384, SpectrumLayout::plainTcn};
+        case 2: return {mcrsn_compact_110000_onnx, mcrsn_compact_110000_onnxSize,
+                        "Compact MCRSN 110k", 48, SpectrumLayout::mel};
+        default: throw std::runtime_error("Unknown embedded model");
+    }
+}
+#endif
+
+inline FastEnhancerFactory makeCpuModelFactory(int mode,int threads,SilenceTail tail)
+{
+#if defined(__APPLE__)
+    constexpr bool openvino=false;
+#else
+    constexpr bool openvino=true;
+#endif
+#if DEREVERB_LOCAL_MODEL_SET
+    const auto model=embeddedModel(mode);
+    return makeNewTcnFactory(model.data,model.bytes,openvino,model.name,512,model.hidden,threads,tail,
+                             GpuProvider::none,{},{},model.layout);
+#else
+    if(mode==0)
+        return makeNewTcnFactory(DeReverbFastModel::tcn_118000_onnx,DeReverbFastModel::tcn_118000_onnxSize,
+            openvino,"Model B (Quality), Level-matched TCN118k INT8",512,384,threads,tail,
+            GpuProvider::none,{},{},SpectrumLayout::plainTcn);
+    if(mode==1)
+        return makeNewTcnFactory(DeReverbFastModel::mel_95000_onnx,DeReverbFastModel::mel_95000_onnxSize,
+            openvino,"Model A (Fast), Mel95k FP32",512,48,threads,tail,
+            GpuProvider::none,{},{},SpectrumLayout::mel);
+    throw std::runtime_error("Unknown CPU model");
+#endif
+}
+
 inline FastEnhancerFactory makeEmbeddedFastEnhancerModelFactory(int mode,int threads=0,SilenceTail tail={})
 {
-    FastEnhancerFactory core;
-    if (mode==0)
-#if defined(__APPLE__)
-        core=makeNewTcnFactory(DeReverbFastModel::model_b_quality_onnx,
-            DeReverbFastModel::model_b_quality_onnxSize,false,"Model B (Quality), 95k ORT INT8",512,384,threads,tail);
-#else
-        core=makeNewTcnFactory(DeReverbFastModel::model_b_quality_onnx,
-            DeReverbFastModel::model_b_quality_onnxSize,true,"Model B (Quality), 95k OpenVINO INT8",512,384,threads,tail);
-#endif
-    else if (mode==1)
-#if defined(__APPLE__)
-        core=makeNewTcnFactory(DeReverbFastModel::model_a_fast_onnx,
-            DeReverbFastModel::model_a_fast_onnxSize,false,"Model A (Fast), 130k pruned 1024-hop ORT INT8",1024,288,threads,tail);
-#else
-        core=makeNewTcnFactory(DeReverbFastModel::model_a_fast_onnx,
-            DeReverbFastModel::model_a_fast_onnxSize,true,"Model A (Fast), 130k pruned 1024-hop OpenVINO INT8",1024,288,threads,tail);
-#endif
-    else throw std::runtime_error("Unknown model: expected Model B or Model A");
-    return core;
+    return makeCpuModelFactory(mode,threads,tail);
 }
+
+
 inline std::unique_ptr<EnhancementBackend> makeEmbeddedFastEnhancerModel(int mode,int threads=0,SilenceTail tail={})
-{return makeEmbeddedFastEnhancerModelFactory(mode,threads,std::move(tail))();}
+{
+    return makeEmbeddedFastEnhancerModelFactory(mode,threads,std::move(tail))();
+}
+
 inline FastEnhancerFactory makeEmbeddedGpuTcnFactory(int mode,GpuProvider provider,int threads=0,SilenceTail tail={},
     TcnGpuOptions options={},bool folded=false)
 {
-    const bool a=mode==1;
-    if(const auto* graph=std::getenv("DEREVERB_GPU_GRAPHS"))options.cudaGraph=std::string(graph)=="1";
-    if(options.engineCachePath.empty())if(const auto* path=std::getenv("DEREVERB_GPU_CACHE"))options.engineCachePath=path;
-    if(options.engineCachePath.empty())if(const auto* path=std::getenv("DEREVERB_TRT_CACHE"))options.engineCachePath=path;
-    const auto* canonical=a?DeReverbFastModel::model_a_fast_onnx:DeReverbFastModel::model_b_quality_onnx;
-    const auto canonicalBytes=static_cast<size_t>(a?DeReverbFastModel::model_a_fast_onnxSize:DeReverbFastModel::model_b_quality_onnxSize);
-    const void* data=canonical;auto bytes=canonicalBytes;
-#if DEREVERB_CUDA_FOLDED_MODELS
-    if(folded && provider==GpuProvider::cuda){
-        data=a?DeReverbFastModel::model_a_gpu_onnx:DeReverbFastModel::model_b_gpu_onnx;
-        bytes=static_cast<size_t>(a?DeReverbFastModel::model_a_gpu_onnxSize:DeReverbFastModel::model_b_gpu_onnxSize);
+    if(folded || provider==GpuProvider::tensorRT) throw std::runtime_error("No derived GPU graph for these checkpoints");
+    if(const auto* graph=std::getenv("DEREVERB_GPU_GRAPHS")) options.cudaGraph=std::string(graph)=="1";
+    if(const auto* blocking=std::getenv("DEREVERB_CUDA_BLOCKING_WAIT"))
+        options.cudaBlockingWait = options.cudaBlockingWait && std::string_view(blocking) != "0";
+#if DEREVERB_LOCAL_MODEL_SET
+    const auto model=embeddedModel(mode);
+    const auto label=std::string(model.name)+" ("+gpuProviderName(provider)+")";
+#if defined(__linux__)
+    if(provider==GpuProvider::cuda && options.cudaBlockingWait && options.residentState &&
+       (model.layout==SpectrumLayout::mel || model.layout==SpectrumLayout::lookaheadMel) &&
+       !std::getenv("DEREVERB_GPU_GRAPHS")) {
+        auto graphOptions=options;
+        graphOptions.cudaGraph=true;
+        try {
+            return makeNewTcnFactory(model.data,model.bytes,false,label.c_str(),512,model.hidden,threads,tail,
+                                     provider,{model.data,model.bytes},graphOptions,model.layout);
+        } catch(const std::exception&) {
+            // Drivers without graph support can still run the eager CUDA path.
+        }
     }
+#endif
+    return makeNewTcnFactory(model.data,model.bytes,false,label.c_str(),512,model.hidden,threads,tail,
+                             provider,{model.data,model.bytes},std::move(options),model.layout);
 #else
-    if(folded)throw std::runtime_error("Experimental folded CUDA models are not embedded");
+    if(mode!=0 && mode!=1) throw std::runtime_error("GPU toggle applies to Models A and B");
+    const bool mel=mode==1;
+    const auto layout=mel?SpectrumLayout::mel:SpectrumLayout::plainTcn;
+    const auto* data=mel?DeReverbFastModel::mel_95000_onnx:DeReverbFastModel::tcn_118000_onnx;
+    const auto bytes=static_cast<size_t>(mel?DeReverbFastModel::mel_95000_onnxSize:DeReverbFastModel::tcn_118000_onnxSize);
+    const TcnStreamIdentity identity{data,bytes};
+    const auto label=std::string(mel?"Mel95k FP32 (":"TCN118k INT8 (")+gpuProviderName(provider)+")";
+    return makeNewTcnFactory(data,bytes,false,label.c_str(),512,mel?48:384,threads,tail,
+        provider,identity,std::move(options),layout);
 #endif
-#if DEREVERB_TENSORRT
-    if(provider==GpuProvider::tensorRT){
-        data=a?DeReverbFastModel::model_a_trt_onnx:DeReverbFastModel::model_b_trt_onnx;
-        bytes=static_cast<size_t>(a?DeReverbFastModel::model_a_trt_onnxSize:DeReverbFastModel::model_b_trt_onnxSize);
-        options.cachePrefix=a?DEREVERB_TRT_A_SHA:DEREVERB_TRT_B_SHA;
-    }
-#endif
-#if DEREVERB_COREML_MODELS
-    if(provider==GpuProvider::coreML && options.preparedCoreML){
-        data=a?DeReverbFastModel::model_a_coreml_onnx:DeReverbFastModel::model_b_coreml_onnx;
-        bytes=static_cast<size_t>(a?DeReverbFastModel::model_a_coreml_onnxSize:DeReverbFastModel::model_b_coreml_onnxSize);
-        options.cachePrefix=a?DEREVERB_COREML_A_SHA:DEREVERB_COREML_B_SHA;
-    }
-#endif
-    const auto label=std::string(a?"Model A GPU (":"Model B GPU (")+gpuProviderName(provider)+(options.cudaGraph?" graph)":provider==GpuProvider::coreML && data!=canonical?" prepared)":")");
-    return makeNewTcnFactory(data,bytes,false,label.c_str(),a?1024:512,a?288:384,threads,tail,
-        provider,{canonical,canonicalBytes},std::move(options));
 }
-inline FastEnhancerFactory makeEmbeddedFastEnhancerFactory(std::function<int()> selection,int threads=0,SilenceTail tail={}, std::shared_ptr<GpuController> gpu={})
+
+inline FastEnhancerFactory makeEmbeddedFastEnhancerFactory(std::function<int()> selection,int threads=0,
+    SilenceTail tail={},std::shared_ptr<GpuController> gpu={})
 {
+#if DEREVERB_LOCAL_MODEL_SET
+    // The processor rebuilds this factory whenever the selected model changes,
+    // allowing each model to report its own delay to the DAW.
+    const auto index=selection();
+    return [factory=makeCpuModelFactory(index,threads,tail),index,gpu,threads,tail] {
+        auto backend=factory();
+        if(gpu && gpu->provider!=GpuProvider::none)
+        {
+            auto deviceFactory=[index,provider=gpu->provider,threads,tail] {
+                return makeEmbeddedGpuTcnFactory(index,provider,threads,tail)();
+            };
+            backend=makeGpuSwitchingBackend(std::move(backend),std::move(deviceFactory),gpu);
+        }
+        return backend;
+    };
+#else
     std::array<FastEnhancerFactory,2> factories;
-    for (int i=0;i<2;++i) factories[i]=makeEmbeddedFastEnhancerModelFactory(i,threads,tail);
-    return [factories=std::move(factories),selection=std::move(selection),gpu,threads,tail]
-    {
+    for(int i=0;i<2;++i) factories[i]=makeCpuModelFactory(i,threads,tail);
+    return [factories=std::move(factories),selection=std::move(selection),gpu,threads,tail] {
         std::vector<std::unique_ptr<EnhancementBackend>> models;
-        for (int i=0;i<2;++i)
+        for(int i=0;i<2;++i)
         {
             auto backend=factories[static_cast<size_t>(i)]();
             if(gpu && gpu->provider!=GpuProvider::none)
             {
-                // Called only by the loader after explicit user activation.
-                auto deviceFactory=[i,provider=gpu->provider,cache=gpu->cacheDirectory,threads,tail]
-                {
-                    TcnGpuOptions options;options.engineCachePath=cache;options.cudaGraph=provider==GpuProvider::tensorRT;
-                    try{return makeEmbeddedGpuTcnFactory(i,provider,threads,tail,options)();}
-                    catch(const std::exception&){
-                        if(provider==GpuProvider::coreML){options.preparedCoreML=false;
-                            return makeEmbeddedGpuTcnFactory(i,provider,threads,tail,options)();}
-                        if(provider!=GpuProvider::tensorRT)throw;
-                        options.cudaGraph=false;
-                        try{return makeEmbeddedGpuTcnFactory(i,GpuProvider::tensorRT,threads,tail,options)();}
-                        catch(const std::exception&){return makeEmbeddedGpuTcnFactory(i,GpuProvider::cuda,threads,tail,options)();}}
-
+                auto deviceFactory=[i,provider=gpu->provider,threads,tail] {
+                    return makeEmbeddedGpuTcnFactory(i,provider,threads,tail)();
                 };
                 backend=makeGpuSwitchingBackend(std::move(backend),std::move(deviceFactory),gpu);
             }
@@ -100,7 +153,12 @@ inline FastEnhancerFactory makeEmbeddedFastEnhancerFactory(std::function<int()> 
         }
         return makeSelectableBackend(std::move(models),selection);
     };
+#endif
 }
-inline std::unique_ptr<EnhancementBackend> makeEmbeddedFastEnhancer(std::function<int()> selection,int threads=0,SilenceTail tail={}, std::shared_ptr<GpuController> gpu={})
-{return makeEmbeddedFastEnhancerFactory(std::move(selection),threads,std::move(tail),std::move(gpu))();}
+
+inline std::unique_ptr<EnhancementBackend> makeEmbeddedFastEnhancer(std::function<int()> selection,int threads=0,
+    SilenceTail tail={},std::shared_ptr<GpuController> gpu={})
+{
+    return makeEmbeddedFastEnhancerFactory(std::move(selection),threads,std::move(tail),std::move(gpu))();
+}
 }

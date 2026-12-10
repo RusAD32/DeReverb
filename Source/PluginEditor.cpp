@@ -18,6 +18,9 @@ const auto text = juce::Colours::white;
 const auto secondary = juce::Colour::fromRGB (215, 199, 233);
 const auto muted = juce::Colour::fromRGB (184, 166, 204);
 const auto border = juce::Colours::white.withAlpha (0.10f);
+constexpr int editorWidth = 640;
+constexpr int collapsedHeight = 380;
+constexpr int expandedHeight = 442;
 
 juce::NormalisableRange<double> dialRange()
 {
@@ -50,6 +53,8 @@ struct DeReverbEditor::LookAndFeel final : juce::LookAndFeel_V4
         setColour (juce::PopupMenu::highlightedBackgroundColourId, primary.withAlpha (0.35f));
         setColour (juce::PopupMenu::highlightedTextColourId, text);
         setColour (juce::ComboBox::textColourId, text);
+        setColour (juce::TextButton::textColourOffId, secondary);
+        setColour (juce::TextButton::textColourOnId, text);
         setColour (juce::Slider::textBoxTextColourId, text);
         setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
         setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
@@ -103,7 +108,7 @@ struct DeReverbEditor::LookAndFeel final : juce::LookAndFeel_V4
     {
         const auto on = button.getToggleState();
         auto bounds = button.getLocalBounds().toFloat().reduced (1);
-        g.setColour (on ? primary.withAlpha (0.24f) : juce::Colours::white.withAlpha (0.035f));
+        g.setColour (on ? primary.withAlpha (hover ? 0.32f : 0.24f) : juce::Colours::white.withAlpha (0.035f));
         g.fillRoundedRectangle (bounds, 7);
         g.setColour (on ? accent.withAlpha (0.78f) : border);
         g.drawRoundedRectangle (bounds, 7, 1);
@@ -113,6 +118,27 @@ struct DeReverbEditor::LookAndFeel final : juce::LookAndFeel_V4
         g.setColour (on || hover ? text : muted);
         g.setFont (juce::FontOptions { 13.0f, juce::Font::bold });
         g.drawText (button.getButtonText(), bounds.reduced (0, 2).translated (-2, 0), juce::Justification::centredLeft);
+    }
+
+    juce::Font getTextButtonFont (juce::TextButton&, int) override
+    {
+        return juce::Font (juce::FontOptions { 13.0f, juce::Font::bold });
+    }
+
+    void drawButtonBackground (juce::Graphics& g, juce::Button& button, const juce::Colour&,
+                               bool hover, bool down) override
+    {
+        const auto bounds = button.getLocalBounds().toFloat().reduced (0.5f);
+        const auto on = button.getToggleState();
+        auto fill = on ? surface.interpolatedWith (primary, 0.30f) : surface;
+        if (button.isEnabled() && (hover || down))
+            fill = fill.interpolatedWith (accent, down ? 0.24f : 0.13f);
+
+        g.setColour (fill.withMultipliedAlpha (button.isEnabled() ? 1.0f : 0.55f));
+        g.fillRoundedRectangle (bounds, 7.0f);
+        const auto outline = on && button.isEnabled() ? accent.withAlpha (0.78f) : border;
+        g.setColour (button.hasKeyboardFocus (false) ? accent : outline);
+        g.drawRoundedRectangle (bounds, 7.0f, 1.0f);
     }
 
     void drawComboBox (juce::Graphics& g, int width, int height, bool, int, int, int, int,
@@ -226,18 +252,31 @@ DeReverbEditor::DeReverbEditor (DeReverbProcessor& p)
     }
     cleanEnableAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.parameters, "cleanEnabled", cleanEnable);
     reverbEnableAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.parameters, "reverbEnabled", reverbEnable);
-    modelLabel.setText ("Model", juce::dontSendNotification);
-    modelLabel.setColour (juce::Label::textColourId, secondary);
-    modelLabel.setJustificationType (juce::Justification::centredRight);
-    addAndMakeVisible (modelLabel);
-    model.addItem ("Model A (Fast)", 2);
-    model.addItem ("Model B (Quality)", 1);
+    auto& modelParameter = static_cast<juce::AudioParameterChoice&> (*p.parameters.getParameter ("mode"));
+#if DEREVERB_LOCAL_MODEL_SET
+    model.addItem (modelParameter.choices[2], 3);
+#else
+    model.addItem (modelParameter.choices[1], 2);
+#endif
+    model.addItem (modelParameter.choices[0], 1);
+#if DEREVERB_LOCAL_MODEL_SET
+    model.addItem (modelParameter.choices[1], 2);
+#endif
     model.setName ("Model");
     model.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (model);
-    modelAttachment = std::make_unique<juce::ParameterAttachment> (*p.parameters.getParameter ("mode"),
-        [this] (float value) { model.setSelectedId (juce::roundToInt (value) + 1, juce::dontSendNotification); }, nullptr);
-    model.onChange = [this] { modelAttachment->setValueAsCompleteGesture (static_cast<float> (model.getSelectedId() - 1)); };
+    modelAttachment = std::make_unique<juce::ParameterAttachment> (modelParameter,
+        [this] (float value)
+        {
+            model.setSelectedId (juce::roundToInt (value) + 1, juce::dontSendNotification);
+        }, nullptr);
+    model.onChange = [this]
+    {
+        modelAttachment->setValueAsCompleteGesture (static_cast<float> (model.getSelectedId() - 1));
+#if DEREVERB_LOCAL_MODEL_SET
+        owner.applyProcessingOptions();
+#endif
+    };
     modelAttachment->sendInitialUpdate();
     debugEnable.setClickingTogglesState (true);
     debugEnable.setToggleState (owner.isDebugLogging(), juce::dontSendNotification);
@@ -253,18 +292,41 @@ DeReverbEditor::DeReverbEditor (DeReverbProcessor& p)
     };
     showDebugLog.onClick = [this] { owner.getDebugLogFile().revealToUser(); };
     showDebugLog.setEnabled (owner.getDebugLogFile().existsAsFile());
-    addAndMakeVisible (debugEnable); addAndMakeVisible (showDebugLog);
+    advancedSettings.setClickingTogglesState (true);
+    advancedSettings.onClick = [this]
+    {
+        const auto expanded = advancedSettings.getToggleState();
+        for (auto* button : { &asyncMode, &safeMode, &debugEnable, &showDebugLog })
+            button->setVisible (expanded);
+        gpuEnable.setVisible (expanded && owner.hasGpuAcceleration());
+        setSize (editorWidth, expanded ? expandedHeight : collapsedHeight);
+    };
+    addAndMakeVisible (advancedSettings);
+    asyncMode.setClickingTogglesState (true);
+    asyncMode.setTooltip ("Use the inference worker. Turn off to process on the audio thread with lower latency. Switch with playback stopped.");
+    addChildComponent (asyncMode);
     safeMode.setName ("Safe mode");
     safeMode.setClickingTogglesState (true);
-    safeMode.setTooltip ("Keep a 256 ms processing reserve to tolerate short inference stalls. Adds latency (about 331 ms total at 48 kHz). Change with playback stopped: processing briefly pauses while buffers are rebuilt. Does not prevent audio-device overloads.");
+    safeMode.setTooltip ("In Async mode, keep a 256 ms reserve to tolerate short inference stalls. Switch with playback stopped.");
     safeModeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.parameters, "safeMode", safeMode);
     safeMode.onClick = [this] { owner.applyProcessingOptions(); };
-    addAndMakeVisible (safeMode);
+    addChildComponent (safeMode);
+    syncModeAttachment = std::make_unique<juce::ParameterAttachment> (*p.parameters.getParameter ("syncMode"),
+        [this] (float value) { updateAsyncMode (value); }, nullptr);
+    asyncMode.onClick = [this]
+    {
+        syncModeAttachment->setValueAsCompleteGesture (asyncMode.getToggleState() ? 0.f : 1.f);
+        owner.applyProcessingOptions();
+    };
+    syncModeAttachment->sendInitialUpdate();
     gpuEnable.setName("GPU acceleration");
     gpuEnable.setClickingTogglesState(true);
     gpuEnable.onClick=[this]{owner.setGpuEnabled(gpuEnable.getToggleState());};
     addChildComponent(gpuEnable);
-    gpuEnable.setVisible(owner.hasGpuAcceleration());
+    addChildComponent (debugEnable);
+    addChildComponent (showDebugLog);
+    for (auto* button : { &advancedSettings, &asyncMode, &safeMode, &gpuEnable, &debugEnable, &showDebugLog })
+        button->setMouseClickGrabsKeyboardFocus (false);
     warningLamp.setName ("Processing overload indicator");
     warningLamp.setText (juce::String::fromUTF8 ("●"), juce::dontSendNotification);
     warningLamp.setFont (juce::FontOptions { 18.0f });
@@ -295,7 +357,7 @@ DeReverbEditor::DeReverbEditor (DeReverbProcessor& p)
     owner.levelMeters.setActive (true);
     lastMeterUpdate = juce::Time::getMillisecondCounterHiRes();
     startTimerHz (30);
-    setSize (640, 380);
+    setSize (editorWidth, collapsedHeight);
 }
 
 DeReverbEditor::~DeReverbEditor()
@@ -322,10 +384,24 @@ void DeReverbEditor::parentHierarchyChanged()
 #endif
 }
 
+void DeReverbEditor::updateAsyncMode (float syncValue)
+{
+    constexpr bool forcedAsync = false;
+    const auto async = forcedAsync || syncValue < 0.5f;
+    if (asyncMode.getToggleState() != async)
+    {
+        // JUCE only applies toggle changes to an enabled button.
+        asyncMode.setEnabled (true);
+        asyncMode.setToggleState (async, juce::dontSendNotification);
+    }
+    asyncMode.setEnabled (! forcedAsync);
+    safeMode.setEnabled (async);
+}
+
 void DeReverbEditor::timerCallback()
 {
     gpuEnable.setToggleState(owner.isGpuRequested(),juce::dontSendNotification);
-    gpuEnable.setButtonText(owner.hasGpuFailed()?"GPU retry":owner.isGpuLoading()?"Loading":"GPU");
+    gpuEnable.setButtonText (owner.hasGpuFailed() ? "Retry GPU" : owner.isGpuLoading() ? "Loading GPU" : "GPU acceleration");
     gpuEnable.setTooltip(owner.gpuStatus());
     updateProcessingWarning();
     const auto now = juce::Time::getMillisecondCounterHiRes();
@@ -399,6 +475,14 @@ void DeReverbEditor::paint (juce::Graphics& g)
     g.setColour (juce::Colours::white.withAlpha (0.045f)); g.fillRoundedRectangle (card, 10);
     g.setColour (border); g.drawRoundedRectangle (card.reduced (0.5f), 10, 1);
     g.drawVerticalLine (320, 82, 306);
+    if (advancedSettings.getToggleState())
+    {
+        const juce::Rectangle<float> panel { 16, 378, 608, 48 };
+        g.setColour (juce::Colours::white.withAlpha (0.045f));
+        g.fillRoundedRectangle (panel, 8);
+        g.setColour (border);
+        g.drawRoundedRectangle (panel.reduced (0.5f), 8, 1);
+    }
 }
 
 void DeReverbEditor::resized()
@@ -414,10 +498,11 @@ void DeReverbEditor::resized()
     inputMeter->setBounds (399, 12, 225, 30);
     warningLamp.setBounds (16, 17, 18, 22);
     warningText.setBounds (38, 8, 350, 40);
-    modelLabel.setBounds (218, 334, 48, 30);
-    model.setBounds (270, 334, 160, 30);
-    debugEnable.setBounds (16, 334, 96, 30);
-    safeMode.setBounds (120, 334, 92, 30);
-    showDebugLog.setBounds (504, 334, 120, 30);
-    gpuEnable.setBounds(436,334,64,30);
+    model.setBounds (16, 334, 224, 30);
+    advancedSettings.setBounds (488, 334, 136, 30);
+    asyncMode.setBounds (26, 387, 104, 30);
+    safeMode.setBounds (138, 387, 108, 30);
+    gpuEnable.setBounds (254, 387, 142, 30);
+    debugEnable.setBounds (430, 387, 88, 30);
+    showDebugLog.setBounds (526, 387, 88, 30);
 }

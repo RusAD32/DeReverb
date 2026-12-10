@@ -34,15 +34,20 @@ int main (int argc, char** argv)
         juce::ToggleButton *cleanEnable = nullptr, *reverbEnable = nullptr;
         juce::ComboBox* model = nullptr;
         juce::Label *warningText = nullptr, *warningLamp = nullptr;
-        juce::TextButton* safeMode = nullptr;
+        juce::TextButton *advancedSettings = nullptr, *safeMode = nullptr, *asyncMode = nullptr;
         juce::TextButton* gpuEnable = nullptr;
+        juce::TextButton *debugEnable = nullptr, *showDebugLog = nullptr;
         int dials = 0, buttons = 0, combos = 0, meters = 0;
         for (auto* component : editor->getChildren())
         {
             if (component->getName() == "Processing overload warning") warningText = dynamic_cast<juce::Label*> (component);
             if (component->getName() == "Processing overload indicator") warningLamp = dynamic_cast<juce::Label*> (component);
+            if (component->getName() == "Advanced settings") advancedSettings = dynamic_cast<juce::TextButton*> (component);
             if (component->getName() == "GPU acceleration") gpuEnable = dynamic_cast<juce::TextButton*> (component);
+            if (component->getName() == "Async mode") asyncMode = dynamic_cast<juce::TextButton*> (component);
             if (component->getName() == "Safe mode") safeMode = dynamic_cast<juce::TextButton*> (component);
+            if (component->getName() == "Debug log") debugEnable = dynamic_cast<juce::TextButton*> (component);
+            if (component->getName() == "Show log") showDebugLog = dynamic_cast<juce::TextButton*> (component);
             if (component->getName() == "Input level" || component->getName() == "Clean level meter"
                 || component->getName() == "Reverb level meter") ++meters;
             if (auto* slider = dynamic_cast<juce::Slider*> (component))
@@ -62,14 +67,43 @@ int main (int argc, char** argv)
         require (dials == 2 && buttons == 2 && combos == 1 && clean && reverb && cleanEnable && reverbEnable && model,
                  "Editor must contain just two level dials, two Enable buttons and one selector");
         require (meters == 3, "Expected input, clean and removed-signal meters");
-        require (gpuEnable && gpuEnable->isVisible() == p.hasGpuAcceleration(), "GPU button visibility disagrees with discovery");
+        require (advancedSettings && advancedSettings->isVisible() && ! advancedSettings->getToggleState(),
+                 "Advanced settings must start collapsed");
+        require (asyncMode && safeMode && gpuEnable && ! asyncMode->isVisible() && ! safeMode->isVisible() && ! gpuEnable->isVisible(),
+                 "Processing settings must be hidden until expanded");
+        require (debugEnable && showDebugLog && ! debugEnable->isVisible() && ! showDebugLog->isVisible(),
+                 "Logging controls must be hidden until expanded");
+        advancedSettings->setToggleState (true, juce::sendNotificationSync);
+        require (editor->getHeight() > 380 && asyncMode->isVisible() && safeMode->isVisible()
+                 && editor->getLocalBounds().contains (safeMode->getBounds()), "Advanced settings did not expand into the editor");
+        require (gpuEnable->isVisible() == p.hasGpuAcceleration(), "Expanded GPU button visibility disagrees with discovery");
+        require (debugEnable->isVisible() && showDebugLog->isVisible()
+                 && editor->getLocalBounds().contains (showDebugLog->getBounds()), "Logging controls must appear inside Advanced settings");
         require (! gpuEnable->getToggleState() && ! p.isGpuRequested(), "Opening the editor activated GPU inference");
         require (p.parameters.getParameter("gpu") == nullptr, "GPU opt-in must not be restored or automated");
-        require (safeMode && ! safeMode->getToggleState(), "Safe mode control must default off");
+        require (! asyncMode->getToggleState() && get (p, "syncMode") == 1.f, "Async mode must default off");
+        require (! safeMode->isEnabled(), "Safe mode must be inactive in Sync");
+        for (auto* button : { advancedSettings, asyncMode, safeMode, gpuEnable, debugEnable, showDebugLog })
+            require (! button->getMouseClickGrabsKeyboardFocus(), "Mouse clicks must not leave the keyboard focus outline");
+        asyncMode->setToggleState (true, juce::sendNotificationSync);
+        require (get (p, "syncMode") == 0.f && safeMode->isEnabled(), "Turning on Async must enable the worker and its reserve control");
+        require (! safeMode->getToggleState(), "Safe mode control must default off");
         safeMode->setToggleState (true, juce::sendNotificationSync);
         require (get (p, "safeMode") == 1.f, "Safe mode control did not reach its saved parameter");
         set (p, "safeMode", 0.f);
         require (! safeMode->getToggleState(), "Safe mode state did not update its control");
+        advancedSettings->setToggleState (false, juce::sendNotificationSync);
+        require (editor->getHeight() == 380 && ! asyncMode->isVisible() && ! safeMode->isVisible() && ! gpuEnable->isVisible()
+                 && ! debugEnable->isVisible() && ! showDebugLog->isVisible(),
+                 "Closing Advanced settings must restore the compact editor");
+        require (get (p, "syncMode") == 0.f && get (p, "safeMode") == 0.f && ! p.isGpuRequested(),
+                 "Closing the panel changed processing settings");
+        asyncMode->setToggleState (false, juce::sendNotificationSync);
+        require (get (p, "syncMode") == 1.f && ! safeMode->isEnabled(), "Turning off Async must restore synchronous processing");
+        set (p, "syncMode", 0.f);
+        require (asyncMode->getToggleState() && safeMode->isEnabled(), "An existing async project must show Async mode enabled");
+        set (p, "syncMode", 1.f);
+        require (! asyncMode->getToggleState() && ! safeMode->isEnabled(), "An existing sync project must show Async mode disabled");
         require (warningText && warningLamp && ! warningText->isVisible() && ! warningLamp->isVisible(),
                  "Load warning should exist and be hidden before any missed deadlines");
         require (warningText->getText().contains ("Plugin cannot keep up") && warningText->getText().contains ("Possibly high CPU load"),
@@ -89,14 +123,28 @@ int main (int argc, char** argv)
         require (level->convertFrom0to1 (level->getValueForText (juce::String::fromUTF8 ("−∞"))) == -60,
                  "Infinity text must parse as mute");
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-        require (model->getSelectedId() == 2 && get (p, "mode") == 1.f, "Editor must initially select Fast");
-        require(model->getNumItems()==2 && model->getItemText(0)=="Model A (Fast)" && model->getItemText(1)=="Model B (Quality)","Current model labels/order changed");
-        model->setSelectedId(2,juce::sendNotificationSync);
-        require(get(p,"mode")==1 && p.parameters.getParameter("mode")->getValue()==1.f,"Model A endpoint changed");
+#if DEREVERB_LOCAL_MODEL_SET
+        constexpr int fast = 2;
+#else
+        constexpr int fast = 1;
+#endif
+        require (model->getSelectedId() == 1 && get (p, "mode") == 0.f, "Editor must initially select Quality");
+#if DEREVERB_LOCAL_MODEL_SET
+        require (model->getNumItems() == 3 && model->getItemText (2) == "Model C - Quality (alt)",
+                 "Expected the paired-room TCN in the standard build");
+#else
+        require (model->getNumItems() == 2, "Expected two models in the standard build");
+#endif
+        require (model->getItemText (0) == "Model A - Fast" && model->getItemText (1) == "Model B - Quality",
+                 "Current model labels/order changed");
+        auto& modelParameter = *p.parameters.getParameter ("mode");
+        const auto modelAValue = modelParameter.convertTo0to1 (static_cast<float>(fast));
+        model->setSelectedId(fast + 1,juce::sendNotificationSync);
+        require(get(p,"mode")==fast && modelParameter.getValue()==modelAValue,"Model A selection changed");
         model->setSelectedId(1,juce::sendNotificationSync);
         require(get(p,"mode")==0,"Model B endpoint changed");
-        p.parameters.getParameter("mode")->setValueNotifyingHost(1.f);
-        require(model->getSelectedId()==2,"Model A automation did not update editor");
+        modelParameter.setValueNotifyingHost (modelAValue);
+        require(model->getSelectedId()==fast + 1,"Model parameter did not update editor");
 #else
         model->setSelectedId(2,juce::sendNotificationSync);
         require(get(p,"mode")==1,"Model A selection failed");
@@ -128,6 +176,8 @@ int main (int argc, char** argv)
                  "Legacy delta-only state must migrate without reconstructing dry audio or changing the selected model");
         if (argc > 1)
         {
+            if (argc > 2 && juce::String (argv[2]) == "--advanced")
+                advancedSettings->setToggleState (true, juce::sendNotificationSync);
             // Illustrative meter readings for visual QA, not a model render.
             p.levelMeters.publish ({ 0.25f, 0.15f, 0.065f });
             juce::Thread::sleep (45);

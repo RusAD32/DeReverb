@@ -26,13 +26,22 @@ option(DEREVERB_TCN_INT8 "Embed calibrated INT8 TCN pointwise layers; retain FP3
 option(DEREVERB_UVR_PROTOTYPE "Build the UVR context comparison prototype" ON)
 if(DEREVERB_FASTENHANCER_PROTOTYPE)
     set(DEREVERB_UVR_PROTOTYPE OFF)
-    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/Models/selected_models.json" SELECTED_MODELS)
-    foreach(model IN ITEMS a_fast b_quality)
+    set(MODEL_SET a_fast b_quality c_paired)
+    set(MODEL_MANIFEST selected_models.json)
+    set(DEREVERB_LOCAL_MODEL_SET ON)
+    set(MODEL_MANIFEST_PATH "${CMAKE_CURRENT_SOURCE_DIR}/Models/${MODEL_MANIFEST}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${MODEL_MANIFEST_PATH}")
+    file(READ "${MODEL_MANIFEST_PATH}" SELECTED_MODELS)
+    foreach(model IN LISTS MODEL_SET)
         string(JSON EXPECTED_SHA GET "${SELECTED_MODELS}" ${model} sha256)
-        file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/Models/model_${model}.onnx" ACTUAL_SHA)
+        string(JSON MODEL_FILE GET "${SELECTED_MODELS}" ${model} file)
+        set(MODEL_PATH "${CMAKE_CURRENT_SOURCE_DIR}/Models/${MODEL_FILE}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${MODEL_PATH}")
+        file(SHA256 "${MODEL_PATH}" ACTUAL_SHA)
         if(NOT ACTUAL_SHA STREQUAL EXPECTED_SHA)
             message(FATAL_ERROR "Embedded ${model} model differs from selected checkpoint")
         endif()
+        list(APPEND FAST_MODEL_SOURCES "${MODEL_PATH}")
     endforeach()
 endif()
 if(DEREVERB_UVR_PROTOTYPE AND NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Models/uvr_dereverb_44100_wave.onnx")
@@ -148,6 +157,12 @@ target_compile_definitions(DeReverbPffft PRIVATE PFFFT_ENABLE_NEON=1)
 
 add_library(DeReverbDSP STATIC Source/DpdfNetBackend.cpp Source/FastEnhancerBackend.cpp Source/MediumEnhancerBackend.cpp Source/UvrBackend.cpp Source/UvrInference.cpp Source/SelectableBackend.cpp Source/StreamingEngine.cpp Source/HostRateEngine.cpp )
 target_sources(DeReverbDSP PRIVATE Source/GpuInference.cpp)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(DEREVERB_LINUX_CUDA_ROOT "" CACHE PATH "Optional local NVIDIA Python runtime package directory")
+    if(DEREVERB_LINUX_CUDA_ROOT)
+        target_compile_definitions(DeReverbDSP PRIVATE DEREVERB_LINUX_CUDA_ROOT="${DEREVERB_LINUX_CUDA_ROOT}")
+    endif()
+endif()
 if(DEREVERB_GPU_PROFILING)
     target_compile_definitions(DeReverbDSP PUBLIC DEREVERB_GPU_PROFILING=1)
 endif()
@@ -178,14 +193,21 @@ if(UNIX)
     target_link_libraries(DeReverbDSP PUBLIC Threads::Threads)
 endif()
 
+set(DEREVERB_PRODUCT "DeReverb")
+set(DEREVERB_BUNDLE_ID "org.rusad.DeReverb")
+set(DEREVERB_PLUGIN_CODE DrVb)
+if(DEREVERB_LOCAL_MODEL_SET)
+    target_compile_definitions(DeReverbDSP PUBLIC DEREVERB_LOCAL_MODEL_SET=1)
+endif()
+
 juce_add_plugin(DeReverb
     COMPANY_NAME "RusAD"
     COMPANY_WEBSITE "https://github.com/RusAD32"
-    BUNDLE_ID "org.rusad.DeReverb"
+    BUNDLE_ID "${DEREVERB_BUNDLE_ID}"
     PLUGIN_MANUFACTURER_CODE RsAD
-    PLUGIN_CODE DrVb
+    PLUGIN_CODE ${DEREVERB_PLUGIN_CODE}
     FORMATS VST3 Standalone
-    PRODUCT_NAME "DeReverb"
+    PRODUCT_NAME "${DEREVERB_PRODUCT}"
     DESCRIPTION "CPU speech dereverberation prototype"
     IS_SYNTH FALSE NEEDS_MIDI_INPUT FALSE NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE EDITOR_WANTS_KEYBOARD_FOCUS FALSE
@@ -200,7 +222,9 @@ else()
         SOURCES Models/dpdfnet2_48khz_hr.onnx Models/dpdfnet8_48khz_hr.onnx)
 endif()
 if(DEREVERB_FASTENHANCER_PROTOTYPE)
-    set(FAST_MODEL_SOURCES Models/model_a_fast.onnx Models/model_b_quality.onnx)
+    if(DEREVERB_GPU_MODEL_FOLDING OR DEREVERB_COREML_MODELS)
+        message(FATAL_ERROR "The upstream derived graphs require the old checkpoints. Build the local models with the native GPU provider.")
+    endif()
     if(DEREVERB_GPU_MODEL_FOLDING)
         set(GPU_MANIFEST_FILE "${CMAKE_CURRENT_SOURCE_DIR}/Models/gpu/manifest.json")
         if(NOT EXISTS "${GPU_MANIFEST_FILE}")
@@ -533,6 +557,9 @@ if(DEREVERB_BUILD_TESTS)
         "${JUCE_MODULES_DIR}/juce_audio_processors_headless/format_types/VST3_SDK/public.sdk/source/vst/vstinitiids.cpp")
     if(DEREVERB_FASTENHANCER_PROTOTYPE)
         target_compile_definitions(DeReverbVST3FactoryTests PRIVATE DEREVERB_FASTENHANCER_PROTOTYPE=1)
+    endif()
+    if(DEREVERB_LOCAL_MODEL_SET)
+        target_compile_definitions(DeReverbVST3FactoryTests PRIVATE DEREVERB_LOCAL_MODEL_SET=1)
     endif()
     target_include_directories(DeReverbVST3FactoryTests SYSTEM PRIVATE
         "${JUCE_MODULES_DIR}/juce_audio_processors_headless/format_types/VST3_SDK")

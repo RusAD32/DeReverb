@@ -266,13 +266,26 @@ bool checkController (Steinberg::IPluginFactory& factory,
             foundStrength = foundStrength || title == "Strength";
             foundOutput = foundOutput || title == "Output";
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-            if (title == "Model" && info.stepCount == 1)
+#if DEREVERB_LOCAL_MODEL_SET
+            constexpr int modelSteps = 2;
+#else
+            constexpr int modelSteps = 1;
+#endif
+            if (title == "Model" && info.stepCount == modelSteps)
             {
                 Steinberg::Vst::String128 first {}, second {};
                 foundMode = controller->getParamStringByValue(info.id,0.,first)==Steinberg::kResultOk
-                    && controller->getParamStringByValue(info.id,1.,second)==Steinberg::kResultOk
-                    && toAscii(first)=="Model B (Quality)" && toAscii(second)=="Model A (Fast)"
-                    && info.defaultNormalizedValue == 1.0;
+                    && controller->getParamStringByValue(info.id,1.0/modelSteps,second)==Steinberg::kResultOk
+                    && info.defaultNormalizedValue == 0.0
+#if DEREVERB_LOCAL_MODEL_SET
+                    && toAscii(first)=="Model B - Quality" && toAscii(second)=="Model C - Quality (alt)"
+                    && (info.flags & Steinberg::Vst::ParameterInfo::kCanAutomate) == 0;
+                Steinberg::Vst::String128 third {};
+                foundMode = foundMode && controller->getParamStringByValue(info.id,1.0,third)==Steinberg::kResultOk
+                            && toAscii(third)=="Model A - Fast";
+#else
+                    && toAscii(first)=="Model B - Quality" && toAscii(second)=="Model A - Fast";
+#endif
             }
 #else
             foundMode = foundMode || title == "Model";
@@ -542,37 +555,44 @@ bool checkComponent (Steinberg::IPluginFactory& factory,
         setup.processMode = Steinberg::Vst::kRealtime;
         setup.symbolicSampleSize = Steinberg::Vst::kSample32;
         setup.maxSamplesPerBlock = 512;
-        struct RateCase { double rate; Steinberg::uint32 latency; };
-        for (const auto test : { RateCase { 48000, 5760 }, RateCase { 44100, 7056 },
-                                 RateCase { 96000, 14400 }, RateCase { 192000, 28800 } })
+        for (const auto rate : { 48000.0, 44100.0, 96000.0, 192000.0 })
         {
-            setup.sampleRate = test.rate;
+            setup.sampleRate = rate;
             if (processor->setupProcessing (setup) != Steinberg::kResultOk
                 || component->setActive (true) != Steinberg::kResultOk)
             {
-                std::cerr << "Component could not activate at " << test.rate << " Hz\n";
+                std::cerr << "Component could not activate at " << rate << " Hz\n";
                 ok = false;
             }
             else
             {
 #if DEREVERB_FASTENHANCER_PROTOTYPE
                 const auto latency = processor->getLatencySamples();
-                const auto processingContractOk = (test.rate == 48000 ? latency == 5632
-                    : latency > test.rate * 0.06 && latency < test.rate * 0.19)
-                    && processor->getTailSamples() >= latency + test.rate * (2.0 + 1024.0 / 48000.0) - 1
-                    && processor->getTailSamples() < latency + test.rate * 3;
+#if DEREVERB_LOCAL_MODEL_SET
+                constexpr int latency48 = 8192;
+#else
+                constexpr int latency48 = 4096;
+#endif
+                const auto scaledModelLatency = rate * latency48 / 48000.0;
+                const auto processingContractOk = (rate == 48000 ? latency == latency48
+                    : latency >= scaledModelLatency && latency < scaledModelLatency + rate * 0.11)
+                    && processor->getTailSamples() >= latency + rate * (2.0 + 1024.0 / 48000.0) - 1
+                    && processor->getTailSamples() < latency + rate * 3;
 #elif DEREVERB_UVR_PROTOTYPE
                 const auto latency = processor->getLatencySamples();
-                const auto processingContractOk = latency >= test.rate * 1.67 && latency < test.rate * 1.75
-                                               && processor->getTailSamples() >= latency + test.rate * 2.22
-                                               && processor->getTailSamples() < latency + test.rate * 2.3;
+                const auto processingContractOk = latency >= rate * 1.67 && latency < rate * 1.75
+                                               && processor->getTailSamples() >= latency + rate * 2.22
+                                               && processor->getTailSamples() < latency + rate * 2.3;
 #else
-                const auto processingContractOk = processor->getLatencySamples() == test.latency
-                                               && processor->getTailSamples() >= test.latency + test.rate * 0.04
-                                               && processor->getTailSamples() < test.latency + test.rate;
+                const auto latency = processor->getLatencySamples();
+                const auto processingContractOk = (rate == 48000 ? latency == 2880
+                    : latency > rate * 0.06 && latency < rate * 0.19)
+                    && processor->getTailSamples() >= latency + rate * 0.04
+                    && processor->getTailSamples() < latency + rate;
 #endif
                 if (! processingContractOk)
-                    std::cerr << "Unexpected VST3 latency/tail at " << test.rate << " Hz\n";
+                    std::cerr << "Unexpected VST3 latency/tail at " << rate << " Hz: "
+                              << latency << "/" << processor->getTailSamples() << " samples\n";
                 ok = processingContractOk && ok;
                 component->setActive (false);
             }
@@ -599,6 +619,7 @@ int main (int argc, char** argv)
         return 1;
     }
 
+    constexpr auto expectedName = "DeReverb";
     Vst3Module module;
 
     if (! module.open (argv[1]))
@@ -630,13 +651,13 @@ int main (int argc, char** argv)
 
     if (audioClasses.size() != 1)
         std::cerr << "Expected exactly one VST3 audio class\n";
-    else if (std::string (audioClasses.front().name) != "DeReverb"
+    else if (std::string (audioClasses.front().name) != expectedName
              || std::string (audioClasses.front().vendor) != "RusAD")
         std::cerr << "Unexpected VST3 audio class metadata\n";
 
     ok = ok
       && audioClasses.size() == 1
-      && std::string (audioClasses.front().name) == "DeReverb"
+      && std::string (audioClasses.front().name) == expectedName
       && std::string (audioClasses.front().vendor) == "RusAD"
       && checkComponent (*factory2, audioClasses.front(), profile, digitalZero);
 

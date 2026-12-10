@@ -35,6 +35,8 @@ public:
     // Called on the inference worker, before processing a diverging stereo hop.
     // Returning false disables the dual-mono optimization for this backend.
     virtual bool copyStateFrom (const EnhancementBackend&) { return false; }
+    // Called on the worker before crossfading to an asynchronously loaded model.
+    virtual bool readyForSelection() { return true; }
     // One mono hop in/out; called only on a worker or during offline rendering.
     // Output has the fixed intrinsicLatency advertised above.
     virtual void processHop (const float* input, float* output) = 0;

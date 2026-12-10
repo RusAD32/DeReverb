@@ -296,6 +296,21 @@ int main()
         testUnderrunTransitions();
         testModeSwitching();
         testDualMono();
+        {
+            dereverb::StreamingEngine engine ([] { return std::make_unique<HalfGainDelay>(); },
+                                             2, true, 4096, 12288, true);
+            const auto output = render (engine, false, 2, 12000);
+            require (engine.latencySamples() == 4096, "Sync must retain just one hop beyond intrinsic delay");
+            require (engine.missedDeadlines() == 0 && engine.droppedInputs() == 0, "Sync lost work");
+            for (int ch = 0; ch < 2; ++ch)
+                for (int n = 0; n < 12000; ++n)
+                {
+                    const auto expected = n < 4096 ? 0.f
+                        : 0.5f * static_cast<float> (std::sin (0.017 * (n - 4096) + ch));
+                    require (std::abs (output[static_cast<std::size_t> (ch)][static_cast<std::size_t> (n)] - expected) < 1e-6f,
+                             "Sync wet audio differs from the reported latency");
+                }
+        }
         // A complete large callback must fit in the asynchronous allowance,
         // including the >64-hop queues exercised by this small-hop backend.
         {

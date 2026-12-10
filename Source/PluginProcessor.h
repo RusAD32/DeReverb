@@ -53,6 +53,8 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout makeParameters();
     void process (juce::AudioBuffer<float>&, bool bypassed);
     void prepareEngine (double rate, int blockSize); // lifecycleMutex held, callbacks stopped.
+    bool processingOptionsChanged() const noexcept;
+    bool syncRequestedForModel() const noexcept;
     void timerCallback() override;
     mutable std::mutex lifecycleMutex;
     std::shared_ptr<dereverb::GpuController> gpu;
@@ -69,11 +71,26 @@ private:
     std::atomic<float>* cleanEnabled = nullptr;
     std::atomic<float>* reverbEnabled = nullptr;
     std::atomic<float>* safeMode = nullptr;
+    std::atomic<float>* syncMode = nullptr;
+    std::atomic<bool> preparedSyncMode { true };
     std::atomic<bool> preparedSafeMode { false };
+#if DEREVERB_LOCAL_MODEL_SET
+    std::atomic<int> preparedModel { -1 };
+#endif
     double preparedSampleRate = 0;
     int preparedBlockSize = 0;
     double preparedSchedulingMs = 0;
+    struct TransportRate
+    {
+        double ratio = 1.0;
+        int measuredBlockSize = 0;
+        bool matches (double advance, int blockSize) const noexcept;
+    };
     std::optional<juce::int64> expectedHostSample;
+    TransportRate transportRate;
+    std::optional<TransportRate> candidateTransportRate;
+    int previousHostBlockSize = 0;
+    void clearTransportClock() noexcept;
     bool wasTransportRunning = false;
     juce::int64 silentInputSamples = 0;
     int silenceDrainSamples = 0;
