@@ -1,0 +1,962 @@
+{
+  "date": "2026-10-30",
+  "platform": "macOS-26.7.1-arm64-arm-64bit-Mach-O",
+  "machine": "Apple M3 Pro (session hardware context)",
+  "threads": 1,
+  "sample_rate": 48000,
+  "ort": "1.31.0",
+  "torch": "2.14.1",
+  "seconds_per_trial": 20,
+  "trials": 3,
+  "warmup_frames": 256,
+  "scope": "FP32 neural inference, Python dispatch and pre-bound state IO. No STFT, magnitude/phase feature extraction, iSTFT, UI or DAW callback costs. Same full-band 48k input recording, with each model native hop.",
+  "models": [
+    {
+      "model": "UL-UNAS 129 bands",
+      "onnx": "validation-output/s3g-ulunas/48k/ulunas_stream_48k.onnx",
+      "sha256": "fb08611e1659d4440633e0d0a23b62df1b3cace58aab6e0efeaa2cc92f036988",
+      "hop_ms": 16.0,
+      "benchmarks": [
+        {
+          "backend": "ORT",
+          "median_one_core_percent": 2.653260000000001,
+          "median_mean_ms": 0.4244541851337999,
+          "trials": [
+            {
+              "cpu_seconds": 0.5249180000000001,
+              "wall_seconds": 0.5250045839929953,
+              "one_core_percent": 2.6245900000000004,
+              "mean_ms": 0.4198857020586729,
+              "p95_ms": 0.48940231499727815,
+              "p99_ms": 0.5088504776358604
+            },
+            {
+              "cpu_seconds": 0.5306520000000001,
+              "wall_seconds": 0.5306542919715866,
+              "one_core_percent": 2.653260000000001,
+              "mean_ms": 0.4244541851337999,
+              "p95_ms": 0.4503565258346498,
+              "p99_ms": 0.4658774967538193
+            },
+            {
+              "cpu_seconds": 0.5354819999999998,
+              "wall_seconds": 0.5355727080022916,
+              "one_core_percent": 2.6774099999999987,
+              "mean_ms": 0.4283822324126959,
+              "p95_ms": 0.48739809717517346,
+              "p99_ms": 0.5186484183650464
+            }
+          ]
+        },
+        {
+          "backend": "OpenVINO",
+          "median_one_core_percent": 5.5713000000000035,
+          "median_mean_ms": 0.891331170545891,
+          "trials": [
+            {
+              "cpu_seconds": 1.1299399999999995,
+              "wall_seconds": 1.1297985829878598,
+              "one_core_percent": 5.6496999999999975,
+              "mean_ms": 0.9037248360458762,
+              "p95_ms": 0.9706564102089033,
+              "p99_ms": 1.0458579135593027
+            },
+            {
+              "cpu_seconds": 1.1142600000000007,
+              "wall_seconds": 1.1142549999640323,
+              "one_core_percent": 5.5713000000000035,
+              "mean_ms": 0.891331170545891,
+              "p95_ms": 0.9371481195557863,
+              "p99_ms": 0.9600662405136973
+            },
+            {
+              "cpu_seconds": 1.1096339999999998,
+              "wall_seconds": 1.1096372500178404,
+              "one_core_percent": 5.548169999999999,
+              "mean_ms": 0.8876310913823545,
+              "p95_ms": 0.9249063848983496,
+              "p99_ms": 0.9464014507830143
+            }
+          ]
+        }
+      ],
+      "state_floats": 6816,
+      "backend_agreement": {
+        "peak_error": 3.8623809814453125e-05,
+        "relative_l2": 1.3828301234752871e-05
+      }
+    },
+    {
+      "model": "UL-UNAS 387 bands",
+      "onnx": "validation-output/s3g-ulunas/48k-wide/ulunas_stream_48k_387bands.onnx",
+      "sha256": "73e83ddd7b2f2d1877bfc5489227a71479c6fe2d3ae5bfda44211d2c5a117c5f",
+      "hop_ms": 16.0,
+      "benchmarks": [
+        {
+          "backend": "ORT",
+          "median_one_core_percent": 4.047225000000001,
+          "median_mean_ms": 0.6474848334211856,
+          "trials": [
+            {
+              "cpu_seconds": 0.8085999999999993,
+              "wall_seconds": 0.8085960829630494,
+              "one_core_percent": 4.042999999999997,
+              "mean_ms": 0.646802669391036,
+              "p95_ms": 0.6737122108461335,
+              "p99_ms": 0.6902126566274092
+            },
+            {
+              "cpu_seconds": 0.8195169999999994,
+              "wall_seconds": 0.8195218750042841,
+              "one_core_percent": 4.097584999999997,
+              "mean_ms": 0.6555451101157814,
+              "p95_ms": 0.6844391202321276,
+              "p99_ms": 0.7004860747838393
+            },
+            {
+              "cpu_seconds": 0.8094450000000002,
+              "wall_seconds": 0.8094494999968447,
+              "one_core_percent": 4.047225000000001,
+              "mean_ms": 0.6474848334211856,
+              "p95_ms": 0.675822960329242,
+              "p99_ms": 0.6927709351293743
+            }
+          ]
+        },
+        {
+          "backend": "OpenVINO",
+          "median_one_core_percent": 12.374739999999997,
+          "median_mean_ms": 1.9798866136930882,
+          "trials": [
+            {
+              "cpu_seconds": 2.4643669999999993,
+              "wall_seconds": 2.455943249980919,
+              "one_core_percent": 12.321834999999997,
+              "mean_ms": 1.9646779952105136,
+              "p95_ms": 2.020006102975458,
+              "p99_ms": 2.0523657591547817
+            },
+            {
+              "cpu_seconds": 2.4749479999999995,
+              "wall_seconds": 2.4749851660453714,
+              "one_core_percent": 12.374739999999997,
+              "mean_ms": 1.9798866136930882,
+              "p95_ms": 2.053595511824824,
+              "p99_ms": 2.106804018258117
+            },
+            {
+              "cpu_seconds": 2.4852809999999987,
+              "wall_seconds": 2.4852920830016956,
+              "one_core_percent": 12.426404999999994,
+              "mean_ms": 1.9881497010588645,
+              "p95_ms": 2.0565461978549138,
+              "p99_ms": 2.336842174991034
+            }
+          ]
+        }
+      ],
+      "state_floats": 19412,
+      "backend_agreement": {
+        "peak_error": 2.09808349609375e-05,
+        "relative_l2": 8.726566989025741e-07
+      }
+    },
+    {
+      "model": "LiSenNet 36k proportional",
+      "onnx": "validation-output/conv-lisennet/conv-hardened-48000-stream.onnx",
+      "sha256": "1b4c63cd27870df08daff6a275f29e7344b2eff126ef9f96274b07809c10ee88",
+      "hop_ms": 16.0,
+      "benchmarks": [
+        {
+          "backend": "ORT",
+          "median_one_core_percent": 1.3584750000000057,
+          "median_mean_ms": 0.21728960336185993,
+          "trials": [
+            {
+              "cpu_seconds": 0.27313700000000196,
+              "wall_seconds": 0.2730624160030857,
+              "one_core_percent": 1.3656850000000098,
+              "mean_ms": 0.21838543135672805,
+              "p95_ms": 0.23509551829192787,
+              "p99_ms": 0.24331541499122977
+            },
+            {
+              "cpu_seconds": 0.27169500000000113,
+              "wall_seconds": 0.27169041702290997,
+              "one_core_percent": 1.3584750000000057,
+              "mean_ms": 0.21728960336185993,
+              "p95_ms": 0.23118316603358835,
+              "p99_ms": 0.2408128953538835
+            },
+            {
+              "cpu_seconds": 0.2714720000000028,
+              "wall_seconds": 0.2714712910237722,
+              "one_core_percent": 1.357360000000014,
+              "mean_ms": 0.21711980546824636,
+              "p95_ms": 0.23162918514572084,
+              "p99_ms": 0.2403964300174266
+            }
+          ]
+        },
+        {
+          "backend": "OpenVINO",
+          "median_one_core_percent": 3.0856050000000046,
+          "median_mean_ms": 0.49362083170562976,
+          "trials": [
+            {
+              "cpu_seconds": 0.6129229999999986,
+              "wall_seconds": 0.6129270420060493,
+              "one_core_percent": 3.0646149999999928,
+              "mean_ms": 0.49027279242873195,
+              "p95_ms": 0.5169390991795808,
+              "p99_ms": 0.5319454002892599
+            },
+            {
+              "cpu_seconds": 0.6176519999999996,
+              "wall_seconds": 0.6176503330352716,
+              "one_core_percent": 3.0882599999999982,
+              "mean_ms": 0.49405567748472096,
+              "p95_ms": 0.5217499885475263,
+              "p99_ms": 0.5364126176573336
+            },
+            {
+              "cpu_seconds": 0.6171210000000009,
+              "wall_seconds": 0.6171235830406658,
+              "one_core_percent": 3.0856050000000046,
+              "mean_ms": 0.49362083170562976,
+              "p95_ms": 0.5176249862415716,
+              "p99_ms": 0.5330535199027508
+            }
+          ]
+        }
+      ],
+      "state_floats": 173958,
+      "backend_agreement": {
+        "peak_error": 6.854534149169922e-06,
+        "relative_l2": 7.504953032366757e-07
+      }
+    },
+    {
+      "model": "LiSenNet 46k proportional",
+      "onnx": "validation-output/conv-lisennet/conv-hardened-deep-48000-stream.onnx",
+      "sha256": "dd43e83b00d09933942cd91f2658bd8d985521045302746cacc46fa8c3b9f06a",
+      "hop_ms": 16.0,
+      "benchmarks": [
+        {
+          "backend": "ORT",
+          "median_one_core_percent": 2.0491349999999997,
+          "median_mean_ms": 0.32779652839526535,
+          "trials": [
+            {
+              "cpu_seconds": 0.4090940000000032,
+              "wall_seconds": 0.40899833297589794,
+              "one_core_percent": 2.045470000000016,
+              "mean_ms": 0.32712819897569717,
+              "p95_ms": 0.35686071496456856,
+              "p99_ms": 0.3860498021822423
+            },
+            {
+              "cpu_seconds": 0.40982699999999994,
+              "wall_seconds": 0.4098301660269499,
+              "one_core_percent": 2.0491349999999997,
+              "mean_ms": 0.32779652839526535,
+              "p95_ms": 0.35717950959224254,
+              "p99_ms": 0.3751920803915709
+            },
+            {
+              "cpu_seconds": 0.41271200000000263,
+              "wall_seconds": 0.41270720900502056,
+              "one_core_percent": 2.063560000000013,
+              "mean_ms": 0.33009872399270535,
+              "p95_ms": 0.36083763116039336,
+              "p99_ms": 0.3866305080009624
+            }
+          ]
+        },
+        {
+          "backend": "OpenVINO",
+          "median_one_core_percent": 5.1854649999999936,
+          "median_mean_ms": 0.8295856138225645,
+          "trials": [
+            {
+              "cpu_seconds": 1.034987000000001,
+              "wall_seconds": 1.0349872499937192,
+              "one_core_percent": 5.174935000000005,
+              "mean_ms": 0.8279089257121086,
+              "p95_ms": 0.8692357456311584,
+              "p99_ms": 0.8930893475189805
+            },
+            {
+              "cpu_seconds": 1.0370929999999987,
+              "wall_seconds": 1.0370927500189282,
+              "one_core_percent": 5.1854649999999936,
+              "mean_ms": 0.8295856138225645,
+              "p95_ms": 0.8729331311769783,
+              "p99_ms": 0.9055683371843769
+            },
+            {
+              "cpu_seconds": 1.0373540000000006,
+              "wall_seconds": 1.0373556250124238,
+              "one_core_percent": 5.186770000000003,
+              "mean_ms": 0.8297954984009266,
+              "p95_ms": 0.8725462044822052,
+              "p99_ms": 0.8987525041447952
+            }
+          ]
+        }
+      ],
+      "state_floats": 473478,
+      "backend_agreement": {
+        "peak_error": 2.86102294921875e-06,
+        "relative_l2": 5.044416298005672e-07
+      }
+    },
+    {
+      "model": "Current TCN",
+      "onnx": "Models/tcn_final_96000.onnx",
+      "sha256": "713bd4a9319c4578763ee8651f36166568329d9b32a0ec73b927477d25d5732c",
+      "hop_ms": 10.666666666666666,
+      "benchmarks": [
+        {
+          "backend": "ORT",
+          "median_one_core_percent": 11.126794999999987,
+          "median_mean_ms": 1.1867744097175699,
+          "trials": [
+            {
+              "cpu_seconds": 2.2086690000000004,
+              "wall_seconds": 2.2086650000419468,
+              "one_core_percent": 11.043345000000002,
+              "mean_ms": 1.1778735977907977,
+              "p95_ms": 1.2475787953007966,
+              "p99_ms": 1.2887678504921496
+            },
+            {
+              "cpu_seconds": 2.2253589999999974,
+              "wall_seconds": 2.2253608749597333,
+              "one_core_percent": 11.126794999999987,
+              "mean_ms": 1.1867744097175699,
+              "p95_ms": 1.2578999914694577,
+              "p99_ms": 1.2876164680346847
+            },
+            {
+              "cpu_seconds": 2.275712000000002,
+              "wall_seconds": 2.279720999998972,
+              "one_core_percent": 11.37856000000001,
+              "mean_ms": 1.2157520006100335,
+              "p95_ms": 1.2796667928341776,
+              "p99_ms": 1.4636745816096661
+            }
+          ]
+        },
+        {
+          "backend": "OpenVINO",
+          "median_one_core_percent": 6.308915000000007,
+          "median_mean_ms": 0.6728865567594766,
+          "trials": [
+            {
+              "cpu_seconds": 1.2983219999999989,
+              "wall_seconds": 1.2984210000140592,
+              "one_core_percent": 6.491609999999995,
+              "mean_ms": 0.6924066370353102,
+              "p95_ms": 0.8171624038368462,
+              "p99_ms": 1.020263561513275
+            },
+            {
+              "cpu_seconds": 1.2556320000000056,
+              "wall_seconds": 1.2556416659499519,
+              "one_core_percent": 6.278160000000028,
+              "mean_ms": 0.6695901392959058,
+              "p95_ms": 0.739341793814674,
+              "p99_ms": 0.8115218614693731
+            },
+            {
+              "cpu_seconds": 1.2617830000000012,
+              "wall_seconds": 1.2618130830232985,
+              "one_core_percent": 6.308915000000007,
+              "mean_ms": 0.6728865567594766,
+              "p95_ms": 0.737370818387717,
+              "p99_ms": 0.8121948852203785
+            }
+          ]
+        }
+      ],
+      "state_floats": 56160,
+      "backend_agreement": {
+        "peak_error": 7.152557373046875e-06,
+        "relative_l2": 3.5816435683955206e-07
+      }
+    }
+  ],
+  "ulunas_wide_adaptation": {
+    "source_revision": "00f7c700da43d38347f30a6ccebd86fcbc798e07",
+    "sample_rate": 48000,
+    "fft_size": 1536,
+    "hop": 768,
+    "window_ms": 32,
+    "hop_ms": 16,
+    "frequency_bins": 769,
+    "compressed_bands": 387,
+    "previous_compressed_bands": 129,
+    "encoder_widths": [
+      194,
+      97,
+      97,
+      97,
+      97
+    ],
+    "low_linear_bins": 195,
+    "erb_bands": 192,
+    "erb_upper_hz": 24000,
+    "parameters": 431264,
+    "trainable_parameters": 210848,
+    "state_floats": 19412,
+    "resized_frequency_parameters": [
+      {
+        "name": "encoder.en_convs.0.ops.3.affine_weight",
+        "from": [
+          12,
+          65
+        ],
+        "to": [
+          12,
+          194
+        ]
+      },
+      {
+        "name": "encoder.en_convs.0.ops.3.affine_bias",
+        "from": [
+          12,
+          65
+        ],
+        "to": [
+          12,
+          194
+        ]
+      },
+      {
+        "name": "encoder.en_convs.1.pconv1.2.affine_weight",
+        "from": [
+          24,
+          65
+        ],
+        "to": [
+          24,
+          194
+        ]
+      },
+      {
+        "name": "encoder.en_convs.1.pconv1.2.affine_bias",
+        "from": [
+          24,
+          65
+        ],
+        "to": [
+          24,
+          194
+        ]
+      },
+      {
+        "name": "encoder.en_convs.1.dconv.3.affine_weight",
+        "from": [
+          24,
+          33
+        ],
+        "to": [
+          24,
+          97
+        ]
+      },
+      {
+        "name": "encoder.en_convs.1.dconv.3.affine_bias",
+        "from": [
+          24,
+          33
+        ],
+        "to": [
+          24,
+          97
+        ]
+      },
+      {
+        "name": "encoder.en_convs.2.pconv.2.affine_weight",
+        "from": [
+          24,
+          33
+        ],
+        "to": [
+          24,
+          97
+        ]
+      },
+      {
+        "name": "encoder.en_convs.2.pconv.2.affine_bias",
+        "from": [
+          24,
+          33
+        ],
+        "to": [
+          24,
+          97
+        ]
+      },
+      {
+        "name": "encoder.en_convs.2.dconv.3.affine_weight",
+        "from": [
+          24,
+          33
+        ],
+        "to": [
+          24,
+          97
+        ]
+      },
+      {
+        "name": "encoder.en_convs.2.dconv.3.affine_bias",
+        "from": [
+          24,
+          33
+        ],
+        "to": [
+          24,
+          97
+        ]
+      },
+      {
+        "name": "encoder.en_convs.3.pconv1.2.affine_weight",
+        "from": [
+          32,
+          33
+        ],
+        "to": [
+          32,
+          97
+        ]
+      },
+      {
+        "name": "encoder.en_convs.3.pconv1.2.affine_bias",
+        "from": [
+          32,
+          33
+        ],
+        "to": [
+          32,
+          97
+        ]
+      },
+      {
+        "name": "encoder.en_convs.3.dconv.3.affine_weight",
+        "from": [
+          32,
+          33
+        ],
+        "to": [
+          32,
+          97
+        ]
+      },
+      {
+        "name": "encoder.en_convs.3.dconv.3.affine_bias",
+        "from": [
+          32,
+          33
+        ],
+        "to": [
+          32,
+          97
+        ]
+      },
+      {
+        "name": "encoder.en_convs.4.pconv.2.affine_weight",
+        "from": [
+          16,
+          33
+        ],
+        "to": [
+          16,
+          97
+        ]
+      },
+      {
+        "name": "encoder.en_convs.4.pconv.2.affine_bias",
+        "from": [
+          16,
+          33
+        ],
+        "to": [
+          16,
+          97
+        ]
+      },
+      {
+        "name": "encoder.en_convs.4.dconv.3.affine_weight",
+        "from": [
+          16,
+          33
+        ],
+        "to": [
+          16,
+          97
+        ]
+      },
+      {
+        "name": "encoder.en_convs.4.dconv.3.affine_bias",
+        "from": [
+          16,
+          33
+        ],
+        "to": [
+          16,
+          97
+        ]
+      },
+      {
+        "name": "dpgrnn.0.intra_ln.weight",
+        "from": [
+          33,
+          16
+        ],
+        "to": [
+          97,
+          16
+        ]
+      },
+      {
+        "name": "dpgrnn.0.intra_ln.bias",
+        "from": [
+          33,
+          16
+        ],
+        "to": [
+          97,
+          16
+        ]
+      },
+      {
+        "name": "dpgrnn.0.inter_ln.weight",
+        "from": [
+          33,
+          16
+        ],
+        "to": [
+          97,
+          16
+        ]
+      },
+      {
+        "name": "dpgrnn.0.inter_ln.bias",
+        "from": [
+          33,
+          16
+        ],
+        "to": [
+          97,
+          16
+        ]
+      },
+      {
+        "name": "dpgrnn.1.intra_ln.weight",
+        "from": [
+          33,
+          16
+        ],
+        "to": [
+          97,
+          16
+        ]
+      },
+      {
+        "name": "dpgrnn.1.intra_ln.bias",
+        "from": [
+          33,
+          16
+        ],
+        "to": [
+          97,
+          16
+        ]
+      },
+      {
+        "name": "dpgrnn.1.inter_ln.weight",
+        "from": [
+          33,
+          16
+        ],
+        "to": [
+          97,
+          16
+        ]
+      },
+      {
+        "name": "dpgrnn.1.inter_ln.bias",
+        "from": [
+          33,
+          16
+        ],
+        "to": [
+          97,
+          16
+        ]
+      },
+      {
+        "name": "decoder.de_convs.0.pconv.2.affine_weight",
+        "from": [
+          32,
+          33
+        ],
+        "to": [
+          32,
+          97
+        ]
+      },
+      {
+        "name": "decoder.de_convs.0.pconv.2.affine_bias",
+        "from": [
+          32,
+          33
+        ],
+        "to": [
+          32,
+          97
+        ]
+      },
+      {
+        "name": "decoder.de_convs.0.dconv.3.affine_weight",
+        "from": [
+          32,
+          33
+        ],
+        "to": [
+          32,
+          97
+        ]
+      },
+      {
+        "name": "decoder.de_convs.0.dconv.3.affine_bias",
+        "from": [
+          32,
+          33
+        ],
+        "to": [
+          32,
+          97
+        ]
+      },
+      {
+        "name": "decoder.de_convs.1.pconv1.2.affine_weight",
+        "from": [
+          24,
+          33
+        ],
+        "to": [
+          24,
+          97
+        ]
+      },
+      {
+        "name": "decoder.de_convs.1.pconv1.2.affine_bias",
+        "from": [
+          24,
+          33
+        ],
+        "to": [
+          24,
+          97
+        ]
+      },
+      {
+        "name": "decoder.de_convs.1.dconv.3.affine_weight",
+        "from": [
+          24,
+          33
+        ],
+        "to": [
+          24,
+          97
+        ]
+      },
+      {
+        "name": "decoder.de_convs.1.dconv.3.affine_bias",
+        "from": [
+          24,
+          33
+        ],
+        "to": [
+          24,
+          97
+        ]
+      },
+      {
+        "name": "decoder.de_convs.2.pconv.2.affine_weight",
+        "from": [
+          24,
+          33
+        ],
+        "to": [
+          24,
+          97
+        ]
+      },
+      {
+        "name": "decoder.de_convs.2.pconv.2.affine_bias",
+        "from": [
+          24,
+          33
+        ],
+        "to": [
+          24,
+          97
+        ]
+      },
+      {
+        "name": "decoder.de_convs.2.dconv.3.affine_weight",
+        "from": [
+          24,
+          33
+        ],
+        "to": [
+          24,
+          97
+        ]
+      },
+      {
+        "name": "decoder.de_convs.2.dconv.3.affine_bias",
+        "from": [
+          24,
+          33
+        ],
+        "to": [
+          24,
+          97
+        ]
+      },
+      {
+        "name": "decoder.de_convs.3.pconv1.2.affine_weight",
+        "from": [
+          12,
+          33
+        ],
+        "to": [
+          12,
+          97
+        ]
+      },
+      {
+        "name": "decoder.de_convs.3.pconv1.2.affine_bias",
+        "from": [
+          12,
+          33
+        ],
+        "to": [
+          12,
+          97
+        ]
+      },
+      {
+        "name": "decoder.de_convs.3.dconv.3.affine_weight",
+        "from": [
+          12,
+          65
+        ],
+        "to": [
+          12,
+          194
+        ]
+      },
+      {
+        "name": "decoder.de_convs.3.dconv.3.affine_bias",
+        "from": [
+          12,
+          65
+        ],
+        "to": [
+          12,
+          194
+        ]
+      }
+    ],
+    "onnx_sha256": "73e83ddd7b2f2d1877bfc5489227a71479c6fe2d3ae5bfda44211d2c5a117c5f",
+    "parity": {
+      "peak_error": 1.4901161193847656e-07,
+      "snr_db": 117.79959890275948
+    },
+    "quality_status": "Timing and numerical parity only. Frequency-indexed parameters interpolated from 16k checkpoint; needs full-band training/refinement before quality judgment."
+  },
+  "frequency_geometry": {
+    "UL-UNAS 16k reference": {
+      "fft_bins": 257,
+      "low_linear": 65,
+      "erb": 64,
+      "compressed_bands": 129,
+      "encoder": [
+        65,
+        33,
+        33,
+        33,
+        33
+      ]
+    },
+    "UL-UNAS 48k narrow": {
+      "fft_bins": 769,
+      "low_linear": 65,
+      "erb": 64,
+      "compressed_bands": 129,
+      "encoder": [
+        65,
+        33,
+        33,
+        33,
+        33
+      ]
+    },
+    "UL-UNAS 48k proportional": {
+      "fft_bins": 769,
+      "low_linear": 195,
+      "erb": 192,
+      "compressed_bands": 387,
+      "encoder": [
+        194,
+        97,
+        97,
+        97,
+        97
+      ]
+    },
+    "LiSenNet 16k reference": {
+      "encoder": [
+        257,
+        128,
+        64,
+        32
+      ]
+    },
+    "LiSenNet 48k proportional": {
+      "encoder": [
+        769,
+        384,
+        192,
+        96
+      ]
+    }
+  },
+  "limitations": [
+    "48k UL-UNAS 387-band model is not a trained checkpoint: unchanged channel-mixing and recurrent weights are transferred; frequency-indexed affine and LayerNorm parameters are interpolated; fixed ERB filterbanks rebuilt. Numerical parity validates the implementation, not audio quality.",
+    "LiSenNet 48k adaptations already use approximately three times the frequency positions of their original 16k versions; no further frequency expansion was necessary.",
+    "Three 20-second represented-audio trials per backend/model, one CPU thread, 256 warmup frames. Percentages are one-core equivalents.",
+    "No FFT/iFFT, LiSenNet phase/magnitude feature extraction, resampling, GUI or DAW costs in timings.",
+    "Compared architectures are not parameter-matched or quality-matched; results do not predict Intel or GPU performance.",
+    "OpenVINO uses two pre-bound requests for ping-pong cache banks; the deployed TCN plugin instead rebinds cache tensors on one request."
+  ],
+  "parameters": {
+    "UL-UNAS 48k narrow": {
+      "learned": 146752,
+      "including_fixed_filterbanks": 236864
+    },
+    "UL-UNAS 48k proportional": {
+      "learned": 210848,
+      "including_fixed_filterbanks": 431264
+    },
+    "LiSenNet shallow": 36288,
+    "LiSenNet deep": 46248,
+    "TCN": 3097411
+  }
+}

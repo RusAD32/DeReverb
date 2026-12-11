@@ -1,0 +1,326 @@
+{
+  "benchmark_input": "48k p002_emo_adoration_sentences-room/input.wav, downsampled only for 16k UL-UNAS",
+  "platform": "macOS-26.7.1-arm64-arm-64bit-Mach-O",
+  "machine": "arm64",
+  "threads": 1,
+  "torch": "2.14.1",
+  "onnxruntime": "1.31.0",
+  "ulunas_revision": "00f7c700da43d38347f30a6ccebd86fcbc798e07",
+  "ulunas_onnx_sha256": "f2e804d54d6a88f4f82f44d86c9f1cf646db2509bfca935cfbfc5fcd8cbfac3b",
+  "parameter_count": 171328,
+  "trainable_parameter_count": 146752,
+  "streaming_export_parity": {
+    "peak_error": 2.384185791015625e-07,
+    "snr_db": 120.85075023100997
+  },
+  "scope": "FP32 neural inference + Python dispatch and cache binding, mono. Excludes FFT/resampling/audio callback. Native sample rates differ; percentages normalize by represented audio duration. No S3G implementation available.",
+  "benchmarks": [
+    {
+      "model": "UL-UNAS 16k",
+      "backend": "ORT",
+      "native_rate": 16000,
+      "hop": 256,
+      "hop_ms": 16.0,
+      "state_floats": 6816,
+      "trials": [
+        {
+          "cpu_seconds": 0.5136369999999999,
+          "wall_seconds": 0.5136316670104861,
+          "one_core_percent": 2.5681849999999997,
+          "wall_rtf": 0.025681583350524305,
+          "mean_ms": 0.4108379056211561,
+          "p95_ms": 0.4316937323892489,
+          "p99_ms": 0.441652566078119
+        },
+        {
+          "cpu_seconds": 0.5151240000000001,
+          "wall_seconds": 0.5151222500135191,
+          "one_core_percent": 2.5756200000000007,
+          "wall_rtf": 0.025756112500675953,
+          "mean_ms": 0.4120320310350507,
+          "p95_ms": 0.43293957132846117,
+          "p99_ms": 0.44585575116798276
+        },
+        {
+          "cpu_seconds": 0.5089410000000001,
+          "wall_seconds": 0.5089487499790266,
+          "one_core_percent": 2.5447050000000004,
+          "wall_rtf": 0.02544743749895133,
+          "mean_ms": 0.4070947012398392,
+          "p95_ms": 0.42837920191232115,
+          "p99_ms": 0.44327390321996063
+        }
+      ],
+      "median_one_core_percent": 2.5681849999999997,
+      "median_mean_ms": 0.4108379056211561
+    },
+    {
+      "model": "UL-UNAS 16k",
+      "backend": "OpenVINO",
+      "native_rate": 16000,
+      "hop": 256,
+      "hop_ms": 16.0,
+      "state_floats": 6816,
+      "trials": [
+        {
+          "cpu_seconds": 1.0930239999999998,
+          "wall_seconds": 1.0929196249926463,
+          "one_core_percent": 5.465119999999999,
+          "wall_rtf": 0.05464598124963231,
+          "mean_ms": 0.8742409474216402,
+          "p95_ms": 0.946183138876222,
+          "p99_ms": 1.034147595637478
+        },
+        {
+          "cpu_seconds": 1.0868959999999994,
+          "wall_seconds": 1.0873588749673218,
+          "one_core_percent": 5.434479999999997,
+          "wall_rtf": 0.054367943748366086,
+          "mean_ms": 0.8698071639519185,
+          "p95_ms": 0.908225285820663,
+          "p99_ms": 0.9503526863409206
+        },
+        {
+          "cpu_seconds": 1.0772019999999998,
+          "wall_seconds": 1.0771606659982353,
+          "one_core_percent": 5.386009999999999,
+          "wall_rtf": 0.05385803329991177,
+          "mean_ms": 0.8616528351325542,
+          "p95_ms": 0.8956522913649678,
+          "p99_ms": 0.9162143198773265
+        }
+      ],
+      "median_one_core_percent": 5.434479999999997,
+      "median_mean_ms": 0.8698071639519185
+    },
+    {
+      "model": "UL-UNAS 48k",
+      "backend": "ORT",
+      "native_rate": 48000,
+      "hop": 768,
+      "hop_ms": 16.0,
+      "state_floats": 6816,
+      "trials": [
+        {
+          "cpu_seconds": 0.5211139999999999,
+          "wall_seconds": 0.5211102080065757,
+          "one_core_percent": 2.6055699999999993,
+          "wall_rtf": 0.026055510400328784,
+          "mean_ms": 0.416818963130936,
+          "p95_ms": 0.4387582914205268,
+          "p99_ms": 0.4503766755806282
+        },
+        {
+          "cpu_seconds": 0.5203240000000005,
+          "wall_seconds": 0.5203218749957159,
+          "one_core_percent": 2.6016200000000023,
+          "wall_rtf": 0.026016093749785797,
+          "mean_ms": 0.4161947982851416,
+          "p95_ms": 0.4367080138763413,
+          "p99_ms": 0.44921048975083977
+        },
+        {
+          "cpu_seconds": 0.5228030000000015,
+          "wall_seconds": 0.5228059589862823,
+          "one_core_percent": 2.6140150000000073,
+          "wall_rtf": 0.026140297949314117,
+          "mean_ms": 0.418177448771894,
+          "p95_ms": 0.43949132959824055,
+          "p99_ms": 0.45287917426321656
+        }
+      ],
+      "median_one_core_percent": 2.6055699999999993,
+      "median_mean_ms": 0.416818963130936
+    },
+    {
+      "model": "UL-UNAS 48k",
+      "backend": "OpenVINO",
+      "native_rate": 48000,
+      "hop": 768,
+      "hop_ms": 16.0,
+      "state_floats": 6816,
+      "trials": [
+        {
+          "cpu_seconds": 1.0920660000000009,
+          "wall_seconds": 1.083107625017874,
+          "one_core_percent": 5.460330000000004,
+          "wall_rtf": 0.0541553812508937,
+          "mean_ms": 0.866415090020746,
+          "p95_ms": 0.9026292042108253,
+          "p99_ms": 0.9276684193173423
+        },
+        {
+          "cpu_seconds": 1.0831549999999996,
+          "wall_seconds": 1.0823182500316761,
+          "one_core_percent": 5.415774999999998,
+          "wall_rtf": 0.054115912501583804,
+          "mean_ms": 0.8657847294118255,
+          "p95_ms": 0.8948749746195972,
+          "p99_ms": 0.91156231763307
+        },
+        {
+          "cpu_seconds": 1.0810139999999997,
+          "wall_seconds": 1.0810126250144094,
+          "one_core_percent": 5.4050699999999985,
+          "wall_rtf": 0.054050631250720474,
+          "mean_ms": 0.8647418206557631,
+          "p95_ms": 0.8938749990193173,
+          "p99_ms": 0.9093330008909106
+        }
+      ],
+      "median_one_core_percent": 5.415774999999998,
+      "median_mean_ms": 0.8657847294118255
+    },
+    {
+      "model": "Current TCN 48k",
+      "backend": "ORT",
+      "native_rate": 48000,
+      "hop": 512,
+      "hop_ms": 10.666666666666666,
+      "state_floats": 56160,
+      "trials": [
+        {
+          "cpu_seconds": 2.2234,
+          "wall_seconds": 2.223490582953673,
+          "one_core_percent": 11.116999999999999,
+          "wall_rtf": 0.11117452914768364,
+          "mean_ms": 1.185761002730578,
+          "p95_ms": 1.268220617203042,
+          "p99_ms": 1.3124549819622189
+        },
+        {
+          "cpu_seconds": 2.2653450000000017,
+          "wall_seconds": 2.265236667008139,
+          "one_core_percent": 11.326725000000009,
+          "wall_rtf": 0.11326183335040696,
+          "mean_ms": 1.2080329936308165,
+          "p95_ms": 1.2842749012634158,
+          "p99_ms": 1.3016574794892222
+        },
+        {
+          "cpu_seconds": 2.3077439999999996,
+          "wall_seconds": 2.307661124970764,
+          "one_core_percent": 11.538719999999998,
+          "wall_rtf": 0.1153830562485382,
+          "mean_ms": 1.230663370216886,
+          "p95_ms": 1.2857587775215507,
+          "p99_ms": 1.318015664583072
+        }
+      ],
+      "median_one_core_percent": 11.326725000000009,
+      "median_mean_ms": 1.2080329936308165
+    },
+    {
+      "model": "Current TCN 48k",
+      "backend": "OpenVINO",
+      "native_rate": 48000,
+      "hop": 512,
+      "hop_ms": 10.666666666666666,
+      "state_floats": 56160,
+      "trials": [
+        {
+          "cpu_seconds": 1.3736840000000008,
+          "wall_seconds": 1.3737583750043996,
+          "one_core_percent": 6.868420000000004,
+          "wall_rtf": 0.06868791875021998,
+          "mean_ms": 0.7325662399021288,
+          "p95_ms": 0.8817707712296396,
+          "p99_ms": 1.101138946833089
+        },
+        {
+          "cpu_seconds": 1.335885000000001,
+          "wall_seconds": 1.3358865829650313,
+          "one_core_percent": 6.6794250000000055,
+          "wall_rtf": 0.06679432914825156,
+          "mean_ms": 0.7123871892690659,
+          "p95_ms": 0.8260791946668177,
+          "p99_ms": 0.9218048315960914
+        },
+        {
+          "cpu_seconds": 1.3079370000000026,
+          "wall_seconds": 1.3079338749521412,
+          "one_core_percent": 6.539685000000013,
+          "wall_rtf": 0.06539669374760707,
+          "mean_ms": 0.6974785286933184,
+          "p95_ms": 0.7721208094153553,
+          "p99_ms": 0.853006412507966
+        }
+      ],
+      "median_one_core_percent": 6.6794250000000055,
+      "median_mean_ms": 0.7123871892690659
+    }
+  ],
+  "backend_agreement": {
+    "UL-UNAS 16k": {
+      "peak_spectrum_error": 3.933906555175781e-06,
+      "relative_l2": 2.8399102802723064e-07
+    },
+    "UL-UNAS 48k": {
+      "peak_spectrum_error": 3.8623809814453125e-05,
+      "relative_l2": 1.382830032525817e-05
+    },
+    "Current TCN 48k": {
+      "peak_spectrum_error": 7.152557373046875e-06,
+      "relative_l2": 3.5816452736980864e-07
+    }
+  },
+  "date": "2026-10-30",
+  "cpu": "Apple M3 Pro (session hardware context)",
+  "adaptation_48k": {
+    "source_revision": "00f7c700da43d38347f30a6ccebd86fcbc798e07",
+    "sample_rate": 48000,
+    "fft_size": 1536,
+    "hop": 768,
+    "window_ms": 32,
+    "hop_ms": 16,
+    "frequency_bins": 769,
+    "compressed_bands": 129,
+    "low_linear_bins": 65,
+    "erb_bands": 64,
+    "erb_upper_hz": 24000,
+    "parameters": 236864,
+    "trainable_parameters": 146752,
+    "state_floats": 6816,
+    "onnx_sha256": "fb08611e1659d4440633e0d0a23b62df1b3cace58aab6e0efeaa2cc92f036988",
+    "parity": {
+      "peak_error": 1.564621925354004e-07,
+      "snr_db": 108.16371227771405
+    },
+    "quality_status": "Untrained 48k frequency mapping. All learned parameters transferred from DNS3 16k checkpoint. No 48k quality claim."
+  },
+  "tcn_parameters": 3097411,
+  "archive_checks": {
+    "available_repo": {
+      "url": "https://archive.org/wayback/available?url=https%3A%2F%2Fgithub.com%2Fdrchk%2FS3G-Net-SE",
+      "error": "HTTP Error 429: Too Many Requests"
+    },
+    "cdx_repo": {
+      "url": "https://web.archive.org/cdx/search/cdx?url=github.com%2Fdrchk%2FS3G-Net-SE%2A&output=json&filter=statuscode%3A200&collapse=urlkey",
+      "result": []
+    },
+    "cdx_raw": {
+      "url": "https://web.archive.org/cdx/search/cdx?url=raw.githubusercontent.com%2Fdrchk%2FS3G-Net-SE%2F%2A&output=json&filter=statuscode%3A200&collapse=urlkey",
+      "result": []
+    },
+    "cdx_archive": {
+      "url": "https://web.archive.org/cdx/search/cdx?url=github.com%2Fdrchk%2FS3G-Net-SE%2Farchive%2F%2A&output=json&filter=statuscode%3A200&collapse=urlkey",
+      "result": []
+    }
+  },
+  "limitations": [
+    "Engineering cost comparison, not matched parameter count or matched quality. UL-UNAS has 146752 learned parameters; original total 171328 and adapted 48k total 236864 include fixed ERB weights. TCN has 3097411 parameters.",
+    "48k UL-UNAS retains original learned layers but remaps fixed high-frequency filterbanks to 2--24kHz. This mapping is not trained; 48k dereverberation quality is unverified.",
+    "Single-thread FP32 neural inference plus Python dispatch, explicit input/output bindings and ping-pong caches. Excludes FFT, resampling, GUI, DAW scheduling and VST packaging.",
+    "OpenVINO uses two pre-bound inference requests, unlike the native VST single request with per-hop tensor rebinding.",
+    "Three trials, each representing 20 seconds of audio, after 256 warmup frames. CPU percent is process CPU time divided by represented audio duration times 100, i.e. one-core equivalent.",
+    "16k and 48k inputs derive from the same real full-band 48k recording; the original 16k model receives a downsampled version.",
+    "S3G advertised repository returned 404 and public GitHub searches found no implementation. Wayback CDX returned no successful captures for repository/raw/archive URL patterns; availability endpoint was rate-limited. No S3G measurement is possible from these sources.",
+    "Apple M3 Pro results do not establish Intel or GPU performance."
+  ],
+  "sources": {
+    "ulunas_code": "https://github.com/Xiaobin-Rong/ul-unas",
+    "ulunas_paper": "https://arxiv.org/html/2503.00340v2",
+    "s3g_paper": "https://repository.essex.ac.uk/43502/1/S3G-Net.pdf",
+    "s3g_advertised_code": "https://github.com/drchk/S3G-Net-SE"
+  }
+}

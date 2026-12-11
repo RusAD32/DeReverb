@@ -1,0 +1,368 @@
+{
+  "platform": "macOS-26.7.1-arm64-arm-64bit-Mach-O",
+  "source_revision": "2fa334c3348fdb96184ee8121c5e96260a887381",
+  "weights_revision": "4fe3356f04dc3cebb32335e0c194bb6284c695f8",
+  "threads": 1,
+  "ort": "1.31.0",
+  "torch": "2.14.1",
+  "scope": "FP32 neural mask inference + Python dispatch and explicit cache IO. Excludes STFT, phase/magnitude features, waveform reconstruction, GUI and DAW costs. Three 20s trials by default after 256 warmup frames.",
+  "variants": [
+    {
+      "variant": "conv-hardened",
+      "rate": 16000,
+      "fft": 512,
+      "hop": 256,
+      "parameters": 36288,
+      "state_floats": 57990,
+      "state_tensors": 17,
+      "parity": {
+        "peak_error": 7.152557373046875e-07,
+        "relative_l2": 1.931974651370183e-07
+      },
+      "onnx_sha256": "8c368dbf8316af35b4a3b5387c66a07d9a7a264c3904d862e70bcf3c1b4876f7",
+      "benchmarks": [
+        {
+          "backend": "ORT",
+          "trials": [
+            {
+              "cpu_seconds": 0.13639900000000016,
+              "wall_seconds": 0.1363906660117209,
+              "one_core_percent": 0.6819950000000008,
+              "mean_ms": 0.10904424246400596,
+              "p95_ms": 0.11931457265745848,
+              "p99_ms": 0.12731293390970677
+            },
+            {
+              "cpu_seconds": 0.14065899999999987,
+              "wall_seconds": 0.14065791602479294,
+              "one_core_percent": 0.7032949999999993,
+              "mean_ms": 0.11246679844334723,
+              "p95_ms": 0.13164812407922,
+              "p99_ms": 0.13677224633283913
+            },
+            {
+              "cpu_seconds": 0.13648399999999983,
+              "wall_seconds": 0.13648312503937632,
+              "one_core_percent": 0.6824199999999991,
+              "mean_ms": 0.10912869800813496,
+              "p95_ms": 0.12056512641720472,
+              "p99_ms": 0.1275654067285359
+            }
+          ],
+          "median_one_core_percent": 0.6824199999999991,
+          "median_mean_ms": 0.10912869800813496
+        },
+        {
+          "backend": "OpenVINO",
+          "trials": [
+            {
+              "cpu_seconds": 0.340241,
+              "wall_seconds": 0.3402438329649158,
+              "one_core_percent": 1.7012050000000003,
+              "mean_ms": 0.2721323473379016,
+              "p95_ms": 0.28350464708637446,
+              "p99_ms": 0.29235658585093915
+            },
+            {
+              "cpu_seconds": 0.33980500000000013,
+              "wall_seconds": 0.33981049997964874,
+              "one_core_percent": 1.6990250000000007,
+              "mean_ms": 0.2717866764869541,
+              "p95_ms": 0.28687923040706664,
+              "p99_ms": 0.29527141130529344
+            },
+            {
+              "cpu_seconds": 0.33755199999999963,
+              "wall_seconds": 0.33755554200615734,
+              "one_core_percent": 1.687759999999998,
+              "mean_ms": 0.26997816436924044,
+              "p95_ms": 0.28779150161426514,
+              "p99_ms": 0.2988959336653352
+            }
+          ],
+          "median_one_core_percent": 1.6990250000000007,
+          "median_mean_ms": 0.2717866764869541
+        }
+      ],
+      "backend_agreement": {
+        "peak_error": 3.516674041748047e-06,
+        "relative_l2": 7.11480879544979e-07
+      }
+    },
+    {
+      "variant": "conv-hardened",
+      "rate": 48000,
+      "fft": 1536,
+      "hop": 768,
+      "parameters": 36288,
+      "state_floats": 173958,
+      "state_tensors": 17,
+      "parity": {
+        "peak_error": 2.0265579223632812e-06,
+        "relative_l2": 2.021753857661679e-07
+      },
+      "onnx_sha256": "1b4c63cd27870df08daff6a275f29e7344b2eff126ef9f96274b07809c10ee88",
+      "benchmarks": [
+        {
+          "backend": "ORT",
+          "trials": [
+            {
+              "cpu_seconds": 0.268243,
+              "wall_seconds": 0.2682393330032937,
+              "one_core_percent": 1.341215,
+              "mean_ms": 0.21452961997129025,
+              "p95_ms": 0.23316525912377983,
+              "p99_ms": 0.2443803334608674
+            },
+            {
+              "cpu_seconds": 0.26883599999999985,
+              "wall_seconds": 0.2688313750550151,
+              "one_core_percent": 1.3441799999999993,
+              "mean_ms": 0.2150002429727465,
+              "p95_ms": 0.23183766461443156,
+              "p99_ms": 0.24242318351753056
+            },
+            {
+              "cpu_seconds": 0.26832900000000004,
+              "wall_seconds": 0.26832754199858755,
+              "one_core_percent": 1.3416450000000002,
+              "mean_ms": 0.21459666998125612,
+              "p95_ms": 0.23218952992465347,
+              "p99_ms": 0.24145966861397028
+            }
+          ],
+          "median_one_core_percent": 1.3416450000000002,
+          "median_mean_ms": 0.21459666998125612
+        },
+        {
+          "backend": "OpenVINO",
+          "trials": [
+            {
+              "cpu_seconds": 0.6148310000000006,
+              "wall_seconds": 0.6148301659850404,
+              "one_core_percent": 3.074155000000003,
+              "mean_ms": 0.4917936705052852,
+              "p95_ms": 0.5235230841208249,
+              "p99_ms": 0.5375498498324305
+            },
+            {
+              "cpu_seconds": 0.62974,
+              "wall_seconds": 0.629748584004119,
+              "one_core_percent": 3.1487,
+              "mean_ms": 0.5037340260110795,
+              "p95_ms": 0.5273565620882437,
+              "p99_ms": 0.5399618064984679
+            },
+            {
+              "cpu_seconds": 0.6113369999999998,
+              "wall_seconds": 0.6113393339910544,
+              "one_core_percent": 3.056684999999999,
+              "mean_ms": 0.4890062072314322,
+              "p95_ms": 0.5206873873248696,
+              "p99_ms": 0.5354807642288506
+            }
+          ],
+          "median_one_core_percent": 3.074155000000003,
+          "median_mean_ms": 0.4917936705052852
+        }
+      ],
+      "backend_agreement": {
+        "peak_error": 7.331371307373047e-06,
+        "relative_l2": 7.397899253192008e-07
+      }
+    },
+    {
+      "variant": "conv-hardened-deep",
+      "rate": 16000,
+      "fft": 512,
+      "hop": 256,
+      "parameters": 46248,
+      "state_floats": 157830,
+      "state_tensors": 25,
+      "parity": {
+        "peak_error": 7.152557373046875e-07,
+        "relative_l2": 1.8247871480525646e-07
+      },
+      "onnx_sha256": "9f5bb1b849a1d9465768a45bebed52acb272481c84aa7ec1f78c2b937488dd43",
+      "benchmarks": [
+        {
+          "backend": "ORT",
+          "trials": [
+            {
+              "cpu_seconds": 0.2031799999999997,
+              "wall_seconds": 0.20317554200300947,
+              "one_core_percent": 1.0158999999999985,
+              "mean_ms": 0.16247955225408078,
+              "p95_ms": 0.1754253258695826,
+              "p99_ms": 0.18337831017561257
+            },
+            {
+              "cpu_seconds": 0.20403199999999977,
+              "wall_seconds": 0.20403729198733345,
+              "one_core_percent": 1.0201599999999988,
+              "mean_ms": 0.16316708638332786,
+              "p95_ms": 0.1768602232914418,
+              "p99_ms": 0.18533801776356995
+            },
+            {
+              "cpu_seconds": 0.20646300000000029,
+              "wall_seconds": 0.20646058302372694,
+              "one_core_percent": 1.0323150000000014,
+              "mean_ms": 0.16510629621334375,
+              "p95_ms": 0.17839807260315865,
+              "p99_ms": 0.18509051529690623
+            }
+          ],
+          "median_one_core_percent": 1.0201599999999988,
+          "median_mean_ms": 0.16316708638332786
+        },
+        {
+          "backend": "OpenVINO",
+          "trials": [
+            {
+              "cpu_seconds": 0.5328030000000004,
+              "wall_seconds": 0.5328321669949219,
+              "one_core_percent": 2.664015000000002,
+              "mean_ms": 0.42618724736385044,
+              "p95_ms": 0.5104017560370266,
+              "p99_ms": 0.5583069374551995
+            },
+            {
+              "cpu_seconds": 0.5287440000000014,
+              "wall_seconds": 0.528742374968715,
+              "one_core_percent": 2.643720000000007,
+              "mean_ms": 0.42293126499280337,
+              "p95_ms": 0.4508376761805266,
+              "p99_ms": 0.5364265211392193
+            },
+            {
+              "cpu_seconds": 0.529698999999999,
+              "wall_seconds": 0.5297014999669045,
+              "one_core_percent": 2.648494999999995,
+              "mean_ms": 0.42369187478907405,
+              "p95_ms": 0.44977313082199544,
+              "p99_ms": 0.4939387715421617
+            }
+          ],
+          "median_one_core_percent": 2.648494999999995,
+          "median_mean_ms": 0.42369187478907405
+        }
+      ],
+      "backend_agreement": {
+        "peak_error": 1.3113021850585938e-06,
+        "relative_l2": 3.2962748264253605e-07
+      }
+    },
+    {
+      "variant": "conv-hardened-deep",
+      "rate": 48000,
+      "fft": 1536,
+      "hop": 768,
+      "parameters": 46248,
+      "state_floats": 473478,
+      "state_tensors": 25,
+      "parity": {
+        "peak_error": 1.6689300537109375e-06,
+        "relative_l2": 1.63031884881093e-07
+      },
+      "onnx_sha256": "dd43e83b00d09933942cd91f2658bd8d985521045302746cacc46fa8c3b9f06a",
+      "benchmarks": [
+        {
+          "backend": "ORT",
+          "trials": [
+            {
+              "cpu_seconds": 0.4316329999999997,
+              "wall_seconds": 0.42597145796753466,
+              "one_core_percent": 2.1581649999999986,
+              "mean_ms": 0.3407078960444778,
+              "p95_ms": 0.37088749813847244,
+              "p99_ms": 0.40275534614920616
+            },
+            {
+              "cpu_seconds": 0.4274229999999992,
+              "wall_seconds": 0.42402862501330674,
+              "one_core_percent": 2.137114999999996,
+              "mean_ms": 0.3391562479082495,
+              "p95_ms": 0.36537963314913213,
+              "p99_ms": 0.3861950902501121
+            },
+            {
+              "cpu_seconds": 0.4247209999999999,
+              "wall_seconds": 0.42472100001759827,
+              "one_core_percent": 2.1236049999999995,
+              "mean_ms": 0.3397107240743935,
+              "p95_ms": 0.3678418550407514,
+              "p99_ms": 0.38798605324700475
+            }
+          ],
+          "median_one_core_percent": 2.137114999999996,
+          "median_mean_ms": 0.3397107240743935
+        },
+        {
+          "backend": "OpenVINO",
+          "trials": [
+            {
+              "cpu_seconds": 1.0369410000000006,
+              "wall_seconds": 1.0369342920021154,
+              "one_core_percent": 5.184705000000003,
+              "mean_ms": 0.829479696508497,
+              "p95_ms": 0.8861332986271009,
+              "p99_ms": 0.9494537475984544
+            },
+            {
+              "cpu_seconds": 1.0438670000000005,
+              "wall_seconds": 1.0438764160498977,
+              "one_core_percent": 5.219335000000003,
+              "mean_ms": 0.8350232070777565,
+              "p95_ms": 0.885441986611113,
+              "p99_ms": 0.957687516347505
+            },
+            {
+              "cpu_seconds": 1.056108,
+              "wall_seconds": 1.0561246249708347,
+              "one_core_percent": 5.28054,
+              "mean_ms": 0.8448300214018672,
+              "p95_ms": 0.8953188924351707,
+              "p99_ms": 0.9777550242142752
+            }
+          ],
+          "median_one_core_percent": 5.219335000000003,
+          "median_mean_ms": 0.8350232070777565
+        }
+      ],
+      "backend_agreement": {
+        "peak_error": 3.039836883544922e-06,
+        "relative_l2": 5.231100885794149e-07
+      }
+    }
+  ],
+  "date": "2026-10-30",
+  "cpu": "Apple M3 Pro (session hardware context)",
+  "sources": {
+    "code": "https://github.com/LarocheC/eco8-neaixt",
+    "weights": "https://huggingface.co/claroche1/LiSenNet",
+    "paper": "https://arxiv.org/html/2609.29866v1"
+  },
+  "adaptation_48k": {
+    "fft": 1536,
+    "hop": 768,
+    "window_ms": 32,
+    "hop_ms": 16,
+    "method": "Transfer all trained weights strictly without shape changes. Expand encoder low-band split geometry 257/128/64 -> 769/384/192 bins and mirror decoder geometry 32/64/128 -> 96/192/384. No change to convolutional channel widths.",
+    "quality_status": "Timing/streaming-parity experiment only. These weights were trained at 16k for denoising; 48k dereverberation quality is unvalidated."
+  },
+  "limitations": [
+    "Neural mask inference only, including Python runtime dispatch and cache IO; excludes FFT/iFFT, compression, group-delay and instantaneous-frequency feature extraction, GUI and DAW scheduling.",
+    "No Griffin-Lim phase refinement in streaming path; input phase is retained. Published offline PESQ is not necessarily the causal-streaming score.",
+    "16k and 48k variants have identical learned parameter counts but different frequency geometry, activation work and FIFO sizes. No matched-capacity or matched-quality comparison with the 3.1M TCN is established.",
+    "OpenVINO uses pre-bound ping-pong requests; native VST currently rebinds caches to one request.",
+    "48k deep model uses 473478 floats (about 1.81 MiB) of model state per stream, before double-buffering.",
+    "Apple M3 Pro measurements do not predict Intel/Linux or GPU performance.",
+    "Three trials each representing 20 seconds of audio, preceded by 256 warmup frames."
+  ],
+  "reference_benchmark": "validation/ulunas-48k-cpu-2026-10-30.json",
+  "checkpoint_sha256": {
+    "conv-hardened": "94ffaac1b6c707a6cbaf2f1948381c8a518b545345494c2cbc7af9929afa11e1",
+    "conv-hardened-deep": "b9b9e8a7c855a0a3f296b896c82cd81c6744a4f30afce65276581d032f522d99"
+  }
+}

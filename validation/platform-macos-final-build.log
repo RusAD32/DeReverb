@@ -1,0 +1,151 @@
+[ 16%] Built target DeReverbR8brain
+[ 16%] Built target DeReverbPffft
+[ 22%] Built target DeReverbArtwork
+[ 27%] Built target DeReverbFastModel
+[ 50%] Built target DeReverbDSP
+[ 52%] Building CXX object CMakeFiles/DeReverb.dir/Source/PluginProcessor.cpp.o
+In file included from /Users/rusad-v/vst/src/DeReverb/Source/PluginProcessor.cpp:10:
+/Users/rusad-v/vst/src/DeReverb/Source/FastEnhancerModelFactory.h:74:37: warning: implicit conversion changes signedness: 'int' to 'size_type' (aka 'unsigned long') [-Wsign-conversion]
+   74 |     for (int i=0;i<2;++i) factories[i]=makeEmbeddedFastEnhancerModelFactory(i,threads,tail);
+      |                           ~~~~~~~~~ ^
+/Users/rusad-v/vst/src/DeReverb/Source/FastEnhancerModelFactory.h:75:13: warning: declaration shadows a local variable [-Wshadow-uncaptured-local]
+   75 |     return [factories=std::move(factories),selection=std::move(selection),gpu,threads,tail]
+      |             ^
+/Users/rusad-v/vst/src/DeReverb/Source/FastEnhancerModelFactory.h:73:39: note: previous declaration is here
+   73 |     std::array<FastEnhancerFactory,2> factories;
+      |                                       ^
+/Users/rusad-v/vst/src/DeReverb/Source/FastEnhancerModelFactory.h:75:44: warning: declaration shadows a local variable [-Wshadow-uncaptured-local]
+   75 |     return [factories=std::move(factories),selection=std::move(selection),gpu,threads,tail]
+      |                                            ^
+/Users/rusad-v/vst/src/DeReverb/Source/FastEnhancerModelFactory.h:71:81: note: previous declaration is here
+   71 | inline FastEnhancerFactory makeEmbeddedFastEnhancerFactory(std::function<int()> selection,int threads=0,SilenceTail tail={}, std::shared_ptr<GpuController> gpu={})
+      |                                                                                 ^
+/Users/rusad-v/vst/src/DeReverb/Source/PluginProcessor.cpp:100:45: warning: 'u8path<std::string, 0>' is deprecated [-Wdeprecated-declarations]
+  100 |     return debugLog.start (std::filesystem::u8path (debugLogFile.getFullPathName().toStdString()),
+      |                                             ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/c++/v1/__filesystem/u8path.h:73:23: note: 'u8path<std::string, 0>' has been explicitly marked deprecated here
+   73 | _LIBCPP_HIDE_FROM_ABI _LIBCPP_DEPRECATED_WITH_CHAR8_T path u8path(const _Source& __s) {
+      |                       ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/c++/v1/__config:607:45: note: expanded from macro '_LIBCPP_DEPRECATED_WITH_CHAR8_T'
+  607 | #    define _LIBCPP_DEPRECATED_WITH_CHAR8_T _LIBCPP_DEPRECATED
+      |                                             ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/c++/v1/__config:554:49: note: expanded from macro '_LIBCPP_DEPRECATED'
+  554 | #      define _LIBCPP_DEPRECATED __attribute__((__deprecated__))
+      |                                                 ^
+/Users/rusad-v/vst/src/DeReverb/Source/PluginProcessor.cpp:376:56: warning: comparing floating point with == or != is unsafe [-Wfloat-equal]
+  376 |                 zero = zero && audio.getSample (ch, i) == 0;
+      |                                ~~~~~~~~~~~~~~~~~~~~~~~ ^  ~
+/Users/rusad-v/vst/src/DeReverb/Source/PluginProcessor.cpp:383:62: warning: comparing floating point with == or != is unsafe [-Wfloat-equal]
+  383 |                 hostSilenceDrained = audio.getSample (ch, i) == 0;
+      |                                      ~~~~~~~~~~~~~~~~~~~~~~~ ^  ~
+6 warnings generated.
+[ 54%] Linking CXX static library DeReverb_artefacts/Release/libDeReverb_SharedCode.a
+[ 95%] Built target DeReverb
+[ 97%] Building CXX object CMakeFiles/DeReverbProcessorTests.dir/Tests/ProcessorTests.cpp.o
+In file included from /Users/rusad-v/vst/src/DeReverb/Tests/ProcessorTests.cpp:7:
+/Users/rusad-v/vst/src/DeReverb/Source/FastEnhancerModelFactory.h:74:37: warning: implicit conversion changes signedness: 'int' to 'size_type' (aka 'unsigned long') [-Wsign-conversion]
+   74 |     for (int i=0;i<2;++i) factories[i]=makeEmbeddedFastEnhancerModelFactory(i,threads,tail);
+      |                           ~~~~~~~~~ ^
+/Users/rusad-v/vst/src/DeReverb/Source/FastEnhancerModelFactory.h:75:13: warning: declaration shadows a local variable [-Wshadow-uncaptured-local]
+   75 |     return [factories=std::move(factories),selection=std::move(selection),gpu,threads,tail]
+      |             ^
+/Users/rusad-v/vst/src/DeReverb/Source/FastEnhancerModelFactory.h:73:39: note: previous declaration is here
+   73 |     std::array<FastEnhancerFactory,2> factories;
+      |                                       ^
+/Users/rusad-v/vst/src/DeReverb/Source/FastEnhancerModelFactory.h:75:44: warning: declaration shadows a local variable [-Wshadow-uncaptured-local]
+   75 |     return [factories=std::move(factories),selection=std::move(selection),gpu,threads,tail]
+      |                                            ^
+/Users/rusad-v/vst/src/DeReverb/Source/FastEnhancerModelFactory.h:71:81: note: previous declaration is here
+   71 | inline FastEnhancerFactory makeEmbeddedFastEnhancerFactory(std::function<int()> selection,int threads=0,SilenceTail tail={}, std::shared_ptr<GpuController> gpu={})
+      |                                                                                 ^
+/Users/rusad-v/vst/src/DeReverb/Tests/ProcessorTests.cpp:59:50: warning: comparing floating point with == or != is unsafe [-Wfloat-equal]
+   59 |                 require (audio.getSample (ch, i) == (pos + i == 15872 ? 0.5f : 0.f), "Safe mode dry delay differs from reported PDC");
+      |                          ~~~~~~~~~~~~~~~~~~~~~~~ ^  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/Users/rusad-v/vst/src/DeReverb/Tests/ProcessorTests.cpp:212:35: warning: implicit conversion changes signedness: 'const int' to 'size_type' (aka 'unsigned long') [-Wsign-conversion]
+  212 |         std::vector<float> input (hop), rightInput (hop), output (hop), expected (hop), actual (hop);
+      |                            ~~~~~  ^~~
+/Users/rusad-v/vst/src/DeReverb/Tests/ProcessorTests.cpp:212:53: warning: implicit conversion changes signedness: 'const int' to 'size_type' (aka 'unsigned long') [-Wsign-conversion]
+  212 |         std::vector<float> input (hop), rightInput (hop), output (hop), expected (hop), actual (hop);
+      |                                         ~~~~~~~~~~  ^~~
+/Users/rusad-v/vst/src/DeReverb/Tests/ProcessorTests.cpp:212:67: warning: implicit conversion changes signedness: 'const int' to 'size_type' (aka 'unsigned long') [-Wsign-conversion]
+  212 |         std::vector<float> input (hop), rightInput (hop), output (hop), expected (hop), actual (hop);
+      |                                                           ~~~~~~  ^~~
+/Users/rusad-v/vst/src/DeReverb/Tests/ProcessorTests.cpp:212:83: warning: implicit conversion changes signedness: 'const int' to 'size_type' (aka 'unsigned long') [-Wsign-conversion]
+  212 |         std::vector<float> input (hop), rightInput (hop), output (hop), expected (hop), actual (hop);
+      |                                                                         ~~~~~~~~  ^~~
+/Users/rusad-v/vst/src/DeReverb/Tests/ProcessorTests.cpp:212:97: warning: implicit conversion changes signedness: 'const int' to 'size_type' (aka 'unsigned long') [-Wsign-conversion]
+  212 |         std::vector<float> input (hop), rightInput (hop), output (hop), expected (hop), actual (hop);
+      |                                                                                         ~~~~~~  ^~~
+/Users/rusad-v/vst/src/DeReverb/Tests/ProcessorTests.cpp:438:36: warning: comparing floating point with == or != is unsafe [-Wfloat-equal]
+  438 |             require (bypass[index] == dry, "Stem controls affected host bypass");
+      |                      ~~~~~~~~~~~~~ ^  ~~~
+/Users/rusad-v/vst/src/DeReverb/Tests/ProcessorTests.cpp:457:79: warning: implicit conversion from 'const int' to 'float' may lose precision [-Wimplicit-int-float-conversion]
+  457 |             p.parameters.getParameter ("silenceMode")->setValueNotifyingHost (silence / 2.f);
+      |                                                                               ^~~~~~~ ~
+/Users/rusad-v/vst/src/DeReverb/Tests/ProcessorTests.cpp:466:47: warning: comparing floating point with == or != is unsafe [-Wfloat-equal]
+  466 |             require (p.getTailLengthSeconds() == tail, "Silence choice changed the cached host tail");
+      |                      ~~~~~~~~~~~~~~~~~~~~~~~~ ^  ~~~~
+/Users/rusad-v/vst/src/DeReverb/Tests/ProcessorTests.cpp:467:79: warning: implicit conversion from 'const int' to 'float' may lose precision [-Wimplicit-int-float-conversion]
+  467 |             p.parameters.getParameter ("silenceMode")->setValueNotifyingHost (silence / 2.f);
+      |                                                                               ^~~~~~~ ~
+/Users/rusad-v/vst/src/DeReverb/Tests/ProcessorTests.cpp:500:53: warning: comparing floating point with == or != is unsafe [-Wfloat-equal]
+  500 |                 require (seek.getMagnitude (0, 257) == 0, "Seek retained pre-jump audio");
+      |                          ~~~~~~~~~~~~~~~~~~~~~~~~~~ ^  ~
+/Users/rusad-v/vst/src/DeReverb/Tests/ProcessorTests.cpp:551:53: warning: comparing floating point with == or != is unsafe [-Wfloat-equal]
+  551 |                     require (audio.getSample (0, i) == audio.getSample (1, i), "Pause diverged dual mono");
+      |                              ~~~~~~~~~~~~~~~~~~~~~~ ^  ~~~~~~~~~~~~~~~~~~~~~~
+/Users/rusad-v/vst/src/DeReverb/Tests/ProcessorTests.cpp:693:23: warning: comparing floating point with == or != is unsafe [-Wfloat-equal]
+  693 |             if (floor != 0)
+      |                 ~~~~~ ^  ~
+/Users/rusad-v/vst/src/DeReverb/Tests/ProcessorTests.cpp:696:52: warning: comparing floating point with == or != is unsafe [-Wfloat-equal]
+  696 |                         if (data.getSample (ch, i) == 0) data.setSample (ch, i, floor);
+      |                             ~~~~~~~~~~~~~~~~~~~~~~ ^  ~
+/Users/rusad-v/vst/src/DeReverb/Tests/ProcessorTests.cpp:713:98: warning: comparing floating point with == or != is unsafe [-Wfloat-equal]
+  713 |                     for (int i = 0; inputZero && i < n; ++i) inputZero = audio.getSample (ch, i) == 0;
+      |                                                                          ~~~~~~~~~~~~~~~~~~~~~~~ ^  ~
+/Users/rusad-v/vst/src/DeReverb/Tests/ProcessorTests.cpp:743:100: warning: comparing floating point with == or != is unsafe [-Wfloat-equal]
+  743 |                     for (int i = 0; outputZero && i < n; ++i) outputZero = audio.getSample (ch, i) == 0;
+      |                                                                            ~~~~~~~~~~~~~~~~~~~~~~~ ^  ~
+/Users/rusad-v/vst/src/DeReverb/Tests/ProcessorTests.cpp:873:82: warning: comparing floating point with == or != is unsafe [-Wfloat-equal]
+  873 |         require (restored.parameters.getRawParameterValue ("cleanLevel")->load() == -60.0f
+      |                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ ^  ~~~~~~
+20 warnings generated.
+[100%] Linking CXX executable DeReverbProcessorTests
+[100%] Built target DeReverbProcessorTests
+[ 18%] Built target DeReverbPffft
+[ 18%] Built target DeReverbR8brain
+[ 20%] Built target DeReverbArtwork
+[ 27%] Built target DeReverbFastModel
+[ 50%] Built target DeReverbDSP
+[ 95%] Built target DeReverb
+[ 97%] Linking CXX executable DeReverbEditorTests
+[100%] Built target DeReverbEditorTests
+[ 23%] Built target DeReverbR8brain
+[ 23%] Built target DeReverbPffft
+[ 88%] Built target DeReverbDSP
+[ 94%] Linking CXX executable DeReverbEngineTests
+[100%] Built target DeReverbEngineTests
+[ 15%] Built target DeReverbPffft
+[ 19%] Built target DeReverbR8brain
+[ 19%] Built target DeReverbArtwork
+[ 25%] Built target DeReverbFastModel
+[ 29%] Built target DeReverb_vst3_helper
+[ 50%] Built target DeReverbDSP
+[ 94%] Built target DeReverb
+[ 96%] Linking CXX CFBundle shared module DeReverb_artefacts/Release/VST3/DeReverb.vst3/Contents/MacOS/DeReverb
+/Users/rusad-v/vst/src/DeReverb/build-gpu/DeReverb_artefacts/Release/VST3/DeReverb.vst3: code has no resources but signature indicates they must be present
+-- Replacing invalid signature with ad-hoc signature
+/Users/rusad-v/vst/src/DeReverb/build-gpu/DeReverb_artefacts/Release/VST3/DeReverb.vst3: replacing existing signature
+removing moduleinfo.json
+creating /Users/rusad-v/vst/src/DeReverb/build-gpu/DeReverb_artefacts/Release/VST3/DeReverb.vst3
+/Users/rusad-v/vst/src/DeReverb/build-gpu/DeReverb_artefacts/Release/VST3/DeReverb.vst3: replacing existing signature
+[100%] Built target DeReverb_VST3
+[ 16%] Built target DeReverbPffft
+[ 16%] Built target DeReverbR8brain
+[ 18%] Built target DeReverbArtwork
+[ 23%] Built target DeReverbFastModel
+[ 27%] Built target DeReverb_vst3_helper
+[ 47%] Built target DeReverbDSP
+[ 87%] Built target DeReverb
+[ 92%] Built target DeReverb_VST3
+[100%] Built target DeReverbVST3FactoryTests

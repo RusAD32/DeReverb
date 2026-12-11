@@ -36,16 +36,20 @@ def main():
         session = ort.InferenceSession(str(args.model), options, providers=["CPUExecutionProvider"])
         load = time.perf_counter() - start
         features = np.random.default_rng(123).standard_normal((1, 1871, 180)).astype(np.float32)
-        times = []
+        times, cpu_times = [], []
         for _ in range(3):
+            cpu_start = time.process_time()
             start = time.perf_counter()
             mask = session.run(None, {"features": features})[0]
             times.append(time.perf_counter() - start)
+            cpu_times.append(time.process_time() - cpu_start)
         assert mask.shape == (1, 1871, 961) and np.isfinite(mask).all()
         # macOS reports bytes; Linux reports KiB. This is the process high-water
         # mark, not model-only RAM; the second run includes the first run's peak.
         rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         record = {"threads": threads, "load_s": load, "inference_s": times,
+                  "process_cpu_s": cpu_times,
+                  "median_cpu_seconds_per_audio_second": float(np.median(cpu_times[1:]) / 15),
                   "median_rtf": float(np.median(times[1:]) / 15),
                   "output_shape": list(mask.shape),
                   "process_peak_rss_mib": rss / (1024**2 if platform.system() == "Darwin" else 1024)}

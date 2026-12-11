@@ -1,7 +1,7 @@
 """Frame-online single-channel WPE with bounded persistent state.
 
 Each frame is predicted using the PREVIOUS filter, then RLS updates the filter
-for subsequent frames. PSD is a causal EMA. No utterance fitting, future power
+for subsequent frames. PSD uses a causal EMA or a trailing mean. No utterance fitting, future power
 normalization, multiple passes, or lookahead beyond explicit STFT buffering.
 The NumPy/Numba harness is for algorithm validation, not audio-thread deployment.
 """
@@ -14,7 +14,7 @@ from scipy import signal, fft as scipy_fft
 
 @njit(cache=True)
 def step_frames(x, covariance_inverse, filters, history, power, position,
-                alpha, psd_beta, delay):
+                alpha, psd_beta, delay, power_frames=0):
     frames,bins=x.shape
     taps=filters.shape[1]
     capacity=history.shape[1]
@@ -35,7 +35,14 @@ def step_frames(x, covariance_inverse, filters, history, power, position,
                 prediction+=np.conj(filters[f,k])*z[k]
             enhanced=current-prediction
             output[t,f]=enhanced
-            power[f]=psd_beta*power[f]+(1-psd_beta)*abs(current)**2
+            if power_frames:
+                # Unseen frames at startup are zero in the input history.
+                power_sum=abs(current)**2
+                for lag in range(1,power_frames):
+                    power_sum+=abs(history[f,(at-lag)%capacity])**2
+                power[f]=power_sum/power_frames
+            else:
+                power[f]=psd_beta*power[f]+(1-psd_beta)*abs(current)**2
             # Preserve state during exact silence instead of allowing R^-1
             # to grow exponentially over arbitrarily long transport pauses.
             if excitation<1e-20 and power[f]<1e-16:
@@ -79,14 +86,17 @@ def step_frames(x, covariance_inverse, filters, history, power, position,
 
 
 class OnlineWPE:
-    def __init__(self,bins,taps=16,delay=3,alpha=.99,psd_ms=40.,hop=512,sr=48000):
+    def __init__(self,bins,taps=16,delay=3,alpha=.99,psd_ms=40.,hop=512,sr=48000,power_frames=0):
         if min(bins,taps,delay)<1 or not 0<alpha<1 or psd_ms<=0:
             raise ValueError('Invalid online WPE parameters')
+        if not isinstance(power_frames, (int, np.integer)) or power_frames < 0:
+            raise ValueError('power_frames must be zero for EMA or a positive window length')
+        self.power_frames=power_frames
         self.taps,self.delay,self.alpha=taps,delay,alpha
         self.beta=math.exp(-hop/(sr*psd_ms*.001))
         self.inverse=np.tile(np.eye(taps,dtype=np.complex128),(bins,1,1))
         self.filters=np.zeros((bins,taps),np.complex128)
-        self.history=np.zeros((bins,taps+delay),np.complex128)
+        self.history=np.zeros((bins,max(taps+delay,power_frames)),np.complex128)
         self.power=np.zeros(bins,np.float64)
         self.position=0
         self.resets=0
@@ -100,7 +110,7 @@ class OnlineWPE:
         if x.ndim!=2 or x.shape[1]!=len(self.power) or not np.isfinite(x).all():
             raise ValueError('Expected finite (frames,bins) spectrum')
         output,self.position,resets=step_frames(x,self.inverse,self.filters,self.history,self.power,
-                                               self.position,self.alpha,self.beta,self.delay)
+                                               self.position,self.alpha,self.beta,self.delay,self.power_frames)
         self.resets+=resets
         if not np.isfinite(output).all():
             raise FloatingPointError('Nonfinite online WPE output')
@@ -153,9 +163,9 @@ def synthesise(spectrum,samples,fft=2048,hop=512,raw=False):
     return output[fft:fft+samples].astype(np.float32)
 
 
-def process(audio,fft=2048,hop=512,taps=16,delay=3,alpha=.99,psd_ms=40.,amount=1.,raw=False):
+def process(audio,fft=2048,hop=512,taps=16,delay=3,alpha=.99,psd_ms=40.,amount=1.,raw=False,power_frames=0):
     spectrum=analyse(audio,fft,hop)
-    state=OnlineWPE(fft//2+1,taps,delay,alpha,psd_ms,hop)
+    state=OnlineWPE(fft//2+1,taps,delay,alpha,psd_ms,hop,power_frames=power_frames)
     enhanced=state.process_frames(spectrum)
     blended=spectrum+amount*(enhanced-spectrum)
     return synthesise(blended,len(audio),fft,hop,raw),dict(resets=state.resets,state_bytes=state.state_bytes,
@@ -170,9 +180,9 @@ class AudioStream:
     native spectral implementation can have a different buffering cost; that
     must be measured in the VST rather than inferred from this wrapper.
     """
-    def __init__(self,fft=2048,hop=512,taps=16,delay=3,alpha=.99,psd_ms=40.,amount=1.,observer=None):
+    def __init__(self,fft=2048,hop=512,taps=16,delay=3,alpha=.99,psd_ms=40.,amount=1.,observer=None,power_frames=0):
         self.fft,self.hop,self.amount=fft,hop,amount
-        self.state=OnlineWPE(fft//2+1,taps,delay,alpha,psd_ms,hop)
+        self.state=OnlineWPE(fft//2+1,taps,delay,alpha,psd_ms,hop,power_frames=power_frames)
         self.window=signal.windows.hann(fft,sym=False)
         self.window_sum=self.window.sum()
         self.history=np.zeros(fft)
