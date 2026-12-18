@@ -3,7 +3,7 @@
 namespace
 {
 #if DEREVERB_LOCAL_MODEL_SET
-constexpr int modelSetVersion = 5;
+constexpr int modelSetVersion = 6;
 // Stable identifiers in host parameter order. The editor lists A, B, C, D
 // and the inference engine has its own slot order.
 const auto defaultModelIds = []
@@ -46,6 +46,9 @@ void migrateParameters (juce::ValueTree& state)
                                      std::pair { "silenceMode", 2.0f },
                                      std::pair { "autoLearn", 0.0f },
                                      std::pair { "roomQuality", 0.0f },
+#if DEREVERB_LOCAL_MODEL_SET
+                                     std::pair { "fastRoomQuality", float (dereverb::RoomQuality::light) },
+#endif
                                      std::pair { "roomChange", 0.0f },
                                      std::pair { "neuralBypass", 0.0f },
                                      std::pair { "spectralBypass", 1.0f },
@@ -91,7 +94,7 @@ void migrateParameters (juce::ValueTree& state)
     if (version <= 0)
         selection.setProperty ("value", 0.f, nullptr);
 #if DEREVERB_FASTENHANCER_PROTOTYPE
-    else if (version < modelSetVersion)
+    else if (version < 5 && version < modelSetVersion)
     {
         const int previous = juce::roundToInt (static_cast<float> (selection.getProperty ("value")));
         // Version 4 used B/C/A. Its A and C did not process the
@@ -109,6 +112,11 @@ void migrateParameters (juce::ValueTree& state)
             selection.setProperty ("value", wasFast ? (modelSetVersion >= 4 ? 3.f : 1.f) : 0.f, nullptr);
         }
     }
+#endif
+#if DEREVERB_LOCAL_MODEL_SET
+    // Fast ignored Auto Learn in older sessions even when the switch was on.
+    if (version < 6 && int (selection.getProperty ("value")) == dereverb::modelChoiceForSlot (int (dereverb::RoomModel::fast)))
+        state.getChildWithProperty ("id", "autoLearn").setProperty ("value", 0.0f, nullptr);
 #endif
     state.setProperty ("modelSetVersion", modelSetVersion, nullptr);
     // Discard obsolete fields so re-saving a development preset cannot carry them forward.
@@ -138,7 +146,11 @@ void DeReverbProcessor::loadSettings()
         if (model < 0) return;
 #if DEREVERB_LOCAL_MODEL_SET
         const auto filter = defaultFilterIds.indexOf (settings["roomFilter"].toString());
-        if (filter < 0 || ! settings["autoLearn"].isBool()) return;
+        const int fastFilter = settings.hasProperty ("fastRoomFilter")
+            ? defaultFilterIds.indexOf (settings["fastRoomFilter"].toString()) : int (dereverb::RoomQuality::light);
+        if (filter < 0 || fastFilter < 0 || ! settings["autoLearn"].isBool()) return;
+        auto* fast = parameters.getParameter ("fastRoomQuality");
+        fast->setValueNotifyingHost (fast->convertTo0to1 (float (fastFilter)));
         auto* quality = parameters.getParameter ("roomQuality");
         quality->setValueNotifyingHost (quality->convertTo0to1 (float (filter)));
         parameters.getParameter ("autoLearn")->setValueNotifyingHost (bool (settings["autoLearn"]) ? 1.f : 0.f);
@@ -178,6 +190,7 @@ juce::Result DeReverbProcessor::saveSettings() const
 #if DEREVERB_LOCAL_MODEL_SET
     object.setProperty ("autoLearn", autoLearn->load() >= 0.5f);
     object.setProperty ("roomFilter", defaultFilterIds[juce::roundToInt (roomQuality->load())]);
+    object.setProperty ("fastRoomFilter", defaultFilterIds[juce::roundToInt (fastRoomQuality->load())]);
 #endif
     // Verify the small temporary file before replacing the last good settings.
     // A buffered write can fail at close, for example when the disk is full.
@@ -246,7 +259,7 @@ void DeReverbProcessor::setStateInformation (const void* data, int bytes)
         if (replaceRoom)
         {
             juce::MemoryOutputStream decoded;
-            if (encoded.isNotEmpty() && encoded.length() <= (multiple ? 7200000 : 1400000) && juce::Base64::convertFromBase64 (decoded, encoded))
+            if (encoded.isNotEmpty() && encoded.length() <= (multiple ? 8388608 : 1400000) && juce::Base64::convertFromBase64 (decoded, encoded))
                 roomMonitor.restore (decoded.getData(), decoded.getDataSize(), frozen);
             else
                 roomMonitor.forgetAll();

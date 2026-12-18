@@ -1,7 +1,8 @@
 # DeReverb 0.9.0
 
 Dereverberation VST3 with four embedded 48 kHz MCRNet models. Factory defaults
-are **Quality A** (internal model B) with **Auto Learn** on and the **Full** room filter.
+are **Quality A** (internal model B) with **Auto Learn** on. Fast defaults to
+**Light**. Quality A, Quality B and Maximum default to **Full**.
 
 | Menu | Saved ID | Checkpoint | Added neural lookahead |
 | --- | --- | --- | ---: |
@@ -238,11 +239,11 @@ device failure. The GPU provider is selected separately. See the
 and [GPU playback and rendering tests](validation/gpu-history-20261217/README.md).
 
 **Save settings** remembers the Simple or Advanced view, preferred scale
-(100% to 200% in 25% steps), selected model, Auto Learn on/off, room filter,
+(100% to 200% in 25% steps), selected model, Auto Learn on/off, both room filter choices,
 CPU runtime, CPU threads, Async, Safe and GPU for new instances on this computer. The
 confirmation appears on the button. A new track starts with an empty room
-memory even if the source instance has a learned or frozen room. Model A ignores the
-filter, but switching back to B, C or D restores the saved filter choice.
+memory even if the source instance has a learned or frozen room. Fast remembers its filter
+separately. Quality A, Quality B and Maximum share the other filter choice.
 Existing instances keep their own settings. Levels, routing, monitoring and
 logging stay separate. Reopening a project restores its saved model, filter,
 CPU runtime, thread count and scheduling. Older projects open with one
@@ -254,19 +255,25 @@ computer, so a project cannot enable GPU processing on another machine.
 Preferences are written only on an explicit save. The usual file locations are
 `~/.config/DeReverb/settings.json` on Linux, `%APPDATA%\DeReverb\settings.json`
 on Windows and `~/Library/DeReverb/settings.json` on macOS. To restore the
-original defaults, choose Simple at 100%, Quality A with Auto Learn on and Full, select the platform's
+original defaults, select Light on Fast and Full on Quality A with Auto Learn on.
+Choose Simple at 100%, select the platform's
 default CPU runtime and one CPU thread, turn off Safe while Async is enabled, turn off Async and
 GPU, then save again.
 If a saved setting prevents a host from starting, launch that host with
 `DEREVERB_IGNORE_SETTINGS=1` to skip loading local defaults for that session.
 You can still save a replacement. Project recall works as usual.
 
-### Learning the room with B, C and D
+<a id="learning-the-room-with-b-c-and-d"></a>
+
+### Learning the room
 
 Open **Advanced → Neural**. **Auto Learn** applies the room filter and keeps
 it up to date. Turn it off to hear the neural model alone. This suspends room
 processing and keeps the remembered room for when you turn it back on.
-A has no room filter. On B, C and D, select a filter with playback stopped.
+All four models support Standard, Light and Full. Select a filter with playback stopped.
+Fast uses the existing 1,024 samples of neural lookahead. Switching to Fast
+starts on Light unless you have already chosen a different filter for it.
+Older Fast projects open with Auto Learn off to preserve their sound.
 Selecting a model and filter recalls its last reliable estimate if available.
 Only the selected combination learns. Switching filters leaves host latency unchanged.
 
@@ -306,14 +313,13 @@ load with learning off.
   with Auto Learn off. Use it when the recording setup changes. Resetting
   between phrases in the same room can damage the next onset.
 
-One mono estimate uses about 180 KiB for Quality A, 192 KiB for Quality B
-or 500 KiB for Maximum. Each additional filter you use can save another
-estimate of the same size. With one filter on each of the three models, the
-combined raw size is 0.85 MiB for mono or 1.70 MiB for independent stereo.
-Encoding this data in the project adds about a third. Fast has no room filter.
+One mono estimate uses about 108 KiB for Fast, 180 KiB for Quality A,
+192 KiB for Quality B or 500 KiB for Maximum. Each additional filter you use
+can save another estimate of the same size. With one filter on each of the
+four models, the combined raw size is 0.96 MiB for mono or 1.91 MiB for
+independent stereo. Encoding this data in the project adds about a third.
 
-**Room Change** automation also resets only the current model. A change
-while Fast is selected leaves all saved estimates intact.
+**Room Change** automation also resets only the current model, including Fast.
 
 In REAPER, expose **Room Change** and use a square envelope.
 Start at 0, step to 1 at the first cut, then 2 at the next and so on. Any
@@ -321,13 +327,13 @@ change triggers a reset, including a return to 0 after 255. Avoid ramps and
 short pulses because each change will trigger again. VST3 automation points
 are aligned to the next 512-sample model hop (up to 10.7 ms at 48 kHz).
 
-See the [four-model validation](validation/mcrsn-20261217/README.md) for
+See the [Fast filter trial](validation/fast-room-20261219/README.md) and [four-model validation](validation/mcrsn-20261217/README.md) for
 filter quality and playback measurements, and the [original room learning
 tests](validation/room-learning-20261213/README.md) for marked and unmarked changes.
 
 ### Band and stage controls
 
-**Advanced** opens with **Bands** visible alongside History (1,144 × 540 at 100%, or 1,144 × 492 on the Fast neural panel). Click **Bands** to hide or reopen
+**Advanced** opens with **Bands** visible alongside History (1,144 × 540 at 100%). Click **Bands** to hide or reopen
 the side panel. It shows live spectra for the aligned input and the normal
 output. Drag the Low, Mid and High strength lines vertically and the
 crossovers horizontally. Double-click a line to reset it, or right-click to enter

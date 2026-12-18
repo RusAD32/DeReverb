@@ -106,22 +106,33 @@ void testRoomLearning (bool gpu = false, int slot = 0, int quality = 2)
 {
     const juce::TemporaryFile defaults (".json");
     DeReverbProcessor processor (defaults.getFile());
-    require ((slot == 0 || slot == 1 || slot == 3) && quality >= 0 && quality <= 2, "Invalid room test");
+    require ((slot >= 0 && slot < 4) && quality >= 0 && quality <= 2, "Invalid room test");
     constexpr int hop = 512, cut = 437 * hop;
-    const int latency = (slot == 3 ? 84992 : 8192);
-    const int length = 549 * hop + latency;
+    const int latency = (slot == 2 ? 4096 : slot == 3 ? 84992 : 8192);
+    // With Fast, exercise two estimation refreshes on a real speech fixture.
+    // The usual steady tones can leave its agreement gate closed throughout.
+    const int length = (slot == 2 ? 720 : 549) * hop + latency;
+    const int freezePoint = latency + (slot == 2 ? 526 : 430) * hop;
     const auto set = [&] (const char* id, float value)
     {
         auto* p = processor.parameters.getParameter (id);
         p->setValueNotifyingHost (p->convertTo0to1 (value));
     };
     set ("mode", float (dereverb::modelChoiceForSlot (slot)));
-    set ("roomQuality", float (quality));
+    set (slot == 2 ? "fastRoomQuality" : "roomQuality", float (quality));
     processor.setNonRealtime (true);
     processor.prepareToPlay (48000, 1024);
     require (processor.getLatencySamples() == latency && processor.isReady(), "Room filter changed model latency");
-    const auto sample = [] (int i)
+    juce::MemoryBlock speech;
+    if (slot == 2)
     {
+        const auto file = juce::SystemStats::getEnvironmentVariable ("DEREVERB_FAST_ROOM_FIXTURE", "panel/1.f32");
+        require (juce::File::getCurrentWorkingDirectory().getChildFile (file).loadFileAsData (speech)
+                 && speech.getSize() == 576000 * sizeof (float), "Supply 12 s mono 48 kHz float32 via DEREVERB_FAST_ROOM_FIXTURE");
+    }
+    const auto sample = [&speech,slot] (int i)
+    {
+        if (slot == 2) return static_cast<const float*> (speech.getData())[i % 576000];
         const auto wave = [] (int index)
         {
             const auto t = index / 48000.;
@@ -230,7 +241,7 @@ void testRoomLearning (bool gpu = false, int slot = 0, int quality = 2)
         const auto select = [&] (int model, int filter)
         {
             auto* mode = restored.parameters.getParameter ("mode");
-            auto* size = restored.parameters.getParameter ("roomQuality");
+            auto* size = restored.parameters.getParameter (model == 2 ? "fastRoomQuality" : "roomQuality");
             mode->setValueNotifyingHost (mode->convertTo0to1 (float (dereverb::modelChoiceForSlot (model))));
             size->setValueNotifyingHost (size->convertTo0to1 (float (filter)));
             restored.prepareToPlay (48000, 1024);
@@ -310,13 +321,13 @@ void testRoomLearning (bool gpu = false, int slot = 0, int quality = 2)
     // Freeze during playback after the first fit. Later updates must no
     // longer change the stored room or the ongoing filter.
     juce::MemoryBlock mid;
-    const auto live = render (processor, length, 421, latency + 430 * hop, -1, false, [&]
+    const auto live = render (processor, length, 421, freezePoint, -1, false, [&]
     {
         processor.freezeRoom (true);
         processor.getStateInformation (mid);
     });
     processor.getStateInformation (after);
-    require (processor.isRoomFrozen() && mid == after && same (learned, live, latency + 430 * hop)
+    require (processor.isRoomFrozen() && mid == after && same (learned, live, freezePoint)
              && ! same (learned, live, length), "Live freeze failed to hold the learned filter");
     processor.resetRoomMemory();
     processor.prepareToPlay (48000, 1024);
@@ -334,7 +345,7 @@ void testRoomLearning (bool gpu = false, int slot = 0, int quality = 2)
                          stereo.getReadPointer (1)), "Stereo fork altered already emitted audio");
     processor.freezeRoom (true);
     processor.getStateInformation (saved);
-    require (saved.getSize() > 400000, "Different channels lost their independent room profiles");
+    require (saved.getSize() > (slot == 2 ? 275000 : 400000), "Different channels lost their independent room profiles");
     const auto two = render (processor, shortLength, 256);
     restored.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
     restored.prepareToPlay (48000, 1024);
@@ -787,15 +798,24 @@ void testProjectMigration()
     for (const auto& test : { LegacyCase { 0, 1, 0 }, LegacyCase { 1, 1, 3 },
                               LegacyCase { 2, 1, 0 }, LegacyCase { 2, 2, 3 },
                               LegacyCase { 3, 1, 3 }, LegacyCase { 4, 1, 2 },
-                              LegacyCase { 4, 2, 3 }, LegacyCase { 5, 1, 1 } })
+                              LegacyCase { 4, 2, 3 }, LegacyCase { 5, 1, 1 },
+                              LegacyCase { 5, 3, 3 }, LegacyCase { 6, 3, 3 } })
     {
         auto state = params.copyState();
         if (test.version) state.setProperty ("modelSetVersion", test.version, nullptr);
         else state.removeProperty ("modelSetVersion", nullptr);
         state.getChildWithProperty ("id", "mode").setProperty ("value", test.index, nullptr);
         state.getChildWithProperty ("id", "autoLearn").setProperty ("value", 1, nullptr);
+        if (test.version < 6)
+        {
+            params.getParameter ("fastRoomQuality")->setValueNotifyingHost (1.f);
+            state.removeChild (state.getChildWithProperty ("id", "fastRoomQuality"), nullptr);
+        }
         load (state);
+        require (value ("fastRoomQuality") == 1.f, "Legacy project inherited a custom Fast setting");
         require (juce::roundToInt (value ("mode")) == test.expected, "Legacy model selection changed");
+        if (test.expected == 3)
+            require (value ("autoLearn") == (test.version < 6 ? 0.f : 1.f), "Fast Auto Learn migration changed recall");
         if (test.version == 4 && test.index == 1)
             require (value ("autoLearn") == 0.f, "Legacy Model C unexpectedly acquired room correction");
     }
@@ -860,25 +880,23 @@ void testRoomProfileFormat()
     require (! monitor.restore (invalid.data(), invalid.size() * sizeof (float)), "Profile accepted nonfinite data");
     require (monitor.restore (pin.data(), pin.size() * sizeof (float)) && monitor.save() == pin,
              "A valid version 2 stereo pin did not round-trip");
-    std::vector<float> bank { 3, 9 };
+    std::vector<float> bank { 3, 12 };
     for (int filter = 0; filter < 3; ++filter)
-        for (int model : { 0, 1, 3 })
+        for (int model : { 0, 1, 2, 3 })
         {
             const int tag = 4 * filter + model;
             bank.push_back (float (tag));
             bank.push_back (6.f);
-            const auto n = perChannel + (model == 1 ? 2 * 96 * 16 : model == 3 ? 2 * 96 * 320 + 20480 : 0);
+            const auto n = perChannel + (model == 2 ? -2 * 96 * 80 - 3072 : model == 1 ? 2 * 96 * 16 : model == 3 ? 2 * 96 * 320 + 20480 : 0);
             bank.resize (bank.size() + 2 * size_t (n), float (tag) / 16.f);
         }
     require (monitor.restore (bank.data(), bank.size() * sizeof (float), true) && monitor.save() == bank,
              "Complete multi-model bank did not round-trip");
-    monitor.forgetModel (RoomModel::fast);
-    require (monitor.save() == bank && monitor.frozen(), "Fast changed a stored room");
-    for (auto target : { RoomModel::wide, RoomModel::alternate, RoomModel::large })
+    for (auto target : { RoomModel::wide, RoomModel::alternate, RoomModel::fast, RoomModel::large })
     {
         require (monitor.restore (bank.data(), bank.size() * sizeof (float), true), "Cannot restore all models");
         monitor.forgetModel (target);
-        for (auto other : { RoomModel::wide, RoomModel::alternate, RoomModel::large })
+        for (auto other : { RoomModel::wide, RoomModel::alternate, RoomModel::fast, RoomModel::large })
             for (auto filter : { RoomQuality::standard, RoomQuality::light, RoomQuality::full })
             {
                 monitor.configure (other, filter);
@@ -886,10 +904,10 @@ void testRoomProfileFormat()
                          && monitor.frozen(), "Reset cleared the wrong filters or channels");
             }
         const auto reduced = monitor.save();
-        require (reduced[0] == 3.f && reduced[1] == 6.f
+        require (reduced[0] == 3.f && reduced[1] == 9.f
                  && monitor.restore (reduced.data(), reduced.size() * sizeof (float), true) && monitor.save() == reduced,
                  "Scoped reset failed project round-trip");
-        for (auto model : { RoomModel::wide, RoomModel::alternate, RoomModel::large }) monitor.forgetModel (model);
+        for (auto model : { RoomModel::wide, RoomModel::alternate, RoomModel::fast, RoomModel::large }) monitor.forgetModel (model);
         require (! monitor.hasStoredProfile() && ! monitor.frozen(), "Last room reset did not release the lock");
     }
     DeReverbProcessor host;
@@ -911,6 +929,8 @@ void testFourModelLatency()
 {
     DeReverbProcessor processor;
     require (! processor.parameters.getParameter ("mode")->isAutomatable(), "Model selection can change host latency");
+    auto& fastQuality = *processor.parameters.getParameter ("fastRoomQuality");
+    require (! fastQuality.isAutomatable() && fastQuality.getValue() == .5f, "Fast must default to Light");
     auto& quality = *processor.parameters.getParameter ("roomQuality");
     require (! quality.isAutomatable() && quality.getValue() == 1.f
              && processor.parameters.getRawParameterValue ("autoLearn")->load() == 1.f,
@@ -928,14 +948,13 @@ void testFourModelLatency()
             require (processor.isReady() && processor.getLatencySamples() == base + reserve,
                      "Switching model or scheduling mode reported incorrect latency");
         }
-        if (index != int (dereverb::RoomModel::fast))
-            for (float filter : { .5f, 0.f, 1.f })
-            {
-                quality.setValueNotifyingHost (filter);
-                processor.applyProcessingOptions();
-                require (processor.isReady() && processor.getLatencySamples() == base + 11776,
-                         "Switching filters changed latency");
-            }
+        for (float filter : { .5f, 0.f, 1.f })
+        {
+            (index == 2 ? fastQuality : quality).setValueNotifyingHost (filter);
+            processor.applyProcessingOptions();
+            require (processor.isReady() && processor.getLatencySamples() == base + 11776,
+                     "Switching filters changed latency");
+        }
         juce::MemoryBlock preset;
         processor.getStateInformation (preset);
         DeReverbProcessor recalled;
@@ -958,7 +977,7 @@ void testFourModelLatency()
         require (processor.parameters.getRawParameterValue ("mode")->load() == dereverb::modelChoiceForSlot (previous),
                  "Wrong model loaded from version 4");
         require (processor.parameters.getRawParameterValue ("roomQuality")->load() == 0.f
-                 && processor.parameters.getRawParameterValue ("autoLearn")->load() == (previous == 1 ? 0.f : 1.f),
+                 && processor.parameters.getRawParameterValue ("autoLearn")->load() == (previous == 0 ? 1.f : 0.f),
                  "A version 4 project silently acquired a learned filter");
     }
 }
@@ -1092,28 +1111,38 @@ void testProcessingSettings (bool withGpu = false)
              "Legacy project retained a previous instance's runtime");
 #if DEREVERB_LOCAL_MODEL_SET
     // Parameter order, the editor list and the model factory all differ.
-    // Include A with its hidden filter, and both states of Auto Learn.
+    // Use different filter values for Fast and the other three models.
     for (const int slot : { 2, 0, 1, 3 })
         for (const int quality : { 0, 1, 2 })
             for (const bool learn : { false, true })
             {
                 selectModel (*recalled, slot);
                 recalled->parameters.getParameter ("autoLearn")->setValueNotifyingHost (learn ? 1.f : 0.f);
-                recalled->parameters.getParameter ("roomQuality")->setValueNotifyingHost (float (quality) * .5f);
+                const int fast = slot == 2 ? quality : (quality + 1) % 3;
+                const int other = slot == 2 ? (quality + 1) % 3 : quality;
+                recalled->parameters.getParameter ("fastRoomQuality")->setValueNotifyingHost (float (fast) * .5f);
+                recalled->parameters.getParameter ("roomQuality")->setValueNotifyingHost (float (other) * .5f);
                 require (recalled->saveSettings().wasOk(), "Could not save model and room defaults");
                 const auto data = juce::JSON::parse (file);
                 require (data["model"].toString() == juce::String::charToString ("BCAD"[slot])
                          && int (data["editorScale"]) == recalled->editorScale
                          && bool (data["advanced"]) == recalled->isAdvancedView()
                          && int (data["cpuThreads"]) == recalled->cpuThreads()
-                         && data.getDynamicObject()->getProperties().size() == 11,
+                         && data.getDynamicObject()->getProperties().size() == 12,
                          "Local preferences used the wrong model letter or included extra parameters");
                 const auto fresh = std::make_unique<DeReverbProcessor> (file);
                 require (juce::roundToInt (fresh->parameters.getRawParameterValue ("mode")->load())
                              == dereverb::modelChoiceForSlot (slot)
-                         && juce::roundToInt (fresh->parameters.getRawParameterValue ("roomQuality")->load()) == quality
+                         && juce::roundToInt (fresh->parameters.getRawParameterValue ("roomQuality")->load()) == other
+                         && juce::roundToInt (fresh->parameters.getRawParameterValue ("fastRoomQuality")->load()) == fast
                          && enabled (*fresh, "autoLearn") == learn, "Model or room filter default did not round-trip");
             }
+    auto legacyPreferences = juce::JSON::parse (file);
+    legacyPreferences.getDynamicObject()->removeProperty ("fastRoomFilter");
+    require (file.replaceWithText (juce::JSON::toString (legacyPreferences)), "Cannot stage older preferences");
+    const auto legacyInstance = std::make_unique<DeReverbProcessor> (file);
+    require (legacyInstance->parameters.getRawParameterValue ("fastRoomQuality")->load() == 1.f,
+             "Older preferences did not default Fast to Light");
     std::cout << "PASS: all 24 combinations of model, room filter and Auto Learn\n";
 #endif
     require (file.replaceWithText (R"({"version":1,"gpu":false,"async":false,"safe":false,"cpuRuntime":"onnxruntime"})"),
@@ -1828,7 +1857,7 @@ int main (int argc, char** argv)
                 const auto filter = std::stoi (argv[11]);
                 require (filter >= 0 && filter <= 3, "Unknown filter");
                 p.parameters.getParameter ("autoLearn")->setValueNotifyingHost (filter > 0 ? 1.f : 0.f);
-                if (filter > 0) p.parameters.getParameter ("roomQuality")->setValueNotifyingHost ((filter-1)*.5f);
+                if (filter > 0) p.parameters.getParameter (selection == 2 ? "fastRoomQuality" : "roomQuality")->setValueNotifyingHost ((filter-1)*.5f);
             }
             if (argc > 12)
             {

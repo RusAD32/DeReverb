@@ -48,6 +48,9 @@ private:
     void timerCallback() override;
     void setupStems();
     void setupModel();
+#if DEREVERB_LOCAL_MODEL_SET
+    void bindRoomFilter();
+#endif
     void setupLogging();
     void setupRouting();
     void setupSettings();

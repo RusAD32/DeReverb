@@ -207,7 +207,7 @@ std::string toAscii (const Steinberg::Vst::TChar* text)
 #if DEREVERB_LOCAL_MODEL_SET
 struct RoomParameters
 {
-    Steinberg::Vst::ParamID change = 0, learn = 0, filter = 0;
+    Steinberg::Vst::ParamID change = 0, learn = 0, filter = 0, fastFilter = 0;
 };
 RoomParameters roomParameters;
 
@@ -328,6 +328,9 @@ bool checkController (Steinberg::IPluginFactory& factory,
             if (title == "Room filter" && info.stepCount == 2 && info.defaultNormalizedValue == 1.
                 && (info.flags & Steinberg::Vst::ParameterInfo::kCanAutomate) == 0)
                 roomParameters.filter = info.id;
+            if (title == "Fast room filter" && info.stepCount == 2 && info.defaultNormalizedValue == .5
+                && (info.flags & Steinberg::Vst::ParameterInfo::kCanAutomate) == 0)
+                roomParameters.fastFilter = info.id;
             if ((info.flags & Steinberg::Vst::ParameterInfo::kCanAutomate) != 0)
             {
                 if (title == "Room Change" && info.stepCount == 255 && info.defaultNormalizedValue == 0.)
@@ -689,7 +692,7 @@ bool checkComponent (Steinberg::IPluginFactory& factory,
 
         ok = checkPrefetch (*component, *processor) && ok;
 #if DEREVERB_LOCAL_MODEL_SET
-        if (! roomParameters.change || ! roomParameters.learn || ! roomParameters.filter)
+        if (! roomParameters.change || ! roomParameters.learn || ! roomParameters.filter || ! roomParameters.fastFilter)
         {
             std::cerr << "Auto Learn, Room filter or stepped Room Change VST3 parameter missing\n";
             ok = false;

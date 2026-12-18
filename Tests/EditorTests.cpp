@@ -437,14 +437,22 @@ int main (int argc, char** argv)
         advancedSettings->setToggleState (true, juce::sendNotificationSync);
         neuralTab->onClick();
         model->setSelectedItemIndex (0, juce::sendNotificationSync);
-        require (editor->getHeight() == 492 && ! autoLearn->isVisible() && ! roomCaption->isVisible()
-                 && freezeRoom->isVisible() && freezeRoom->isEnabled(), "Fast should keep just the unlock shortcut");
+        require (editor->getHeight() == 540 && autoLearn->isVisible() && roomCaption->isVisible()
+                 && freezeRoom->isVisible() && freezeRoom->isEnabled(), "Fast must show room controls");
+        require (filter->getSelectedId() == 2 && get (p, "fastRoomQuality") == 1, "Fast did not start on Light");
+        filter->setSelectedId (3, juce::sendNotificationSync);
+        require (get (p, "fastRoomQuality") == 2 && get (p, "roomQuality") == 0,
+                 "Fast filter edit changed Quality A");
+        model->setSelectedId (1, juce::sendNotificationSync);
+        require (filter->getSelectedId() == 1, "Quality A lost Standard when leaving Fast");
+        model->setSelectedItemIndex (0, juce::sendNotificationSync);
+        require (filter->getSelectedId() == 3, "Fast lost its manual Full choice");
         freezeRoom->onClick();
-        require (! p.isRoomFrozen() && ! freezeRoom->isVisible(), "Fast could not release a room lock");
+        require (! p.isRoomFrozen() && freezeRoom->isVisible(), "Fast could not release a room lock");
         spectralTab->onClick();
         require (editor->getHeight() == 540 && preset->isVisible(), "Fast lost its Spectral controls");
         neuralTab->onClick();
-        require (editor->getHeight() == 492 && clean->getBounds() == cleanPosition, "Fast moved the knobs");
+        require (editor->getHeight() == 540 && clean->getBounds() == cleanPosition, "Fast moved the knobs");
         model->setSelectedId (1, juce::sendNotificationSync);
         require (editor->getHeight() == 540 && ! p.isRoomFrozen() && p.hasRoomProfile(), "Releasing Freeze forgot the room");
         freezeRoom->onClick();
@@ -464,7 +472,7 @@ int main (int argc, char** argv)
         for (int slot : { 2, 1, 3, 0 })
         {
             model->setSelectedId (dereverb::modelChoiceForSlot (slot) + 1, juce::sendNotificationSync);
-            require (autoLearn->isVisible() == (slot != 2) && filter->isVisible() == (slot != 2),
+            require (autoLearn->isVisible() && filter->isVisible(),
                      "Unexpected room controls for model");
             require (modelNotice->isVisible() == (slot == 3) && modelNoticeTitle->isVisible() == (slot == 3),
                      "CPU advisory should only appear for explicit Model D selection");

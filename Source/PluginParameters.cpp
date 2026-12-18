@@ -114,15 +114,22 @@ auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::
     result.add (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { "autoLearn", 1 }, "Auto Learn", true));
     result.add (std::make_unique<dereverb::RoomChangeParameter>());
-    result.add (std::make_unique<juce::AudioParameterChoice> (
-        juce::ParameterID { "roomQuality", 1 }, "Room filter",
-        juce::StringArray { "Standard", "Light", "Full" }, int (dereverb::RoomQuality::full),
-        juce::AudioParameterChoiceAttributes().withAutomatable (false)));
+    const auto addFilter = [&result] (const char* id, const char* name, dereverb::RoomQuality initial)
+    {
+        result.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { id, 1 }, name, juce::StringArray { "Standard", "Light", "Full" },
+            int (initial), juce::AudioParameterChoiceAttributes().withAutomatable (false)));
+    };
+    addFilter ("roomQuality", "Room filter", dereverb::RoomQuality::full);
 #endif
     // Append live audition parameters so existing power IDs and indices stay stable.
     result.add (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { "neuralLiveBypass", 1 }, "Neural Bypass", false));
     result.add (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { "spectralLiveBypass", 1 }, "Spectral Bypass", false));
+#if DEREVERB_LOCAL_MODEL_SET
+    // Keep every existing host parameter index stable.
+    addFilter ("fastRoomQuality", "Fast room filter", dereverb::RoomQuality::light);
+#endif
     return result;
 }

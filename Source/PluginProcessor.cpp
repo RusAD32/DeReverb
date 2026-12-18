@@ -61,6 +61,7 @@ DeReverbProcessor::DeReverbProcessor (juce::File defaultsFile)
 #if DEREVERB_LOCAL_MODEL_SET
     autoLearn = parameters.getRawParameterValue ("autoLearn");
     roomQuality = parameters.getRawParameterValue ("roomQuality");
+    fastRoomQuality = parameters.getRawParameterValue ("fastRoomQuality");
     roomChange = static_cast<dereverb::RoomChangeParameter*> (parameters.getParameter ("roomChange"));
 #endif
     loadSettings();
@@ -120,8 +121,7 @@ bool DeReverbProcessor::processingOptionsChanged() const noexcept
     if (cpuRuntime() != preparedRuntime.load() || cpuThreads() != preparedThreads.load()) return true;
 #if DEREVERB_LOCAL_MODEL_SET
     if (dereverb::modelSlotForChoice (int (mode->load())) != preparedModel.load() || pendingRoomRecall.load()) return true;
-    if (preparedModel.load() != int (dereverb::RoomModel::fast)
-        && static_cast<int> (roomQuality->load()) != preparedQuality.load()) return true;
+    if (selectedFilter (preparedModel.load()) != preparedQuality.load()) return true;
 #endif
     const auto synchronous = syncRequestedForModel();
     return synchronous != preparedSyncMode.load()
@@ -248,7 +248,7 @@ void DeReverbProcessor::prepareEngine (double rate, int maxBlockSamples)
     pendingRoomRecall.store (false);
     const auto selectedModel = dereverb::modelSlotForChoice (int (mode->load()));
     preparedModel.store (selectedModel);
-    const auto selectedQuality = static_cast<int> (roomQuality->load());
+    const auto selectedQuality = selectedFilter (selectedModel);
     preparedQuality.store (selectedQuality);
     roomMonitor.configure (dereverb::RoomModel (selectedModel), dereverb::RoomQuality (selectedQuality));
 #endif
@@ -329,7 +329,7 @@ void DeReverbProcessor::prepareEngine (double rate, int maxBlockSamples)
 #endif
             dereverb::RoomMonitor* monitor = nullptr;
 #if DEREVERB_LOCAL_MODEL_SET
-            if (selectedModel != int (dereverb::RoomModel::fast)) monitor = &roomMonitor;
+            monitor = &roomMonitor;
 #endif
             engine = std::make_unique<dereverb::HostRateEngine> (std::move (factory), channels, rate,
                                                                true, maxBlockSamples, preparedSchedulingMs, synchronous, monitor);
@@ -410,11 +410,10 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
     if (const auto token = restoredRoom.exchange (-1); token >= 0) lastRoom = token;
 #if DEREVERB_LOCAL_MODEL_SET
     // With Neural off, changing the model does not rebuild the engine.
-    // Use the selector for cuts in this state. Fast just consumes the token.
-    if (! engine || preparedModel.load() == int (dereverb::RoomModel::fast))
+    // Use the selector for cuts in this state.
+    if (! engine)
     {
-        const auto selected = engine ? dereverb::RoomModel::fast
-                                     : dereverb::RoomModel (dereverb::modelSlotForChoice (int (mode->load())));
+        const auto selected = dereverb::RoomModel (dereverb::modelSlotForChoice (int (mode->load())));
         const auto cut = [this, selected] (int token)
         {
             if (token != lastRoom) roomMonitor.forgetModel (selected);
@@ -503,25 +502,22 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
         }
         int offset = 0;
 #if DEREVERB_LOCAL_MODEL_SET
-        if (preparedModel.load() != int (dereverb::RoomModel::fast))
+        engine->setRoomLearning (autoLearn->load() >= 0.5f);
+        const auto change = [&] (int sample, int token)
         {
-            engine->setRoomLearning (autoLearn->load() >= 0.5f);
-            const auto change = [&] (int sample, int token)
-            {
-                if (token == lastRoom) return;
-                lastRoom = token;
-                sample = juce::jlimit (offset, audio.getNumSamples(), sample);
-                if (sample > offset) processSpan (offset, sample - offset);
-                offset = sample;
-                const bool pre = preparedSpectral.load() && ! preparedPost.load();
-                engine->requestRoomChange (pre ? dereverb::SpectralTail::latency : 0);
-            };
-            if (roomPoints == 0) change (0, roomChange->get());
-            for (int i = 0; i < roomPoints; ++i)
-            {
-                const auto point = roomChange->points[static_cast<size_t> (i)];
-                change (point.offset, point.token);
-            }
+            if (token == lastRoom) return;
+            lastRoom = token;
+            sample = juce::jlimit (offset, audio.getNumSamples(), sample);
+            if (sample > offset) processSpan (offset, sample - offset);
+            offset = sample;
+            const bool pre = preparedSpectral.load() && ! preparedPost.load();
+            engine->requestRoomChange (pre ? dereverb::SpectralTail::latency : 0);
+        };
+        if (roomPoints == 0) change (0, roomChange->get());
+        for (int i = 0; i < roomPoints; ++i)
+        {
+            const auto point = roomChange->points[static_cast<size_t> (i)];
+            change (point.offset, point.token);
         }
 #else
         juce::ignoreUnused (roomPoints);

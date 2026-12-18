@@ -37,7 +37,7 @@ struct Track
             p->setValueNotifyingHost (p->convertTo0to1 (value));
         };
         set ("mode", float (dereverb::modelChoiceForSlot (slot)));
-        set ("roomQuality", 2);
+        set (slot == 2 ? "fastRoomQuality" : "roomQuality", 2);
         set ("autoLearn", 1);
         set ("syncMode", 1);
         plugin.setNonRealtime (! live);
@@ -113,7 +113,7 @@ int main (int argc, char** argv) try
     const bool isolate = mode == "isolate";
     check (mode == "parallel" || mode == "serial" || live || isolate, "Invalid mode");
     check (tracks > 0 && tracks <= 32 && block > 0 && block <= 8192 && first >= 0, "Invalid sizes");
-    check (! isolate || (tracks >= 2 && slot != 2), "Isolation test needs two learning instances");
+    check (! isolate || tracks >= 2, "Isolation test needs two learning instances");
     auto started = Clock::now();
     std::vector<std::unique_ptr<Track>> group;
     for (int i = 0; i < tracks; ++i)
@@ -207,7 +207,7 @@ int main (int argc, char** argv) try
               << ' ' << batch[size_t (warm + (loops - warm) * 99 / 100)] * 1000 << ' ' << batch.back() * 1000
               << ' ' << late << ' ' << loops - warm << ' ' << profiles << ' ' << group.front()->delay << ' '
               << group.front()->plugin.gpuStatus() << std::endl;
-    if (slot != 2 && tracks >= 2 && !live && !isolate)
+    if (tracks >= 2 && !live && !isolate)
     {
         check (profiles == tracks, "Not all tracks learned a profile");
         auto& a = group[0]->plugin;

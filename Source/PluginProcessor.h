@@ -116,6 +116,13 @@ private:
     dereverb::RoomChangeParameter* roomChange = nullptr;
     std::atomic<float>* autoLearn = nullptr;
     std::atomic<float>* roomQuality = nullptr;
+    std::atomic<float>* fastRoomQuality = nullptr;
+#if DEREVERB_LOCAL_MODEL_SET
+    int selectedFilter (int slot) const noexcept
+    {
+        return int ((slot == int (dereverb::RoomModel::fast) ? fastRoomQuality : roomQuality)->load());
+    }
+#endif
     int lastRoom = 0;
     std::atomic<int> restoredRoom { -1 };
     std::unique_ptr<dereverb::HostRateEngine> engine;

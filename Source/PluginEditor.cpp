@@ -38,7 +38,7 @@ constexpr int controlHeight = 32;
 constexpr int controlGap = 8;
 constexpr int bandsWidth = 504;
 #if DEREVERB_LOCAL_MODEL_SET
-constexpr int fastModelId = dereverb::modelChoiceForSlot (int (dereverb::RoomModel::fast)) + 1;
+
 constexpr int qualityAId = dereverb::modelChoiceForSlot (int (dereverb::RoomModel::wide)) + 1;
 constexpr int qualityBId = dereverb::modelChoiceForSlot (int (dereverb::RoomModel::alternate)) + 1;
 constexpr int bestModelId = dereverb::modelChoiceForSlot (int (dereverb::RoomModel::large)) + 1;
@@ -867,6 +867,27 @@ void DeReverbEditor::setupStems()
     }
 }
 
+#if DEREVERB_LOCAL_MODEL_SET
+void DeReverbEditor::bindRoomFilter()
+{
+    const bool fast = model.getSelectedId() == dereverb::modelChoiceForSlot (int (dereverb::RoomModel::fast)) + 1;
+    auto& quality = *owner.parameters.getParameter (fast ? "fastRoomQuality" : "roomQuality");
+    roomQualityAttachment = std::make_unique<juce::ParameterAttachment> (quality, [this] (float value)
+    {
+        roomQuality.setSelectedId (juce::roundToInt (value) + 1, juce::dontSendNotification);
+    }, nullptr);
+    roomQuality.onChange = [this, &quality]
+    {
+        dereverb::EditorHistory::Edit edit (owner.editorHistory, quality);
+        clearSaveMessage();
+        roomQualityAttachment->setValueAsCompleteGesture (float (roomQuality.getSelectedId() - 1));
+        owner.applyProcessingOptions();
+        updateRoutingLabels();
+    };
+    roomQualityAttachment->sendInitialUpdate();
+}
+#endif
+
 void DeReverbEditor::setupModel()
 {
     auto& modelParameter = static_cast<juce::AudioParameterChoice&> (*owner.parameters.getParameter ("mode"));
@@ -908,21 +929,8 @@ void DeReverbEditor::setupModel()
     roomQuality.setScrollWheelEnabled (false);
     roomQuality.addItemList (quality.choices, 1);
     roomQuality.setJustificationType (juce::Justification::centredLeft);
-    roomQuality.setTooltip ("Standard uses the original phase filter. Light adds a small learned correction. Full also models reflection delays and uses adaptive weighting on Maximum. Each filter recalls its own room when available.");
+    roomQuality.setTooltip ("Fast remembers its filter separately and defaults to Light. Standard uses the original phase filter. Light adds a small learned correction. Full also models reflection delays and uses adaptive weighting on Maximum. Each filter recalls its own room when available.");
     canvas.addChildComponent (roomQuality);
-    roomQualityAttachment = std::make_unique<juce::ParameterAttachment> (quality, [this] (float value)
-    {
-        roomQuality.setSelectedId (juce::roundToInt (value) + 1, juce::dontSendNotification);
-    }, nullptr);
-    roomQuality.onChange = [this, &quality]
-    {
-        dereverb::EditorHistory::Edit edit (owner.editorHistory, quality);
-        clearSaveMessage();
-        roomQualityAttachment->setValueAsCompleteGesture (float (roomQuality.getSelectedId() - 1));
-        owner.applyProcessingOptions();
-        updateRoutingLabels();
-    };
-    roomQualityAttachment->sendInitialUpdate();
     resetMemory.setButtonText ("Reset Room");
     resetMemory.setName ("Reset Room");
     resetMemory.setTooltip ("Clear all filters and channels for this model only. Automate Room Change at edits.");
@@ -945,6 +953,7 @@ void DeReverbEditor::setupModel()
         {
             model.setSelectedId (juce::roundToInt (value) + 1, juce::dontSendNotification);
 #if DEREVERB_LOCAL_MODEL_SET
+            bindRoomFilter();
             if (modelNoticeUntil > 0 && model.getSelectedId() != bestModelId)
                 updateProcessingWarning();
 #endif
@@ -1456,11 +1465,7 @@ void DeReverbEditor::updateView()
 
 bool DeReverbEditor::hasFooter() const
 {
-#if DEREVERB_LOCAL_MODEL_SET
-    return owner.isAdvancedView() && (showingSpectral || model.getSelectedId() != fastModelId);
-#else
     return owner.isAdvancedView();
-#endif
 }
 
 void DeReverbEditor::updateCanvasSize()
@@ -1708,7 +1713,7 @@ void DeReverbEditor::updateRoutingLabels()
     if (bypassN || bypassS)
         summary += bypassN && bypassS ? "   /   Both bypassed" : bypassN ? "   /   Neural bypassed" : "   /   Spectral bypassed";
 #if DEREVERB_LOCAL_MODEL_SET
-    if (neural && model.getSelectedId() != fastModelId)
+    if (neural)
         summary += autoLearn.getToggleState() ? "   /   " + roomQuality.getText() + " filter" : "   /   Auto Learn off";
 #endif
     routeStatus.setColour (juce::Label::textColourId, ! neural || bypassN || bypassS ? amber : secondary);
@@ -1753,8 +1758,7 @@ void DeReverbEditor::updateRoutingLabels()
     }
     swapQuality.setButtonText (id == qualityAId ? "Try B" : "Try A");
     updateModelInfo();
-    const bool show = owner.isAdvancedView() && ! showingSpectral && model.getSelectedId() > 0
-                   && model.getSelectedId() != fastModelId;
+    const bool show = owner.isAdvancedView() && ! showingSpectral && model.getSelectedId() > 0;
     autoLearn.setVisible (show);
     roomQuality.setVisible (show);
     roomQuality.setEnabled (neural && autoLearn.getToggleState());
@@ -1763,7 +1767,7 @@ void DeReverbEditor::updateRoutingLabels()
     resetMemory.setEnabled (neural);
     const auto retained = owner.hasRoomProfile();
     const auto frozen = owner.isRoomFrozen();
-    // Keep an unlock shortcut even on Fast, the Spectral tab and Simple.
+    // Keep an unlock shortcut on the Spectral tab and in Simple.
     freezeRoom.setVisible (show || frozen);
     if (show) freezeRoom.setBounds (454, advancedHeight - margin - controlHeight, 32, controlHeight);
     else if (owner.isAdvancedView()) freezeRoom.setBounds (373, simpleHeight - margin - controlHeight, 32, controlHeight);
@@ -1780,7 +1784,7 @@ void DeReverbEditor::updateRoutingLabels()
                        : retained ? "Unlock all saved rooms to resume adaptation when Auto Learn is on."
                                   : "Unlock all saved rooms. This setup learns its own room when Auto Learn is on.";
     if (freezeRoom.getTooltip() != lockTip) freezeRoom.setTooltip (lockTip);
-    roomStatus.setVisible ((show || (! owner.isAdvancedView() && id != fastModelId)) && neural && autoLearn.getToggleState());
+    roomStatus.setVisible ((show || ! owner.isAdvancedView()) && neural && autoLearn.getToggleState());
     if (roomStatus.isVisible()) roomStatus.update (owner.roomProgress(), retained, frozen);
 #endif
 }

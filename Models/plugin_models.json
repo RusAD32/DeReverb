@@ -1,6 +1,6 @@
 {
   "version": "0.9.0",
-  "model_set_version": 5,
+  "model_set_version": 6,
   "models": [
     {
       "label": "Fast",
@@ -21,8 +21,13 @@
       },
       "default": false,
       "global_channels": 128,
-      "room_filters": [],
-      "adaptive_full": false
+      "room_filters": [
+        "Standard",
+        "Light",
+        "Full"
+      ],
+      "adaptive_full": false,
+      "room_filter_default": "Light"
     },
     {
       "label": "Quality A",
@@ -48,7 +53,8 @@
         "Light",
         "Full"
       ],
-      "adaptive_full": false
+      "adaptive_full": false,
+      "room_filter_default": "Full"
     },
     {
       "label": "Quality B",
@@ -74,7 +80,8 @@
         "Light",
         "Full"
       ],
-      "adaptive_full": false
+      "adaptive_full": false,
+      "room_filter_default": "Full"
     },
     {
       "label": "Maximum (very slow)",
@@ -100,7 +107,8 @@
         "Light",
         "Full"
       ],
-      "adaptive_full": true
+      "adaptive_full": true,
+      "room_filter_default": "Full"
     }
   ],
   "host_model_order": [
