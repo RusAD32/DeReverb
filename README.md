@@ -370,7 +370,7 @@ parameters remain available, although they are not shown in the compact editor.
 
 ## MCRNet inference dependency
 
-The separate **MCRNet-Inference** C++20 repository supplies the
+The separate [MCRNet-Inference](https://github.com/RusAD32/MCRNet-Inference) C++20 repository supplies the
 `mcrnet::inference` static library. It handles neural inference, model
 timing, GPU switching, resampling, streaming state and room learning.
 DeReverb owns the embedded model selection, host integration, spectral
@@ -378,10 +378,19 @@ stage, controls and saved project state. The exported ONNX filenames retain
 their original `mcrsn_` prefix for compatibility with the checkpoint
 manifests. Building DeReverb does not require the training repository.
 
-For local development, check out `MCRNet-Inference` next to `DeReverb`.
+Git access to both private repositories is required. For local development,
+clone them into adjacent directories.
+
+```sh
+git clone https://github.com/RusAD32/DeReverb.git
+git clone https://github.com/RusAD32/MCRNet-Inference.git
+cd DeReverb
+```
+
 CMake uses that working tree directly. To use a checkout elsewhere, pass
 `-DMCRNET_SOURCE_DIR=/path/to/MCRNet-Inference`. To fetch an exact revision,
-pass `-DMCRNET_GIT_REPOSITORY=<repository-url-or-absolute-git-path>` instead.
+pass `-DMCRNET_GIT_REPOSITORY=https://github.com/RusAD32/MCRNet-Inference.git`
+instead of cloning the second repository.
 The local source override takes precedence. [cmake/MCRNet.cmake](cmake/MCRNet.cmake)
 pins the Git revision. Use a fresh build directory when changing source mode.
 
