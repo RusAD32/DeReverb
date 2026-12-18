@@ -17,6 +17,22 @@ change the native Linux runtime-path files. The build uses a separate directory,
 `CMAKE_BUILD_PARALLEL_LEVEL` can override the toolchain location, build directory,
 and build concurrency. The packaging script accepts `--build-dir`.
 
+For the optional NVIDIA build, use the CUDA 12 version of ONNX Runtime
+with the same four embedded MCRNet models. The build directory is separate.
+
+```sh
+python3 scripts/fetch_cuda_runtime.py --platform windows --cuda 12
+DEREVERB_WINDOWS_GPU=1 bash scripts/build_windows_cross.sh
+python3 scripts/package_windows.py --build-dir build/windows-nvidia-cross-x64
+```
+
+`DEREVERB_WINDOWS_CUDA_ROOT` can point to an existing extracted Windows
+CUDA 12 ONNX Runtime SDK. Native Windows builds can use the
+`windows-nvidia-release-x64` CMake preset. Both variants use the same
+plug-in ID. Install one complete bundle at a time. To enable NVIDIA
+inference, the host must have access to the matching driver, CUDA 12 and
+cuDNN 9 runtime DLLs. See [GPU acceleration](gpu-acceleration.md).
+
 Outputs:
 
 - `build/windows-cross-x64/DeReverb-VST3-Windows-x64.zip`
@@ -52,6 +68,13 @@ in the VM's `C:\VST3Dev\DeReverb.vst3` folder. The standalone app is compiled an
 packaged but was not separately exercised interactively.
 
 ## Wine editor rendering
+
+The Windows builds skip OpenVINO **GPU** discovery under Wine. In testing,
+Wine reported an OpenCL device, then aborted the host at the unimplemented
+`clCreateCommandQueueWithProperties` call during initialization. The plug-in
+still offers OpenVINO CPU. Native Windows keeps GPU discovery. Under Wine
+the editor also draws the Delta icon directly so it remains visible if the
+installed fonts lack the Greek letter.
 
 The editor selects JUCE's Software Renderer when its native peer is attached
 under Wine, detected through `ntdll!wine_get_version`. This avoids Direct2D

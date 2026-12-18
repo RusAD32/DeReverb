@@ -1,6 +1,8 @@
 #include "StreamingEngine.h"
 #include "SelectableBackend.h"
 #include "ProcessingWarning.h"
+#include "PeakHold.h"
+#include "TransportClock.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -20,6 +22,51 @@ struct WarningClock
     static time_point now() noexcept { return time_point (elapsed); }
 };
 
+void testTransportClock()
+{
+    dereverb::TransportClock clock;
+    require (! clock.needsReset (false, 0, 512, false), "Stopped callback reset the stream");
+    require (clock.needsReset (true, 0, 512, false), "Play must prime the stream");
+    require (clock.needsReset (true, 1024, 256, false), "First rate change must be treated as a possible seek");
+    require (! clock.needsReset (true, 1536, 1024, false), "2x playback did not settle with variable buffers");
+    require (! clock.needsReset (true, 3584, 512, false), "Repeated reset at 2x");
+    require (! clock.needsReset (true, 50000, 512, true), "Auto-bypassed silence lost the stream");
+    require (clock.needsReset (true, 1, 512, true), "Backward seek through silence was ignored");
+    require (! clock.needsReset (true, std::nullopt, 256, false), "Missing timeline forced a reset");
+    require (! clock.needsReset (true, 0, 256, false), "Stale timeline caused a false seek");
+    require (! clock.needsReset (true, 8192, 0, false) && clock.nextSampleForLog() == 256,
+             "Parameter-only flush moved the transport clock");
+    require (clock.needsReset (true, 4096, 512, false), "Forward seek before drain was ignored");
+    require (! clock.needsReset (false, std::nullopt, 512, false)
+             && clock.needsReset (true, std::nullopt, 512, false), "Restart without time information was ignored");
+    clock.clearPosition();
+    for (int i = 0; i < 20; ++i)
+        require (clock.needsReset (true, (i * 257) / 2, 257, false) == (i == 1),
+                 "Rounded half-speed timeline did not settle");
+}
+
+void testPeakHold()
+{
+    PeakHold peak;
+    peak.update (0.25f, 0);
+    peak.update (1.25f, 100);
+    require (peak.value() == 1.25f, "a louder transient must appear immediately");
+    peak.update (0.5f, 2900);
+    peak.update (0, 3099);
+    require (peak.value() == 1.25f, "peak expired before three seconds");
+    peak.update (0, 3100);
+    require (peak.value() == 0.5f, "lost a quieter peak when the loudest expired");
+    peak.update (0.5f, 5000);
+    peak.update (0, 6000);
+    require (peak.value() == 0.5f, "an equal peak must refresh the hold");
+    peak.update (0.0001f, 8000);
+    require (peak.value() == 0, "readout should clear after silence");
+    peak.update (1, 9000);
+    peak.update (0.5f, 9100);
+    peak.clear();
+    require (peak.value() == 0, "manual reset should clear all recent peaks");
+}
+
 void testProcessingWarning()
 {
     dereverb::ProcessingWarning<WarningClock> warning;
@@ -33,6 +80,12 @@ void testProcessingWarning()
     warning.observe (2, 0, true);
     require (at (31000).lamp, "New miss did not restart the bulb hold");
     warning.observe (2, 1, true);
+    require (warning.state().inputDropped && warning.state().late == 2 && warning.state().drops == 1,
+             "Separate failure counts or latest reason were incorrect");
+    warning.clearCounts();
+    warning.observe (2, 1, true);
+    require (! warning.state().late && ! warning.state().drops && warning.state().message,
+             "Clearing counts suppressed a warning or recounted previous failures");
     require (at (32999).lamp && ! at (33000).lamp && warning.state().message, "Dropped input did not restart both holds");
     require (at (60999).message && ! at (61000).message, "Repeated failure did not extend the text hold");
     warning.observe (3, 1, false);
@@ -292,6 +345,8 @@ int main()
 {
     try
     {
+        testTransportClock();
+        testPeakHold();
         testProcessingWarning();
         testUnderrunTransitions();
         testModeSwitching();

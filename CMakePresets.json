@@ -37,8 +37,9 @@
       "binaryDir": "${sourceDir}/build/windows-nvidia-release-x64",
       "cacheVariables": {
         "ONNXRUNTIME_ROOT": "${sourceDir}/Dependencies/onnxruntime-win-x64-gpu_cuda12-1.31.0",
-        "DEREVERB_TENSORRT": "ON",
-        "DEREVERB_GPU_MODEL_FOLDING": "ON"
+        "DEREVERB_TENSORRT": "OFF",
+        "DEREVERB_CUDA_FOLDED_MODELS": "OFF",
+        "DEREVERB_GPU_MODEL_FOLDING": "OFF"
       }
     },
     {
@@ -46,7 +47,7 @@
       "inherits": "macos-release-arm64",
       "binaryDir": "${sourceDir}/build/macos-gpu-release-arm64",
       "cacheVariables": {
-        "DEREVERB_COREML_MODELS": "ON"
+        "DEREVERB_COREML_MODELS": "OFF"
       }
     }
   ],

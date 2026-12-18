@@ -1,26 +1,62 @@
 {
   "a_fast": {
-    "file": "mcrsn_compact_110000.onnx",
-    "sha256": "77e75991bf52ff85d84b2ab14da5a39e20ab5d90bc7678f471409d4ee009c447",
-    "checkpoint": "Compact MCRSN 110k",
-    "checkpoint_path": "../FastEnhancerTraining/runs/mel-activity-lr-20261127/winner/mel_95k_winner/checkpoints/step-005000.pt",
-    "checkpoint_sha256": "3c80d27c0841bb022208f8d69b40eb085e4902513ebd288be1d52dada37004e9",
-    "precision": "FP32"
+    "file": "mcrsn_compact_130000.onnx",
+    "sha256": "059f212fc0015259f7e2e14db555d6aac639bdffe558e761813d9ac5827cb717",
+    "checkpoint": "Compact MCRNet 130k",
+    "checkpoint_path": "../FastEnhancerTraining/runs/compact-fast-20261217/stable/checkpoints/step-015000.pt",
+    "checkpoint_sha256": "9f0b95db0e90967c5a1216036b0db15430f9d053fcdc64f16e19415e78d603dc",
+    "precision": "FP32",
+    "arm": "long"
   },
   "b_quality": {
     "file": "mcrsn_wide_120000.onnx",
     "sha256": "217a129149b1c832aee7b424de960b471487e1c5f6fb265c49a2a3b01897c012",
-    "checkpoint": "Wide MCRSN 120k",
+    "checkpoint": "Wide MCRNet 120k",
     "checkpoint_path": "../FastEnhancerTraining/runs/mel-long-context-20261205/mel_envelope_120k/checkpoints/step-120000.pt",
     "checkpoint_sha256": "b5a58ccae28d82fdafbd436e202b91244eaf03809f552c755899be224b2826b9",
     "precision": "FP32"
   },
-  "c_paired": {
-    "file": "tcn_paired_room_int8.onnx",
-    "sha256": "04b466b1a20c29a66d441d1dce3120f50e0708b2212e350a7b665eb558d7f2e5",
-    "checkpoint": "Paired-room TCN, local-loss 5k",
-    "checkpoint_path": "../FastEnhancerTraining/runs/tcn-paired-rooms-20261201/tcn_pair_local/checkpoints/step-005000.pt",
-    "checkpoint_sha256": "dca34d96c458d20050116ad0cb16a1b94936d360cd9652b7f12e59a65ea5dbbd",
-    "precision": "Selective INT8 (residual output projections)"
+  "c_alternate": {
+    "file": "mcrsn_wide_alt_115000.onnx",
+    "sha256": "0d62e916f3abe191e4bfdbe24c3f17506548f49cfae1ba1910e917d4b16ee43b",
+    "checkpoint": "Wide MCRNet 144/256 115k",
+    "checkpoint_path": "../FastEnhancerTraining/runs/wide-objectives-20261212/extension/mel_wide_width_balance_125k/checkpoints/step-115000.pt",
+    "checkpoint_sha256": "de06b0110433a39624a6b2f5ef633a49b44b47f210b5054f1625c43bfdfd63a5",
+    "precision": "FP32"
+  },
+  "d_large": {
+    "file": "mcrsn_large_joint_75000.onnx",
+    "sha256": "ca6a221734596178b11f5aed41ac8649efcd131d814e201e300d2ab23f6f0679",
+    "checkpoint": "Large MCRNet Joint 75k",
+    "checkpoint_path": "../FastEnhancerTraining/runs/large-dense-20261214/joint/large_70k_joint_gain/checkpoints/step-075000.pt",
+    "checkpoint_sha256": "c6230d5ee1491d34a9ebdc3410afc27fdb09a0aaf827f89db06b7d0142febf9b",
+    "precision": "FP32"
+  },
+  "room_broad": {
+    "file": "room_broad.bin",
+    "sha256": "83774f6fa87e509336c317a855ec34daf7591c8e95b84f822968cd276b4c39f0",
+    "checkpoint": "Room response · broad",
+    "checkpoint_path": "../FastEnhancerTraining/runs/large-filter-20261217/phase2/checkpoints/step-005000.pt",
+    "checkpoint_sha256": "67b32871477d56dafa0ead1db5401a88d2deb57ce5a80104a5fa130bf77b94d1",
+    "precision": "FP32",
+    "arm": "broad"
+  },
+  "room_delay": {
+    "file": "room_delay.bin",
+    "sha256": "17288839a6190bc562612918bfde8e57ab3c219906031e64d8fe7a1549f53eaa",
+    "checkpoint": "Room response · delay",
+    "checkpoint_path": "../FastEnhancerTraining/runs/large-filter-20261217/phase3/checkpoints/step-005000.pt",
+    "checkpoint_sha256": "d3c01d32cb204dd2cb581bf13c5111ff756b6b81cefa8abd1bb1e5c1112bea0e",
+    "precision": "FP32",
+    "arm": "continue_fit"
+  },
+  "room_adaptive": {
+    "file": "room_adaptive.bin",
+    "sha256": "d87644a2c6a19438301885f1eee461040c6b54acbd06c7d1d3075cc82c9d2efc",
+    "checkpoint": "Room response · adaptive",
+    "checkpoint_path": "../FastEnhancerTraining/runs/large-filter-20261217/phase4/checkpoints/step-004274.pt",
+    "checkpoint_sha256": "27001fba81226e001ccf5e8573a864156470d9904176ebc7389516a1e1d7cb80",
+    "precision": "FP32",
+    "arm": "long_fit"
   }
 }

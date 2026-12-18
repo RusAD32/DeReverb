@@ -1,0 +1,2 @@
+# Preserve upstream license files exactly, including their original line endings.
+Licenses/TrainingData/* -text

@@ -6,10 +6,12 @@ gpu_options=()
 runtime_dir="$project_dir/Dependencies/onnxruntime-win-x64-1.31.0"
 build_name=windows-cross-x64
 if [[ "${DEREVERB_WINDOWS_GPU:-0}" == 1 ]]; then
-    runtime_dir="$project_dir/Dependencies/onnxruntime-win-x64-gpu_cuda12-1.31.0"
+    runtime_dir="${DEREVERB_WINDOWS_CUDA_ROOT:-$project_dir/Dependencies/onnxruntime-win-x64-gpu_cuda12-1.31.0}"
     build_name=windows-nvidia-cross-x64
-    gpu_options=(-DDEREVERB_TENSORRT=ON -DDEREVERB_GPU_MODEL_FOLDING=ON)
-    if [[ ! -f "$runtime_dir/include/onnxruntime_cxx_api.h" ]]; then
+    # The four MCRNet checkpoints use CUDA EP directly. Derived TensorRT
+    # models were built from different checkpoints and are incompatible.
+    gpu_options=(-DDEREVERB_TENSORRT=OFF -DDEREVERB_CUDA_FOLDED_MODELS=OFF -DDEREVERB_GPU_MODEL_FOLDING=OFF)
+    if [[ ! -f "$runtime_dir/include/onnxruntime_cxx_api.h" || ! -f "$runtime_dir/lib/onnxruntime_providers_cuda.dll" ]]; then
         echo "Fetch the NVIDIA SDK first: python3 scripts/fetch_cuda_runtime.py --platform windows --cuda 12" >&2
         exit 1
     fi

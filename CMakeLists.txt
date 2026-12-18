@@ -1,4 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
+if(POLICY CMP0144)
+    cmake_policy(SET CMP0144 NEW)
+endif()
 project(DeReverb VERSION 0.9.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -12,7 +15,7 @@ set(DEREVERB_CUDA_MEMORY_MB "256" CACHE STRING "CUDA arena budget per shared mod
 if(NOT DEREVERB_CUDA_MEMORY_MB MATCHES "^[0-9]+$" OR DEREVERB_CUDA_MEMORY_MB LESS 64 OR DEREVERB_CUDA_MEMORY_MB GREATER 65536)
     message(FATAL_ERROR "DEREVERB_CUDA_MEMORY_MB must be between 64 and 65536")
 endif()
-option(DEREVERB_FASTENHANCER_PROTOTYPE "Compare full-cycle FastEnhancer checkpoints" ON)
+option(DEREVERB_FASTENHANCER_PROTOTYPE "Build the MCRNet plug-in (off selects historical prototypes)" ON)
 option(DEREVERB_GPU_MODEL_FOLDING "Prepare/embed derived GPU models (requires Python numpy/onnx)" OFF)
 option(DEREVERB_CUDA_FOLDED_MODELS "Embed experimental folded CUDA graphs (slower on validated models)" OFF)
 option(DEREVERB_COREML_MODELS "Embed prepared CoreML graphs with supported PReLU/Gather layouts" OFF)
@@ -26,7 +29,7 @@ option(DEREVERB_TCN_INT8 "Embed calibrated INT8 TCN pointwise layers; retain FP3
 option(DEREVERB_UVR_PROTOTYPE "Build the UVR context comparison prototype" ON)
 if(DEREVERB_FASTENHANCER_PROTOTYPE)
     set(DEREVERB_UVR_PROTOTYPE OFF)
-    set(MODEL_SET a_fast b_quality c_paired)
+    set(MODEL_SET a_fast b_quality c_alternate d_large room_broad room_delay room_adaptive)
     set(MODEL_MANIFEST selected_models.json)
     set(DEREVERB_LOCAL_MODEL_SET ON)
     set(MODEL_MANIFEST_PATH "${CMAKE_CURRENT_SOURCE_DIR}/Models/${MODEL_MANIFEST}")
@@ -41,6 +44,7 @@ if(DEREVERB_FASTENHANCER_PROTOTYPE)
         if(NOT ACTUAL_SHA STREQUAL EXPECTED_SHA)
             message(FATAL_ERROR "Embedded ${model} model differs from selected checkpoint")
         endif()
+        set(MODEL_PATH_${model} "${MODEL_PATH}")
         list(APPEND FAST_MODEL_SOURCES "${MODEL_PATH}")
     endforeach()
 endif()
@@ -90,35 +94,12 @@ if(NOT ONNXRUNTIME_ROOT AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Dependencies/run
     file(STRINGS "Dependencies/runtime-path.txt" ONNXRUNTIME_ROOT LIMIT_COUNT 1)
 endif()
 if(NOT EXISTS "${ONNXRUNTIME_ROOT}/include/onnxruntime_cxx_api.h"
-   OR NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Models/dpdfnet2_48khz_hr.onnx"
-   OR NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Models/dpdfnet8_48khz_hr.onnx"
-   OR NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Dependencies/kissfft/kiss_fft.c")
+   OR (NOT DEREVERB_LOCAL_MODEL_SET AND
+       (NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Models/dpdfnet2_48khz_hr.onnx" OR
+        NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Models/dpdfnet8_48khz_hr.onnx"))
+   OR (DEREVERB_BUILD_TESTS AND NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Dependencies/kissfft/kiss_fft.c"))
     message(FATAL_ERROR "Run python3 scripts/fetch_dependencies.py first")
 endif()
-
-# Same pinned r8brain/PFFFT-double configuration as PeakGuard. Keep this
-# dependency local to DeReverb so it also builds outside that sibling project.
-set(R8B_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/Dependencies/r8brain-free-src-26f847bf05853fa9e69a90c088c51a2ee46f3c97")
-if(NOT EXISTS "${R8B_SOURCE}/CDSPResampler.h")
-    message(FATAL_ERROR "Run python3 scripts/fetch_dependencies.py to fetch r8brain 7.4")
-endif()
-# The bundled double implementation reuses a float-source header with
-# '#define float double', but that does not remove rounded 'f' literals.
-# Generate a private double-only header so 3/5-radix postfilter FFTs retain
-# double accuracy. The vendor files and the float implementation stay intact.
-set(PFFFT_DOUBLE_BUILD "${CMAKE_CURRENT_BINARY_DIR}/pffft-double")
-file(MAKE_DIRECTORY "${PFFFT_DOUBLE_BUILD}")
-file(READ "${R8B_SOURCE}/fft/pffft_priv_impl.h" PFFFT_DOUBLE_CODE)
-string(REGEX REPLACE "(^|[^A-Za-z0-9_])(([0-9]+\\.[0-9]*|\\.[0-9]+)([eE][-+]?[0-9]+)?)f" "\\1\\2" PFFFT_DOUBLE_CODE "${PFFFT_DOUBLE_CODE}")
-file(CONFIGURE OUTPUT "${PFFFT_DOUBLE_BUILD}/pffft_priv_impl.h" CONTENT "${PFFFT_DOUBLE_CODE}" @ONLY)
-configure_file("${R8B_SOURCE}/fft/pffft_double.c" "${PFFFT_DOUBLE_BUILD}/pffft_double.c" COPYONLY)
-add_library(DeReverbR8brain STATIC "${PFFFT_DOUBLE_BUILD}/pffft_double.c")
-target_include_directories(DeReverbR8brain SYSTEM PRIVATE "${R8B_SOURCE}/fft")
-target_include_directories(DeReverbR8brain SYSTEM PUBLIC "${R8B_SOURCE}")
-target_compile_definitions(DeReverbR8brain PUBLIC
-    PFFFT_ENABLE_NEON=1 R8B_EXTFFT=0 R8B_PFFFT_DOUBLE=1)
-set_source_files_properties("${PFFFT_DOUBLE_BUILD}/pffft_double.c" PROPERTIES
-    COMPILE_OPTIONS "$<$<COMPILE_LANG_AND_ID:C,AppleClang,Clang,GNU>:-w>;$<$<COMPILE_LANG_AND_ID:C,MSVC>:/W0>")
 
 if(JUCE_PATH)
     add_subdirectory("${JUCE_PATH}" "${CMAKE_BINARY_DIR}/JUCE" EXCLUDE_FROM_ALL)
@@ -151,46 +132,35 @@ if(APPLE)
     get_filename_component(ORT_BUNDLE_NAME "${ORT_INSTALL_ID}" NAME)
 endif()
 
-add_library(DeReverbPffft STATIC "${R8B_SOURCE}/fft/pffft.c")
-target_include_directories(DeReverbPffft SYSTEM PUBLIC "${R8B_SOURCE}/fft")
-target_compile_definitions(DeReverbPffft PRIVATE PFFFT_ENABLE_NEON=1)
-
-add_library(DeReverbDSP STATIC Source/DpdfNetBackend.cpp Source/FastEnhancerBackend.cpp Source/MediumEnhancerBackend.cpp Source/UvrBackend.cpp Source/UvrInference.cpp Source/SelectableBackend.cpp Source/StreamingEngine.cpp Source/HostRateEngine.cpp )
-target_sources(DeReverbDSP PRIVATE Source/GpuInference.cpp)
+# The release pins an engine revision. Development checkouts can build
+# directly against a sibling repository, without a network connection.
+set(MCRNET_R8BRAIN_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Dependencies/r8brain-free-src-26f847bf05853fa9e69a90c088c51a2ee46f3c97")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(DEREVERB_LINUX_CUDA_ROOT "" CACHE PATH "Optional local NVIDIA Python runtime package directory")
-    if(DEREVERB_LINUX_CUDA_ROOT)
-        target_compile_definitions(DeReverbDSP PRIVATE DEREVERB_LINUX_CUDA_ROOT="${DEREVERB_LINUX_CUDA_ROOT}")
-    endif()
 endif()
-if(DEREVERB_GPU_PROFILING)
-    target_compile_definitions(DeReverbDSP PUBLIC DEREVERB_GPU_PROFILING=1)
+set(MCRNET_CUDA_ROOT "${DEREVERB_LINUX_CUDA_ROOT}")
+set(MCRNET_CUDA_MEMORY_MB "${DEREVERB_CUDA_MEMORY_MB}")
+set(MCRNET_CUDA_CONCURRENT_RUNS "${DEREVERB_CUDA_CONCURRENT_RUNS}")
+set(MCRNET_GPU_PROFILING "${DEREVERB_GPU_PROFILING}")
+set(MCRNET_INFERENCE_THREADS "${DEREVERB_INFERENCE_THREADS}")
+set(MCRNET_BUILD_TESTS "${DEREVERB_BUILD_TESTS}")
+if(DEREVERB_BUILD_TESTS)
+    enable_testing()
 endif()
-target_compile_definitions(DeReverbDSP PRIVATE DEREVERB_CUDA_MEMORY_MB=${DEREVERB_CUDA_MEMORY_MB})
-target_compile_definitions(DeReverbDSP PRIVATE DEREVERB_CUDA_CONCURRENT_RUNS=$<BOOL:${DEREVERB_CUDA_CONCURRENT_RUNS}>)
-if(WIN32)
-    target_link_libraries(DeReverbDSP PUBLIC dxgi)
-elseif(UNIX AND NOT APPLE)
-    target_link_libraries(DeReverbDSP PUBLIC ${CMAKE_DL_LIBS})
+include(cmake/MCRNet.cmake)
+
+add_library(DeReverbDSP STATIC Source/SelectableBackend.cpp Source/SpectralTail.cpp)
+if(NOT DEREVERB_LOCAL_MODEL_SET)
+    target_sources(DeReverbDSP PRIVATE Source/DpdfNetBackend.cpp Source/UvrBackend.cpp Source/UvrInference.cpp)
 endif()
+target_link_libraries(DeReverbDSP PUBLIC mcrnet::inference)
 target_include_directories(DeReverbDSP PUBLIC Source)
-target_link_libraries(DeReverbDSP PUBLIC onnxruntime DeReverbR8brain DeReverbPffft)
-target_compile_definitions(DeReverbDSP PRIVATE DEREVERB_INFERENCE_THREADS=${DEREVERB_INFERENCE_THREADS} DEREVERB_UVR_THREADS=${DEREVERB_UVR_THREADS})
-if(WIN32)
-    target_compile_definitions(DeReverbDSP PUBLIC ORT_API_MANUAL_INIT=1)
-endif()
-if(DEREVERB_FASTENHANCER_PROTOTYPE)
-    target_sources(DeReverbDSP PRIVATE Source/NewTcnBackend.cpp)
-endif()
-if(NOT APPLE AND (DEREVERB_FASTENHANCER_PROTOTYPE OR (DEREVERB_UVR_PROTOTYPE AND DEREVERB_UVR_OPENVINO)))
-    target_link_libraries(DeReverbDSP PUBLIC openvino::runtime)
-    if(DEREVERB_UVR_PROTOTYPE)
-        target_compile_definitions(DeReverbDSP PUBLIC DEREVERB_UVR_OPENVINO=1)
-    endif()
+target_compile_definitions(DeReverbDSP PRIVATE DEREVERB_UVR_THREADS=${DEREVERB_UVR_THREADS})
+if(DEREVERB_UVR_PROTOTYPE AND DEREVERB_UVR_OPENVINO AND NOT APPLE)
+    target_compile_definitions(DeReverbDSP PUBLIC DEREVERB_UVR_OPENVINO=1)
 endif()
 if(UNIX)
     find_package(Threads REQUIRED)
-    target_link_libraries(DeReverbDSP PUBLIC Threads::Threads)
 endif()
 
 set(DEREVERB_PRODUCT "DeReverb")
@@ -225,118 +195,12 @@ if(DEREVERB_FASTENHANCER_PROTOTYPE)
     if(DEREVERB_GPU_MODEL_FOLDING OR DEREVERB_COREML_MODELS)
         message(FATAL_ERROR "The upstream derived graphs require the old checkpoints. Build the local models with the native GPU provider.")
     endif()
-    if(DEREVERB_GPU_MODEL_FOLDING)
-        set(GPU_MANIFEST_FILE "${CMAKE_CURRENT_SOURCE_DIR}/Models/gpu/manifest.json")
-        if(NOT EXISTS "${GPU_MANIFEST_FILE}")
-            if(NOT DEREVERB_GPU_MODEL_PYTHON)
-                if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.venv/bin/python")
-                    set(DEREVERB_GPU_MODEL_PYTHON "${CMAKE_CURRENT_SOURCE_DIR}/.venv/bin/python")
-                else()
-                    find_package(Python3 REQUIRED COMPONENTS Interpreter)
-                    set(DEREVERB_GPU_MODEL_PYTHON "${Python3_EXECUTABLE}")
-                endif()
-            endif()
-            execute_process(COMMAND "${DEREVERB_GPU_MODEL_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/prepare_gpu_models.py"
-                RESULT_VARIABLE GPU_PREPARE_RESULT)
-            if(NOT GPU_PREPARE_RESULT EQUAL 0)
-                message(FATAL_ERROR "Prepare GPU models with Python + numpy + onnx, or set DEREVERB_GPU_MODEL_FOLDING=OFF")
-            endif()
-        endif()
-        file(READ "${GPU_MANIFEST_FILE}" GPU_MANIFEST)
-        string(JSON GPU_FORMAT GET "${GPU_MANIFEST}" format_version)
-        string(JSON GPU_GENERATOR_SHA GET "${GPU_MANIFEST}" generator_sha256)
-        file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/scripts/prepare_gpu_models.py" GPU_GENERATOR_ACTUAL_SHA)
-        if(NOT GPU_FORMAT EQUAL 2 OR NOT GPU_GENERATOR_SHA STREQUAL GPU_GENERATOR_ACTUAL_SHA)
-            message(FATAL_ERROR "GPU model generator changed: rerun scripts/prepare_gpu_models.py")
-        endif()
-        foreach(letter IN ITEMS a b)
-            if(letter STREQUAL "a")
-                set(CPU_VARIANT fast)
-            else()
-                set(CPU_VARIANT quality)
-            endif()
-            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Models/model_${letter}_${CPU_VARIANT}.onnx")
-            file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/Models/model_${letter}_${CPU_VARIANT}.onnx" SOURCE_SHA)
-            foreach(kind IN ITEMS cuda tensorrt)
-                string(JSON GPU_SOURCE_SHA GET "${GPU_MANIFEST}" "${letter}_${kind}" source_sha256)
-                string(JSON GPU_SHA GET "${GPU_MANIFEST}" "${letter}_${kind}" sha256)
-                string(JSON GPU_FILE GET "${GPU_MANIFEST}" "${letter}_${kind}" file)
-                set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Models/gpu/${GPU_FILE}")
-                file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/Models/gpu/${GPU_FILE}" GPU_ACTUAL_SHA)
-                if(NOT SOURCE_SHA STREQUAL GPU_SOURCE_SHA OR NOT GPU_SHA STREQUAL GPU_ACTUAL_SHA)
-                    message(FATAL_ERROR "GPU model/source changed: rerun scripts/prepare_gpu_models.py")
-                endif()
-                if((kind STREQUAL "cuda" AND DEREVERB_CUDA_FOLDED_MODELS) OR (kind STREQUAL "tensorrt" AND DEREVERB_TENSORRT))
-                    list(APPEND FAST_MODEL_SOURCES "Models/gpu/${GPU_FILE}")
-                endif()
-                if(kind STREQUAL "tensorrt" AND DEREVERB_TENSORRT)
-                    string(TOUPPER "${letter}" GPU_LETTER)
-                    target_compile_definitions(DeReverbDSP PUBLIC "DEREVERB_TRT_${GPU_LETTER}_SHA=\"${GPU_SHA}\"")
-                endif()
-            endforeach()
-        endforeach()
-        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${GPU_MANIFEST_FILE}")
-        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/scripts/prepare_gpu_models.py")
-    endif()
-    if(DEREVERB_COREML_MODELS)
-        set(COREML_MANIFEST_FILE "${CMAKE_CURRENT_SOURCE_DIR}/Models/gpu/coreml-manifest.json")
-        if(NOT EXISTS "${COREML_MANIFEST_FILE}")
-            if(NOT DEREVERB_GPU_MODEL_PYTHON)
-                if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.venv/bin/python")
-                    set(DEREVERB_GPU_MODEL_PYTHON "${CMAKE_CURRENT_SOURCE_DIR}/.venv/bin/python")
-                else()
-                    find_package(Python3 REQUIRED COMPONENTS Interpreter)
-                    set(DEREVERB_GPU_MODEL_PYTHON "${Python3_EXECUTABLE}")
-                endif()
-            endif()
-            execute_process(COMMAND "${DEREVERB_GPU_MODEL_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/prepare_coreml_models.py" RESULT_VARIABLE COREML_PREPARE_RESULT)
-            if(NOT COREML_PREPARE_RESULT EQUAL 0)
-                message(FATAL_ERROR "CoreML preparation requires Python + numpy + onnx")
-            endif()
-        endif()
-        file(READ "${COREML_MANIFEST_FILE}" COREML_MANIFEST)
-        string(JSON COREML_FORMAT GET "${COREML_MANIFEST}" format_version)
-        foreach(kind IN ITEMS generator shared_generator)
-            if(kind STREQUAL "generator")
-                set(COREML_SCRIPT scripts/prepare_coreml_models.py)
-            else()
-                set(COREML_SCRIPT scripts/prepare_gpu_models.py)
-            endif()
-            string(JSON COREML_EXPECTED_SHA GET "${COREML_MANIFEST}" "${kind}_sha256")
-            file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${COREML_SCRIPT}" COREML_ACTUAL_SHA)
-            if(NOT COREML_FORMAT EQUAL 1 OR NOT COREML_ACTUAL_SHA STREQUAL COREML_EXPECTED_SHA)
-                message(FATAL_ERROR "CoreML preparation changed: rerun scripts/prepare_coreml_models.py")
-            endif()
-            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${COREML_SCRIPT}")
-        endforeach()
-        foreach(letter IN ITEMS a b)
-            if(letter STREQUAL "a")
-                set(CPU_VARIANT fast)
-            else()
-                set(CPU_VARIANT quality)
-            endif()
-            set(COREML_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/Models/model_${letter}_${CPU_VARIANT}.onnx")
-            string(JSON COREML_FILE GET "${COREML_MANIFEST}" ${letter} file)
-            string(JSON COREML_SOURCE_SHA GET "${COREML_MANIFEST}" ${letter} source_sha256)
-            string(JSON COREML_SHA GET "${COREML_MANIFEST}" ${letter} sha256)
-            file(SHA256 "${COREML_SOURCE}" COREML_SOURCE_ACTUAL_SHA)
-            file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/Models/gpu/${COREML_FILE}" COREML_ACTUAL_SHA)
-            if(NOT COREML_SOURCE_SHA STREQUAL COREML_SOURCE_ACTUAL_SHA OR NOT COREML_SHA STREQUAL COREML_ACTUAL_SHA)
-                message(FATAL_ERROR "CoreML model changed: rerun scripts/prepare_coreml_models.py")
-            endif()
-            list(APPEND FAST_MODEL_SOURCES "Models/gpu/${COREML_FILE}")
-            string(TOUPPER "${letter}" COREML_LETTER)
-            target_compile_definitions(DeReverbDSP PUBLIC "DEREVERB_COREML_${COREML_LETTER}_SHA=\"${COREML_SHA}\"")
-            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${COREML_SOURCE}" "${CMAKE_CURRENT_SOURCE_DIR}/Models/gpu/${COREML_FILE}")
-        endforeach()
-        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${COREML_MANIFEST_FILE}")
-    endif()
     target_compile_definitions(DeReverbDSP PUBLIC DEREVERB_COREML_MODELS=$<BOOL:${DEREVERB_COREML_MODELS}>
         DEREVERB_GPU_MODEL_FOLDING=$<BOOL:${DEREVERB_GPU_MODEL_FOLDING}>
         DEREVERB_CUDA_FOLDED_MODELS=$<BOOL:${DEREVERB_CUDA_FOLDED_MODELS}>
         DEREVERB_TENSORRT=$<BOOL:${DEREVERB_TENSORRT}>)
-    juce_add_binary_data(DeReverbFastModel NAMESPACE DeReverbFastModel HEADER_NAME DeReverbFastModel.h
-        SOURCES ${FAST_MODEL_SOURCES})
+    include(cmake/EmbedModels.cmake)
+    dereverb_embed_models(${FAST_MODEL_SOURCES})
     target_compile_definitions(DeReverbDSP PUBLIC DEREVERB_FASTENHANCER_INT8=$<BOOL:${DEREVERB_FASTENHANCER_INT8}>)
     target_compile_definitions(DeReverbDSP PUBLIC DEREVERB_TCN_INT8=$<BOOL:${DEREVERB_TCN_INT8}>)
     target_link_libraries(DeReverb PRIVATE DeReverbFastModel)
@@ -354,8 +218,29 @@ if(DEREVERB_UVR_PROTOTYPE)
 endif()
 juce_add_binary_data(DeReverbArtwork NAMESPACE DeReverbArtwork HEADER_NAME DeReverbArtwork.h
     SOURCES Resources/RusADLogo.svg)
+if(DEREVERB_LOCAL_MODEL_SET)
+    # Keep the complete notices readable in a host even without a browser or
+    # access to the repository. The unmodified files also ship in Licenses/.
+    set(DIALOGS_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/Licenses/TrainingData/LangswapOpenRAIL.md")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${DIALOGS_LICENSE}")
+    file(SHA256 "${DIALOGS_LICENSE}" DIALOGS_LICENSE_SHA256)
+    if(NOT DIALOGS_LICENSE_SHA256 STREQUAL "e136a6af001dd43a9002f20f39dd56d200afa9a6d408e28a625d90c9a0c22143")
+        message(FATAL_ERROR "The complete Dialogs license for the training revision is required")
+    endif()
+    juce_add_binary_data(DeReverbNotices NAMESPACE DeReverbNotices HEADER_NAME DeReverbNotices.h
+        SOURCES Licenses/TrainingData/TrainingData.txt Licenses/TrainingData/LangswapOpenRAIL.md
+                Licenses/Copyright-Contact.txt THIRD_PARTY_NOTICES.md
+                Licenses/TrainingData/CC0.txt Licenses/TrainingData/CCBY40.txt
+                Licenses/TrainingData/CCBYSA40.txt Licenses/TrainingData/CCBYNC40.txt
+                Licenses/TrainingData/CCBYNCSA40.txt Licenses/TrainingData/HiFiTTS.txt
+                Licenses/TrainingData/AachenAIR.txt Licenses/TrainingData/BRUDEX.txt
+                Licenses/TrainingData/RIRGenerator.txt)
+    target_link_libraries(DeReverb PRIVATE DeReverbNotices)
+endif()
 target_sources(DeReverb PRIVATE Source/PluginProcessor.cpp Source/PluginProcessor.h
-    Source/PluginEditor.cpp Source/PluginEditor.h Source/RealtimeDebugLog.cpp Source/RealtimeDebugLog.h)
+    Source/PluginState.cpp Source/PluginParameters.cpp Source/TransportClock.h
+    Source/PluginEditor.cpp Source/PluginEditor.h Source/SpectrumPanel.cpp Source/SpectrumPanel.h
+    Source/RealtimeDebugLog.cpp Source/RealtimeDebugLog.h)
 target_compile_definitions(DeReverb PUBLIC
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_link_libraries(DeReverb PRIVATE DeReverbDSP DeReverbModel DeReverbArtwork juce::juce_audio_utils
@@ -370,6 +255,7 @@ if(WIN32)
 endif()
 
 file(GLOB_RECURSE DEREVERB_LICENSE_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Licenses/*")
+list(APPEND DEREVERB_LICENSE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md")
 if(NOT APPLE AND (DEREVERB_FASTENHANCER_PROTOTYPE OR (DEREVERB_UVR_PROTOTYPE AND DEREVERB_UVR_OPENVINO)))
     file(GLOB OPENVINO_RUNTIME_LIBS
         "${OPENVINO_ROOT}/libs/libopenvino.*" "${OPENVINO_ROOT}/libs/openvino.dll"
@@ -421,6 +307,8 @@ foreach(target DeReverb_VST3 DeReverb_Standalone)
                 "$<TARGET_BUNDLE_DIR:${target}>/Contents/Frameworks/${ORT_BUNDLE_NAME}"
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/Licenses"
                 "$<TARGET_BUNDLE_DIR:${target}>/Contents/Resources/Licenses"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
+                "$<TARGET_BUNDLE_DIR:${target}>/Contents/Resources/THIRD_PARTY_NOTICES.md"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ONNXRUNTIME_ROOT}/ThirdPartyNotices.txt"
                 "$<TARGET_BUNDLE_DIR:${target}>/Contents/Resources/Licenses/ONNXRuntime-ThirdPartyNotices.txt"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ONNXRUNTIME_ROOT}/LICENSE"
@@ -436,6 +324,8 @@ foreach(target DeReverb_VST3 DeReverb_Standalone)
             ${OPENVINO_COPY_COMMANDS}
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/Licenses"
                 "$<TARGET_FILE_DIR:${target}>/Licenses"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
+                "$<TARGET_FILE_DIR:${target}>/THIRD_PARTY_NOTICES.md"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ONNXRUNTIME_ROOT}/LICENSE"
                 "$<TARGET_FILE_DIR:${target}>/Licenses/ONNXRuntime-MIT.txt"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ONNXRUNTIME_ROOT}/ThirdPartyNotices.txt"
@@ -455,6 +345,8 @@ foreach(target DeReverb_VST3 DeReverb_Standalone)
             ${OPENVINO_COPY_COMMANDS}
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/Licenses"
                 "$<TARGET_FILE_DIR:${target}>/../Resources/Licenses"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
+                "$<TARGET_FILE_DIR:${target}>/../Resources/THIRD_PARTY_NOTICES.md"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ONNXRUNTIME_ROOT}/LICENSE"
                 "$<TARGET_FILE_DIR:${target}>/../Resources/Licenses/ONNXRuntime-MIT.txt"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ONNXRUNTIME_ROOT}/ThirdPartyNotices.txt"
@@ -464,7 +356,12 @@ foreach(target DeReverb_VST3 DeReverb_Standalone)
 endforeach()
 
 if(DEREVERB_BUILD_TESTS)
-    enable_testing()
+    if(DEREVERB_LOCAL_MODEL_SET)
+        # Exercise the file-based library API with the same checked weights as the bundle.
+        add_test(NAME DeReverb.SelectedModels COMMAND MCRNetInferenceTests
+            "${MODEL_PATH_a_fast}" "${MODEL_PATH_b_quality}" "${MODEL_PATH_c_alternate}" "${MODEL_PATH_d_large}")
+        set_tests_properties(DeReverb.SelectedModels PROPERTIES TIMEOUT 180)
+    endif()
     if(DEREVERB_FASTENHANCER_PROTOTYPE)
         add_executable(DeReverbGpuBenchmark Tests/GpuBenchmark.cpp)
         target_link_libraries(DeReverbGpuBenchmark PRIVATE DeReverbDSP DeReverbFastModel)
@@ -493,7 +390,7 @@ if(DEREVERB_BUILD_TESTS)
         add_library(DeReverbGpuLibraryProbe SHARED Tests/WindowsGpuLibraryProbe.cpp)
         target_link_libraries(DeReverbGpuLibraryProbe PRIVATE DeReverbGpuLibraryDependency)
         add_library(DeReverbGpuLibraryClient SHARED Tests/WindowsGpuLibraryClient.cpp)
-        target_include_directories(DeReverbGpuLibraryClient PRIVATE Source)
+        target_include_directories(DeReverbGpuLibraryClient PRIVATE Source "$<TARGET_PROPERTY:mcrnet::inference,INTERFACE_INCLUDE_DIRECTORIES>")
         foreach(fixture DeReverbGpuLibraryProbe DeReverbGpuLibraryClient)
             set_target_properties(${fixture} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/gpu-loader-fixture")
         endforeach()
@@ -503,7 +400,7 @@ if(DEREVERB_BUILD_TESTS)
     endif()
     add_executable(DeReverbRealFFTTests Tests/RealFFTTests.cpp Dependencies/kissfft/kiss_fft.c Dependencies/kissfft/kiss_fftr.c)
     target_include_directories(DeReverbRealFFTTests PRIVATE Source Dependencies/kissfft)
-    target_link_libraries(DeReverbRealFFTTests PRIVATE DeReverbPffft DeReverbR8brain)
+    target_link_libraries(DeReverbRealFFTTests PRIVATE mcrnet::inference)
     add_test(NAME DeReverb.RealFFT COMMAND DeReverbRealFFTTests)
     enable_testing()
     add_executable(DeReverbEngineTests Tests/EngineTests.cpp)
@@ -515,10 +412,6 @@ if(DEREVERB_BUILD_TESTS)
         target_link_libraries(DeReverbDebugLogTests PRIVATE Threads::Threads)
     endif()
     add_test(NAME DeReverb.DebugLog COMMAND DeReverbDebugLogTests)
-    add_executable(DeReverbResamplingTests Tests/ResamplingTests.cpp)
-    target_link_libraries(DeReverbResamplingTests PRIVATE DeReverbDSP)
-    add_test(NAME DeReverb.Resampling COMMAND DeReverbResamplingTests)
-    set_tests_properties(DeReverb.Resampling PROPERTIES TIMEOUT 180)
     add_executable(DeReverbRender Tests/Render.cpp)
     target_link_libraries(DeReverbRender PRIVATE DeReverbDSP DeReverbModel juce::juce_audio_formats)
     if(DEREVERB_FASTENHANCER_PROTOTYPE)
@@ -540,6 +433,13 @@ if(DEREVERB_BUILD_TESTS)
         target_link_libraries(DeReverbProcessorTests PRIVATE DeReverbUvrModel)
     endif()
     add_test(NAME DeReverb.Processor COMMAND DeReverbProcessorTests)
+    if(DEREVERB_LOCAL_MODEL_SET AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        # Manual device benchmark. Requires the local validation audio panel.
+        add_executable(DeReverbMultiBenchmark EXCLUDE_FROM_ALL Tests/MultiInstanceBenchmark.cpp)
+        target_include_directories(DeReverbMultiBenchmark PRIVATE
+            "${CMAKE_BINARY_DIR}/DeReverb_artefacts/JuceLibraryCode" "${JUCE_MODULES_DIR}")
+        target_link_libraries(DeReverbMultiBenchmark PRIVATE DeReverb DeReverbDSP DeReverbModel DeReverbFastModel)
+    endif()
     add_executable(DeReverbEditorTests Tests/EditorTests.cpp)
     target_include_directories(DeReverbEditorTests PRIVATE
         "${CMAKE_BINARY_DIR}/DeReverb_artefacts/JuceLibraryCode" "${JUCE_MODULES_DIR}")
@@ -574,4 +474,22 @@ if(DEREVERB_BUILD_TESTS)
     add_dependencies(DeReverbVST3FactoryTests DeReverb_VST3)
     add_test(NAME DeReverb.VST3Factory COMMAND DeReverbVST3FactoryTests "$<TARGET_FILE:DeReverb_VST3>")
     set_tests_properties(DeReverb.VST3Factory PROPERTIES TIMEOUT 300)
+    include(cmake/Validation.cmake)
+endif()
+
+option(DEREVERB_COVERAGE "Instrument first-party plug-in code with GCC gcov" OFF)
+if(DEREVERB_COVERAGE)
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        message(FATAL_ERROR "DEREVERB_COVERAGE requires GCC on Linux")
+    endif()
+    # Leave JUCE, external libraries and the inference kernels uninstrumented.
+    set_property(SOURCE Source/PluginProcessor.cpp Source/PluginParameters.cpp Source/PluginState.cpp
+        Source/PluginEditor.cpp Source/SpectrumPanel.cpp Source/RealtimeDebugLog.cpp
+        Source/SpectralTail.cpp Source/SelectableBackend.cpp
+        Tests/EngineTests.cpp Tests/EditorTests.cpp Tests/ProcessorTests.cpp
+        APPEND PROPERTY COMPILE_OPTIONS --coverage -O0 -fprofile-update=atomic)
+    target_link_libraries(DeReverbDSP PUBLIC gcov)
+    if(TARGET DeReverbDebugLogTests)
+        target_link_libraries(DeReverbDebugLogTests PRIVATE gcov)
+    endif()
 endif()

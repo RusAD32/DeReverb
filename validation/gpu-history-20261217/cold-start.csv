@@ -1,0 +1,7 @@
+variant,model,full_elapsed_seconds_including_load,full_render_seconds_after_load,latency_samples
+old_cuda,D,7.87373176,7.61564366,84992
+new_cuda,D,2.47235653,2.22051544,84992
+OpenVINO,D,8.94485827,8.69220055,84992
+old_cuda,B,1.15931972,1.02984842,8192
+new_cuda,B,0.997927802,0.869024013,8192
+OpenVINO,B,1.16067922,1.03318588,8192

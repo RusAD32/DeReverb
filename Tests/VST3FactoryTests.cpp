@@ -3,8 +3,11 @@
 #include <pluginterfaces/vst/ivstcomponent.h>
 #include <pluginterfaces/vst/ivsteditcontroller.h>
 #include <pluginterfaces/vst/ivstmessage.h>
+#include <pluginterfaces/vst/ivstunits.h>
+#include <pluginterfaces/vst/ivstparameterchanges.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <string>
@@ -201,6 +204,62 @@ std::string toAscii (const Steinberg::Vst::TChar* text)
     return result;
 }
 
+#if DEREVERB_LOCAL_MODEL_SET
+struct RoomParameters
+{
+    Steinberg::Vst::ParamID change = 0, learn = 0, filter = 0;
+};
+RoomParameters roomParameters;
+
+// Host-owned read-only automation data. A pulse that returns to the same
+// parameter value inside one block must still produce a room change.
+struct RoomEvents final : Steinberg::Vst::IParameterChanges, Steinberg::Vst::IParamValueQueue
+{
+    Steinberg::Vst::ParamID id = 0;
+    std::vector<std::pair<int, double>> points;
+    Steinberg::tresult PLUGIN_API queryInterface (const Steinberg::TUID, void** p) override
+        { *p = nullptr; return Steinberg::kNoInterface; }
+    Steinberg::uint32 PLUGIN_API addRef() override { return 1; }
+    Steinberg::uint32 PLUGIN_API release() override { return 1; }
+    Steinberg::int32 PLUGIN_API getParameterCount() override { return 1; }
+    Steinberg::Vst::IParamValueQueue* PLUGIN_API getParameterData (Steinberg::int32 i) override
+        { return i == 0 ? this : nullptr; }
+    Steinberg::Vst::IParamValueQueue* PLUGIN_API addParameterData (const Steinberg::Vst::ParamID&, Steinberg::int32&) override
+        { return nullptr; }
+    Steinberg::Vst::ParamID PLUGIN_API getParameterId() override { return id; }
+    Steinberg::int32 PLUGIN_API getPointCount() override { return static_cast<Steinberg::int32> (points.size()); }
+    Steinberg::tresult PLUGIN_API getPoint (Steinberg::int32 i, Steinberg::int32& offset, double& value) override
+    {
+        if (i < 0 || i >= getPointCount()) return Steinberg::kInvalidArgument;
+        const auto& point = points[static_cast<std::size_t> (i)];
+        offset = point.first;
+        value = point.second;
+        return Steinberg::kResultTrue;
+    }
+    Steinberg::tresult PLUGIN_API addPoint (Steinberg::int32, double, Steinberg::int32&) override
+        { return Steinberg::kNotImplemented; }
+};
+#endif
+
+// Read the actual host-facing program list. A blank program is invalid
+// even for a plug-in that exposes just a single factory default.
+bool checkPrograms (Steinberg::Vst::IEditController& controller)
+{
+    using namespace Steinberg;
+    using namespace Steinberg::Vst;
+    void* raw = nullptr;
+    if (controller.queryInterface (IUnitInfo::iid, &raw) != kResultOk || raw == nullptr)
+        return false;
+    auto* units = static_cast<IUnitInfo*> (raw);
+    ProgramListInfo list {};
+    String128 name {};
+    const bool valid = units->getProgramListCount() == 1
+        && units->getProgramListInfo (0, list) == kResultOk && list.programCount == 1
+        && units->getProgramName (list.id, 0, name) == kResultOk && name[0] != 0;
+    units->release();
+    return valid;
+}
+
 bool checkController (Steinberg::IPluginFactory& factory,
                       Steinberg::Vst::IComponent& component)
 {
@@ -220,6 +279,7 @@ bool checkController (Steinberg::IPluginFactory& factory,
     auto* controller = static_cast<Steinberg::Vst::IEditController*> (
         controllerObject);
     auto ok = controller->initialize (nullptr) == Steinberg::kResultOk;
+    auto namedProgram = false;
     auto foundStrength = false;
     auto foundOutput = false;
     auto foundMode = false;
@@ -253,6 +313,7 @@ bool checkController (Steinberg::IPluginFactory& factory,
         if (! ok)
             std::cerr << "Could not connect the VST3 component and controller\n";
 
+        namedProgram = ok && checkPrograms (*controller);
         for (Steinberg::int32 index = 0;
              index < controller->getParameterCount();
              ++index)
@@ -263,11 +324,23 @@ bool checkController (Steinberg::IPluginFactory& factory,
                 continue;
 
             const auto title = toAscii (info.title);
+#if DEREVERB_LOCAL_MODEL_SET
+            if (title == "Room filter" && info.stepCount == 2 && info.defaultNormalizedValue == 1.
+                && (info.flags & Steinberg::Vst::ParameterInfo::kCanAutomate) == 0)
+                roomParameters.filter = info.id;
+            if ((info.flags & Steinberg::Vst::ParameterInfo::kCanAutomate) != 0)
+            {
+                if (title == "Room Change" && info.stepCount == 255 && info.defaultNormalizedValue == 0.)
+                    roomParameters.change = info.id;
+                if (title == "Auto Learn" && info.stepCount == 1 && info.defaultNormalizedValue == 1.)
+                    roomParameters.learn = info.id;
+            }
+#endif
             foundStrength = foundStrength || title == "Strength";
             foundOutput = foundOutput || title == "Output";
 #if DEREVERB_FASTENHANCER_PROTOTYPE
 #if DEREVERB_LOCAL_MODEL_SET
-            constexpr int modelSteps = 2;
+            constexpr int modelSteps = 3;
 #else
             constexpr int modelSteps = 1;
 #endif
@@ -278,11 +351,13 @@ bool checkController (Steinberg::IPluginFactory& factory,
                     && controller->getParamStringByValue(info.id,1.0/modelSteps,second)==Steinberg::kResultOk
                     && info.defaultNormalizedValue == 0.0
 #if DEREVERB_LOCAL_MODEL_SET
-                    && toAscii(first)=="Model B - Quality" && toAscii(second)=="Model C - Quality (alt)"
+                    && toAscii(first)=="Quality A" && toAscii(second)=="Maximum (very slow)"
                     && (info.flags & Steinberg::Vst::ParameterInfo::kCanAutomate) == 0;
-                Steinberg::Vst::String128 third {};
-                foundMode = foundMode && controller->getParamStringByValue(info.id,1.0,third)==Steinberg::kResultOk
-                            && toAscii(third)=="Model A - Fast";
+                Steinberg::Vst::String128 third {}, fourth {};
+                foundMode = foundMode && controller->getParamStringByValue(info.id,2.0/3.0,third)==Steinberg::kResultOk
+                            && toAscii(third)=="Quality B"
+                            && controller->getParamStringByValue(info.id,1.0,fourth)==Steinberg::kResultOk
+                            && toAscii(fourth)=="Fast";
 #else
                     && toAscii(first)=="Model B - Quality" && toAscii(second)=="Model A - Fast";
 #endif
@@ -313,11 +388,13 @@ bool checkController (Steinberg::IPluginFactory& factory,
 
     if (! ok)
         std::cerr << "Could not initialize the VST3 edit controller\n";
+    else if (! namedProgram)
+        std::cerr << "The VST3 controller must expose one named factory program\n";
     else if (! foundStrength || ! foundOutput || ! foundMode || ! foundClean || ! foundReverb || ! foundSafeMode)
         std::cerr << "Expected Strength, Output, model choice, Clean level and Reverb level parameters were not exposed\n";
 
     controller->release();
-    return ok && foundStrength && foundOutput && foundMode && foundClean && foundReverb && foundSafeMode;
+    return ok && namedProgram && foundStrength && foundOutput && foundMode && foundClean && foundReverb && foundSafeMode;
 }
 
 bool checkMonoBusNegotiation (Steinberg::Vst::IComponent& component,
@@ -373,7 +450,8 @@ bool checkMonoBusNegotiation (Steinberg::Vst::IComponent& component,
 
 std::vector<float> renderMode (Steinberg::Vst::IComponent& component,
                                Steinberg::Vst::IAudioProcessor& processor,
-                               Steinberg::int32 mode, bool profile = false, bool digitalZero = false)
+                               Steinberg::int32 mode, bool profile = false, bool digitalZero = false,
+                               int roomMarker = -1)
 {
     using namespace Steinberg;
     using namespace Steinberg::Vst;
@@ -395,6 +473,10 @@ std::vector<float> renderMode (Steinberg::Vst::IComponent& component,
     bus.numChannels = 2;
     bus.channelBuffers32 = channels;
     double callbackSeconds = 0;
+#if DEREVERB_LOCAL_MODEL_SET
+    RoomEvents events;
+    events.id = roomParameters.change;
+#endif
     const auto cpuBegin = std::clock();
     const auto wallBegin = std::chrono::steady_clock::now();
     for (int pos = 0; pos < static_cast<int> (result.size()); pos += 257)
@@ -418,6 +500,13 @@ std::vector<float> renderMode (Steinberg::Vst::IComponent& component,
         data.numSamples = n;
         data.numInputs = data.numOutputs = 1;
         data.inputs = data.outputs = &bus;
+#if DEREVERB_LOCAL_MODEL_SET
+        if (pos <= roomMarker && roomMarker + 1 < pos + n)
+        {
+            events.points = { { roomMarker - pos, 1. / 255 }, { roomMarker + 1 - pos, 0. } };
+            data.inputParameterChanges = &events;
+        }
+#endif
         const auto callBegin = std::chrono::steady_clock::now();
         const auto status = processor.process (data);
         callbackSeconds += std::chrono::duration<double> (std::chrono::steady_clock::now() - callBegin).count();
@@ -599,6 +688,26 @@ bool checkComponent (Steinberg::IPluginFactory& factory,
         }
 
         ok = checkPrefetch (*component, *processor) && ok;
+#if DEREVERB_LOCAL_MODEL_SET
+        if (! roomParameters.change || ! roomParameters.learn || ! roomParameters.filter)
+        {
+            std::cerr << "Auto Learn, Room filter or stepped Room Change VST3 parameter missing\n";
+            ok = false;
+        }
+        else
+        {
+            constexpr int marker = 46 * 512 + 7;
+            const auto plain = renderMode (*component, *processor, Steinberg::Vst::kOffline);
+            const auto reset = renderMode (*component, *processor, Steinberg::Vst::kOffline, false, false, marker);
+            const auto boundary = 47 * 512 + 8192;
+            if (! std::equal (plain.begin(), plain.begin() + boundary, reset.begin())
+                || std::equal (plain.begin() + boundary, plain.end(), reset.begin() + boundary))
+            {
+                std::cerr << "Room automation lost its offset, changed earlier audio or disappeared\n";
+                ok = false;
+            }
+        }
+#endif
         processor->release();
     }
 
@@ -620,6 +729,13 @@ int main (int argc, char** argv)
     }
 
     constexpr auto expectedName = "DeReverb";
+    // The latency and reset checks below describe B in synchronous mode.
+    // Ignore the user's local preferences only in this test process.
+   #if defined(_WIN32)
+    if (! SetEnvironmentVariableW (L"DEREVERB_IGNORE_SETTINGS", L"1")) return 1;
+   #else
+    if (setenv ("DEREVERB_IGNORE_SETTINGS", "1", 1) != 0) return 1;
+   #endif
     Vst3Module module;
 
     if (! module.open (argv[1]))

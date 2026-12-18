@@ -27,6 +27,12 @@ CMakeUserPresets.json
 !Models/lisen_refined_2500.onnx
 !Models/s3g_final_96000.onnx
 
-# Current two-model build (hash-pinned by selected_models.json)
+# Historical two-model build
 !Models/model_a_fast.onnx
 !Models/model_b_quality.onnx
+
+# Current MCRNet exports pinned by selected_models.json
+!Models/mcrsn_compact_130000.onnx
+!Models/mcrsn_wide_120000.onnx
+!Models/mcrsn_wide_alt_115000.onnx
+!Models/mcrsn_large_joint_75000.onnx

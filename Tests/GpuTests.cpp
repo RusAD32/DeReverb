@@ -1,5 +1,10 @@
 #include "GpuInference.h"
-#include "NewTcnBackend.h"
+#include "MCRNetHistory.h"
+#include "MCRNetBackend.h"
+#include "StreamingEngine.h"
+#if defined(_WIN32)
+#include "WindowsHost.h"
+#endif
 #if DEREVERB_FASTENHANCER_PROTOTYPE
 #include <DeReverbFastModel.h>
 #include "FastEnhancerModelFactory.h"
@@ -11,6 +16,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
+#include <vector>
 
 using namespace dereverb;
 namespace
@@ -20,19 +26,21 @@ struct Fake final:EnhancementBackend
 {
     BackendInfo description{"fake",1000,10,10,40,20};
     std::shared_ptr<std::atomic<bool>> crash;
-    int position=0;
-    explicit Fake(std::shared_ptr<std::atomic<bool>> fail={}):crash(std::move(fail)){}
+    int position=0,copies=0;
+    bool retryable=false;
+    explicit Fake(std::shared_ptr<std::atomic<bool>> fail={},bool retry=false):crash(std::move(fail)),retryable(retry){}
     const BackendInfo& info()const noexcept override{return description;}
     void reset()override{position=0;}
     bool copyStateFrom(const EnhancementBackend& other)override
     {
         auto* fake=dynamic_cast<const Fake*>(&other);
         if(!fake)return false;
-        position=fake->position;return true;
+        ++copies;position=fake->position;return true;
     }
+    bool canRetryFailedHop()const noexcept override{return retryable;}
     void processHop(const float* input,float* output)override
     {
-        if(crash && crash->load()){++position;throw std::runtime_error("injected device loss");}
+        if(crash && crash->load()){if(!retryable)++position;throw std::runtime_error("injected device loss");}
         for(int i=0;i<10;++i)output[i]=input[i]+static_cast<float>(position++);
     }
 };
@@ -45,12 +53,18 @@ template<class Condition>void waitFor(Condition condition,int timeoutSeconds=5)
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 }
-void switchingTests()
+void switchingTests(bool retryable)
 {
     auto controller=std::make_shared<GpuController>(GpuProvider::cuda);
     std::atomic<int> loads{0};auto crash=std::make_shared<std::atomic<bool>>(false);
-    auto factory=[&]{++loads;return std::make_unique<Fake>(crash);};
-    auto backend=makeGpuSwitchingBackend(std::make_unique<Fake>(),factory,controller);
+    using Route=GpuController::Route;
+    auto factory=[&]{
+        require(controller->route()==Route::loading,"GPU reported ready before device warm-up");
+        ++loads;return std::make_unique<Fake>(crash,retryable);
+    };
+    auto cpu=std::make_unique<Fake>();
+    auto* standby=cpu.get();
+    auto backend=makeGpuSwitchingBackend(std::move(cpu),factory,controller);
     auto second=makeGpuSwitchingBackend(std::make_unique<Fake>(),factory,controller);
     std::array<float,10> input{},output{};int expected=0;
     auto process=[&]
@@ -59,28 +73,148 @@ void switchingTests()
         for(float sample:output)require(std::abs(sample-static_cast<float>(expected++))<0.001f,"Switch lost stream state");
     };
     for(int i=0;i<5;++i)process();
-    require(loads==0,"GPU initialized without consent");
+    require(loads==0 && controller->route()==Route::cpu,"GPU initialized without consent");
     controller->setEnabled(true);
     waitFor([&]{return !controller->isLoading();});
-    require(loads==2,"Independent channels were not initialized");
+    require(loads==2 && controller->route()==Route::gpu,"Independent channels were not initialized");
     for(int i=0;i<30;++i)process();
+    const auto copies=standby->copies;
+    for(int i=0;i<10;++i)process();
+    require(standby->copies==copies+(retryable?0:10),"Incorrect steady-state CPU backup policy");
     // Preserve stereo divergence state, including an already active GPU path.
     require(second->copyStateFrom(*backend),"Dual-mono state copy failed");
     std::array<float,10> right{};
     second->processHop(input.data(),right.data());process();
     for(int i=0;i<10;++i)require(std::abs(right[i]-output[i])<.001f,"Stereo stream copy differs");
     crash->store(true);process();
-    require(controller->hasFailed() && !controller->isRequested(),"Device loss did not select CPU");
+    require(controller->hasFailed() && !controller->isRequested() && controller->route()==Route::fallback,
+            "Device loss did not select CPU");
     for(int i=0;i<10;++i)process();
     crash->store(false);controller->setEnabled(true);
+    require(controller->route()==Route::gpu,"Retry did not clear the fallback indicator");
     for(int i=0;i<25;++i)process();
     controller->setEnabled(false);
     for(int i=0;i<25;++i)process();
-    require(loads==2,"Toggle recompiled a cached GPU model");
+    require(loads==2 && controller->route()==Route::cpu,"Toggle did not return to CPU with a cached GPU model");
     // Failure while fading must not advance the CPU checkpoint twice.
     controller->setEnabled(true);process();crash->store(true);process();
     backend->reset();expected=0;process();
     require(!controller->isRequested(),"Reset reenabled GPU after failure");
+}
+void readyAtStartTest()
+{
+    auto controller=std::make_shared<GpuController>(GpuProvider::cuda);
+    auto crash=std::make_shared<std::atomic<bool>>(false);
+    auto factory=[crash] {
+        auto backend=std::make_unique<Fake>(crash,true);
+        backend->description.intrinsicLatency=100;
+        return backend;
+    };
+    auto cpu=std::make_unique<Fake>();
+    cpu->description.intrinsicLatency=100;
+    auto* standby=cpu.get();
+    auto backend=makeGpuSwitchingBackend(std::move(cpu),factory,controller);
+    controller->setEnabled(true);
+    waitFor([&]{return !controller->isLoading();});
+    std::array<float,10> input{},output{};
+    backend->processHop(input.data(),output.data());
+    require(standby->position==0 && output.back()==9,"Unnecessary CPU inference at stream start");
+    backend->reset();
+    backend->processHop(input.data(),output.data());
+    require(standby->position==0 && output.back()==9,"Unnecessary CPU inference after stream reset");
+    crash->store(true);
+    backend->processHop(input.data(),output.data());
+    require(controller->hasFailed() && standby->position==20 && output.front()==10 && output.back()==19,
+            "Early failure after an immediate switch lost stream state");
+}
+void finalHopTest()
+{
+    auto controller=std::make_shared<GpuController>(GpuProvider::cuda);
+    auto make=[&] {
+        return makeGpuSwitchingBackend(std::make_unique<Fake>(),
+            []{return std::make_unique<Fake>(nullptr,true);},controller);
+    };
+    auto backend=make();
+    std::atomic<int> count=0;
+    auto task=[](void* c)noexcept { ++*static_cast<std::atomic<int>*>(c); };
+    require(!backend->tryStartFinalHop(task,&count),"CPU path tried to submit to a device");
+    controller->setEnabled(true);
+    waitFor([&]{return !controller->isLoading();});
+    // Busy or loading controllers may decline. An accepted task must run
+    // exactly once, even if GPU is switched off before the next callback.
+    for(int i=1;i<=16;++i)
+    {
+        waitFor([&]{return backend->tryStartFinalHop(task,&count);});
+        if(i==16)controller->setEnabled(false);
+        backend->waitForFinalHop();
+        require(count==i,"Submitted work was lost or repeated");
+    }
+
+    controller->setEnabled(true);
+    StreamingEngine reference([]{return std::make_unique<Fake>();},2,false,20,0,true);
+    StreamingEngine overlap(make,2,true,20,0,true);
+    waitFor([&]{return !controller->isLoading();});
+    require(overlap.latencySamples()==reference.latencySamples(),"Device changed Sync latency");
+    std::array<float,20> left{},right{},expectedL{},expectedR{};
+    float* src[]={left.data(),right.data()};
+    float* expected[]={expectedL.data(),expectedR.data()};
+    int block=0;
+    for(int round=0;round<40;++round)
+    {
+        if(round%7==3){overlap.requestReset();reference.requestReset();}
+        for(int n:{3,7,10,20,8,2})
+        {
+            std::fill_n(left.begin(),n,float(block%4));
+            std::fill_n(right.begin(),n,block<9 ? left[0] : -1.f);
+            expectedL=left;expectedR=right;
+            const auto offline=block%7==0;
+            overlap.process(src,n,1,1,offline);
+            reference.process(expected,n,1,1,offline);
+            for(int i=0;i<n;++i)
+                require(left[i]==expectedL[i] && right[i]==expectedR[i],"Sync GPU boundary changed audio");
+            ++block;
+        }
+    }
+    require(!overlap.hasFailed() && !overlap.missedDeadlines() && !overlap.droppedInputs(),
+            "Sync GPU boundary missed a block");
+    // The last call ended on a hop boundary. Destruction must also wait.
+}
+void historyTests()
+{
+    LargeHistory source, backup;
+    std::vector<float> row(96 * 448);
+    const auto push=[&](LargeHistory& history,int id){
+        std::fill(row.begin(),row.end(),float(id));
+        history.advance(row.data(),[&](int){return row.data();});
+    };
+    using Packet=std::array<std::vector<float>,23>;
+    Packet a,b;
+    for(auto* packet:{&a,&b})
+        for(int i=0;i<23;++i)
+            (*packet)[i].resize(i==0?1537*2:i==1?1537*16:i==2?96*448:96*128);
+    const auto compare=[&]{
+        source.prepare([&](int i){return a[i].data();});
+        backup.prepare([&](int i){return b[i].data();});
+        require(a==b,"Incremental room history differs from the active stream");
+    };
+    for(int i=1;i<=760;++i)
+    {
+        push(source,i);
+        if(i%11==0)push(backup,-i); // both paths wrote a frame during a fade
+        backup.copyFrom(source);
+        if(i%19==0 || i==352 || i==353)compare();
+    }
+    // Equal write positions do not imply shared history.
+    backup.reset();
+    for(int i=1;i<=760;++i)push(backup,-i);
+    backup.copyFrom(source);
+    compare();
+    source.reset();
+    backup.copyFrom(source);
+    compare();
+    push(source,42);
+    backup.copyFrom(source);
+    compare();
 }
 void initializationFailureTest()
 {
@@ -89,7 +223,8 @@ void initializationFailureTest()
     auto backend=makeGpuSwitchingBackend(std::make_unique<Fake>(),[&]()->std::unique_ptr<EnhancementBackend>
     {++attempts;throw std::runtime_error("injected unsupported model");},controller);
     controller->setEnabled(true);waitFor([&]{return controller->hasFailed();});
-    require(!controller->isRequested(),"Initialization failure kept GPU enabled");
+    require(!controller->isRequested() && controller->route()==GpuController::Route::fallback,
+            "Initialization failure kept GPU enabled");
     std::array<float,10> input{},output{};backend->processHop(input.data(),output.data());
     require(output[9]==9,"Initialization failure interrupted CPU");
     controller->setEnabled(true);waitFor([&]{return controller->hasFailed();});
@@ -99,8 +234,8 @@ void initializationFailureTest()
 GpuProvider providerOverride=GpuProvider::none;
 GpuProvider testProvider(){return providerOverride==GpuProvider::none?availableGpuProvider():providerOverride;}
 #if DEREVERB_LOCAL_MODEL_SET
-constexpr int gpuModels=3;
-constexpr const char* gpuModelLabels="BCA";
+constexpr int gpuModels=4;
+constexpr const char* gpuModelLabels="BCAD";
 #else
 constexpr int gpuModels=2;
 constexpr const char* gpuModelLabels="BA";
@@ -120,7 +255,7 @@ void deviceTest(bool correctnessOnly)
         auto other=anotherFactory();
         std::array<float,512> input{},output{},reference{},independent{};
         double error=0,energy=0,cpuSeconds=0,gpuSeconds=0;
-        const int frames=correctnessOnly?64:100;
+        const int frames=cpu->info().intrinsicLatency/512+(correctnessOnly?64:100);
         double otherError=0,otherEnergy=0;std::exception_ptr concurrentFailure;
         // Two factory clients submit independent streams concurrently to the
         // shared GPU model. No audio/cache tensors may leak across clients.
@@ -164,6 +299,7 @@ void deviceTest(bool correctnessOnly)
         }
         if(concurrent.joinable())concurrent.join();
         if(concurrentFailure)std::rethrow_exception(concurrentFailure);
+        require(energy>1.e-10 && otherEnergy>1.e-10,"Device comparison contained no output");
         std::cout<<"Model "<<gpuModelLabels[model]<<" independent stream relative RMS: "<<std::sqrt(otherError/std::max(otherEnergy,1.e-20))<<std::endl;
         require(std::sqrt(otherError/std::max(otherEnergy,1.e-20))<.05,"Concurrent GPU streams differ excessively from independent CPU states");
         std::cout<<"Model "<<gpuModelLabels[model]<<" GPU vs CPU relative RMS: "<<std::sqrt(error/std::max(energy,1.e-20))<<std::endl;
@@ -187,7 +323,7 @@ void deviceTest(bool correctnessOnly)
         }
         require(std::sqrt(error/std::max(energy,1.e-20))<.05,"CPU recovery from GPU snapshot differs excessively");
         gpu->reset();other->reset();
-        for(int frame=0;frame<16;++frame){
+        for(int frame=0;frame<16+cpu->info().intrinsicLatency/512;++frame){
             gpu->processHop(input.data(),output.data());other->processHop(input.data(),independent.data());
             for(int i=0;i<512;++i)require(output[i]==independent[i],"Reset did not clear resident GPU state");
         }
@@ -196,12 +332,13 @@ void deviceTest(bool correctnessOnly)
 }
 void concurrencyStress(bool compareStockCuda=false)
 {
-    constexpr int clients=8,frames=64,hop=512;
+    constexpr int clients=8,hop=512;
     const auto provider=testProvider();
     if(compareStockCuda)require(provider==GpuProvider::cuda,"Blocking wait parity requires CUDA");
     for(int model=0;model<gpuModels;++model)
     {
         auto factory=makeEmbeddedGpuTcnFactory(model,provider);
+        const int frames=64+(gpuModelLabels[model]=='D'?165:0);
         TcnGpuOptions stockOptions;
         stockOptions.cudaBlockingWait=false;
         auto stockFactory=compareStockCuda?makeEmbeddedGpuTcnFactory(model,provider,1,{},stockOptions):FastEnhancerFactory{};
@@ -282,7 +419,7 @@ void pluginFactoryTest()
     std::cout<<"Plugin initialized backends: "<<control->status()<<std::endl;
     process();
     require(!control->hasFailed(),"Model B could not switch to GPU");
-    selection=gpuModels-1;
+    selection=std::string(gpuModelLabels).find('A');
 #if DEREVERB_LOCAL_MODEL_SET
     backend=makeEmbeddedFastEnhancerFactory([&]{return selection;},1,{},control)();
     waitFor([&]{return !control->isLoading();},180);
@@ -298,8 +435,16 @@ int main(int argc,char** argv)
 {
     try
     {
-        switchingTests();initializationFailureTest();
+        switchingTests(false);switchingTests(true);readyAtStartTest();finalHopTest();initializationFailureTest();historyTests();
 #if DEREVERB_FASTENHANCER_PROTOTYPE
+#if defined(_WIN32)
+        if(isRunningUnderWine())
+        {
+            const auto detected=availableGpuProvider();
+            std::cout<<"Wine provider: "<<gpuProviderName(detected)<<std::endl;
+            require(detected!=GpuProvider::openVino,"Wine's OpenCL bridge is unsafe for OpenVINO GPU inference");
+        }
+#endif
         bool device=false,correctnessOnly=false,stress=false,blockingParity=false;
         for(int i=1;i<argc;++i)
         {

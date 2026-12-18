@@ -1,6 +1,8 @@
 #pragma once
+#include "CpuRuntime.h"
+#include "RoomLearning.h"
 #include "FastEnhancerBackend.h"
-#include "NewTcnBackend.h"
+#include <mcrnet/Inference.h>
 #include "SelectableBackend.h"
 #include <DeReverbFastModel.h>
 #include <array>
@@ -11,49 +13,44 @@
 namespace dereverb
 {
 #if DEREVERB_LOCAL_MODEL_SET
-inline constexpr int embeddedModelCount=3;
+inline constexpr int embeddedModelCount=4;
 #else
 inline constexpr int embeddedModelCount=2;
 #endif
 
 #if DEREVERB_LOCAL_MODEL_SET
-struct EmbeddedModel
+inline RoomWeights embeddedRoomWeights()
 {
-    const void* data;
-    std::size_t bytes;
-    const char* name;
-    int hidden;
-    SpectrumLayout layout;
-};
+    using namespace DeReverbFastModel;
+    return { { room_broad_bin, room_broad_binSize }, { room_delay_bin, room_delay_binSize },
+             { room_adaptive_bin, room_adaptive_binSize } };
+}
 
-inline EmbeddedModel embeddedModel(int index)
+inline mcrnet::Model embeddedModel(int index)
 {
     using namespace DeReverbFastModel;
     switch(index)
     {
-        case 0: return {mcrsn_wide_120000_onnx, mcrsn_wide_120000_onnxSize,
-                        "Wide MCRSN 120k", 128, SpectrumLayout::lookaheadMel};
-        case 1: return {tcn_paired_room_int8_onnx, tcn_paired_room_int8_onnxSize,
-                        "Paired-room TCN", 384, SpectrumLayout::plainTcn};
-        case 2: return {mcrsn_compact_110000_onnx, mcrsn_compact_110000_onnxSize,
-                        "Compact MCRSN 110k", 48, SpectrumLayout::mel};
+        case 0: return { RoomModel::wide, { mcrsn_wide_120000_onnx, mcrsn_wide_120000_onnxSize },
+                         "Wide MCRNet 120k" };
+        case 1: return { RoomModel::alternate, { mcrsn_wide_alt_115000_onnx, mcrsn_wide_alt_115000_onnxSize },
+                         "Wide MCRNet 144/256 115k" };
+        case 2: return { RoomModel::fast, { mcrsn_compact_130000_onnx, mcrsn_compact_130000_onnxSize },
+                         "Compact MCRNet 130k" };
+        case 3: return { RoomModel::large, { mcrsn_large_joint_75000_onnx, mcrsn_large_joint_75000_onnxSize },
+                         "Large MCRNet Joint 75k" };
         default: throw std::runtime_error("Unknown embedded model");
     }
 }
 #endif
 
-inline FastEnhancerFactory makeCpuModelFactory(int mode,int threads,SilenceTail tail)
+inline FastEnhancerFactory makeCpuModelFactory(int mode,int threads,SilenceTail tail,
+                                                CpuRuntime runtime=defaultCpuRuntime)
 {
-#if defined(__APPLE__)
-    constexpr bool openvino=false;
-#else
-    constexpr bool openvino=true;
-#endif
 #if DEREVERB_LOCAL_MODEL_SET
-    const auto model=embeddedModel(mode);
-    return makeNewTcnFactory(model.data,model.bytes,openvino,model.name,512,model.hidden,threads,tail,
-                             GpuProvider::none,{},{},model.layout);
+    return mcrnet::makeFactory (embeddedModel (mode), runtime, threads, std::move (tail));
 #else
+    const bool openvino=supportedRuntime(runtime)==CpuRuntime::openVino;
     if(mode==0)
         return makeNewTcnFactory(DeReverbFastModel::tcn_118000_onnx,DeReverbFastModel::tcn_118000_onnxSize,
             openvino,"Model B (Quality), Level-matched TCN118k INT8",512,384,threads,tail,
@@ -81,29 +78,12 @@ inline FastEnhancerFactory makeEmbeddedGpuTcnFactory(int mode,GpuProvider provid
     TcnGpuOptions options={},bool folded=false)
 {
     if(folded || provider==GpuProvider::tensorRT) throw std::runtime_error("No derived GPU graph for these checkpoints");
+#if DEREVERB_LOCAL_MODEL_SET
+    return mcrnet::makeDeviceFactory (embeddedModel (mode), provider, threads, std::move (tail), std::move (options));
+#else
     if(const auto* graph=std::getenv("DEREVERB_GPU_GRAPHS")) options.cudaGraph=std::string(graph)=="1";
     if(const auto* blocking=std::getenv("DEREVERB_CUDA_BLOCKING_WAIT"))
         options.cudaBlockingWait = options.cudaBlockingWait && std::string_view(blocking) != "0";
-#if DEREVERB_LOCAL_MODEL_SET
-    const auto model=embeddedModel(mode);
-    const auto label=std::string(model.name)+" ("+gpuProviderName(provider)+")";
-#if defined(__linux__)
-    if(provider==GpuProvider::cuda && options.cudaBlockingWait && options.residentState &&
-       (model.layout==SpectrumLayout::mel || model.layout==SpectrumLayout::lookaheadMel) &&
-       !std::getenv("DEREVERB_GPU_GRAPHS")) {
-        auto graphOptions=options;
-        graphOptions.cudaGraph=true;
-        try {
-            return makeNewTcnFactory(model.data,model.bytes,false,label.c_str(),512,model.hidden,threads,tail,
-                                     provider,{model.data,model.bytes},graphOptions,model.layout);
-        } catch(const std::exception&) {
-            // Drivers without graph support can still run the eager CUDA path.
-        }
-    }
-#endif
-    return makeNewTcnFactory(model.data,model.bytes,false,label.c_str(),512,model.hidden,threads,tail,
-                             provider,{model.data,model.bytes},std::move(options),model.layout);
-#else
     if(mode!=0 && mode!=1) throw std::runtime_error("GPU toggle applies to Models A and B");
     const bool mel=mode==1;
     const auto layout=mel?SpectrumLayout::mel:SpectrumLayout::plainTcn;
@@ -116,36 +96,25 @@ inline FastEnhancerFactory makeEmbeddedGpuTcnFactory(int mode,GpuProvider provid
 #endif
 }
 
+// The user thread budget applies only to CPU inference (including fallback).
+// Keep GPU sessions on their original host-thread setting.
 inline FastEnhancerFactory makeEmbeddedFastEnhancerFactory(std::function<int()> selection,int threads=0,
-    SilenceTail tail={},std::shared_ptr<GpuController> gpu={})
+    SilenceTail tail={},std::shared_ptr<GpuController> gpu={},CpuRuntime runtime=defaultCpuRuntime)
 {
 #if DEREVERB_LOCAL_MODEL_SET
-    // The processor rebuilds this factory whenever the selected model changes,
-    // allowing each model to report its own delay to the DAW.
-    const auto index=selection();
-    return [factory=makeCpuModelFactory(index,threads,tail),index,gpu,threads,tail] {
-        auto backend=factory();
-        if(gpu && gpu->provider!=GpuProvider::none)
-        {
-            auto deviceFactory=[index,provider=gpu->provider,threads,tail] {
-                return makeEmbeddedGpuTcnFactory(index,provider,threads,tail)();
-            };
-            backend=makeGpuSwitchingBackend(std::move(backend),std::move(deviceFactory),gpu);
-        }
-        return backend;
-    };
+    return mcrnet::makeFactory (embeddedModel (selection()), runtime, threads, std::move (tail), std::move (gpu));
 #else
     std::array<FastEnhancerFactory,2> factories;
-    for(int i=0;i<2;++i) factories[i]=makeCpuModelFactory(i,threads,tail);
-    return [factories=std::move(factories),selection=std::move(selection),gpu,threads,tail] {
+    for(int i=0;i<2;++i) factories[i]=makeCpuModelFactory(i,threads,tail,runtime);
+    return [factories=std::move(factories),selection=std::move(selection),gpu,tail] {
         std::vector<std::unique_ptr<EnhancementBackend>> models;
         for(int i=0;i<2;++i)
         {
             auto backend=factories[static_cast<size_t>(i)]();
             if(gpu && gpu->provider!=GpuProvider::none)
             {
-                auto deviceFactory=[i,provider=gpu->provider,threads,tail] {
-                    return makeEmbeddedGpuTcnFactory(i,provider,threads,tail)();
+                auto deviceFactory=[i,provider=gpu->provider,tail] {
+                    return makeEmbeddedGpuTcnFactory(i,provider,0,tail)();
                 };
                 backend=makeGpuSwitchingBackend(std::move(backend),std::move(deviceFactory),gpu);
             }

@@ -1,0 +1,27 @@
+DeReverb by RusAD
+Copyright concerns
+
+DeReverb includes trained models. The recordings used to train them are
+not included in the plug-in.
+
+If you believe that training these models or distributing DeReverb infringes
+your copyright, please contact me through the channel where I shared the
+plug-in. If you have access to the project's issue tracker, you can also
+open an issue at https://github.com/RusAD32/DeReverb/issues
+
+Please identify the work, include a link if available, and tell me which
+version of DeReverb is involved. Keep personal information and unpublished
+material out of public reports.
+
+I'll review your concern and work with you to resolve it.
+
+
+NUS-48E research acknowledgment
+
+The research behind Models A, B and C used the NUS-48E corpus from
+the National University of Singapore.
+
+Zhiyan Duan, Haotian Fang, Bo Li, Khe Chai Sim and Ye Wang.
+The NUS Sung and Spoken Lyrics Corpus: A Quantitative Comparison of
+Singing and Speech. APSIPA Annual Summit and Conference, 2013.
+https://doi.org/10.1109/APSIPA.2013.6694316

@@ -1,4 +1,4 @@
-#include "NewTcnBackend.h"
+#include "MCRNetBackend.h"
 #include "FastEnhancerModelFactory.h"
 #include "GpuProfiling.h"
 #include <cstdlib>
@@ -30,9 +30,9 @@ using namespace dereverb;
 namespace {
 constexpr int rate=48000,block=256,hop=512;
 #if DEREVERB_LOCAL_MODEL_SET
-constexpr bool hasPairedRoomTcn=true;
+constexpr bool hasFourModels=true;
 #else
-constexpr bool hasPairedRoomTcn=false;
+constexpr bool hasFourModels=false;
 #endif
 double seconds(Clock::duration t){return std::chrono::duration<double>(t).count();}
 double cpuSeconds(){
@@ -51,11 +51,9 @@ struct Model {
  explicit Model(char value):label(value){}
  FastEnhancerFactory factory(bool ov,GpuProvider gpu=GpuProvider::none,TcnGpuOptions options={},bool folded=false)const{
 #if DEREVERB_LOCAL_MODEL_SET
-  const auto index=label=='A'?2:label=='C'?1:0;
+  const auto index=label=='A'?2:label=='C'?1:label=='D'?3:0;
   if(gpu!=GpuProvider::none)return makeEmbeddedGpuTcnFactory(index,gpu,1,{},std::move(options),folded);
-  const auto model=embeddedModel(index);
-  return makeNewTcnFactory(model.data,model.bytes,ov,model.name,512,model.hidden,1,{},
-                           GpuProvider::none,{},{},model.layout);
+  return makeCpuModelFactory(index,1,{},ov?CpuRuntime::openVino:CpuRuntime::onnxRuntime);
 #else
   const bool mel=label=='A';
   if(gpu!=GpuProvider::none)return makeEmbeddedGpuTcnFactory(mel?1:0,gpu,1,{},std::move(options),folded);
@@ -161,9 +159,9 @@ void paced(char label,const std::string& device,int count,bool stereo,int repeat
 }
 int main(int argc,char**argv){try{
  std::cout<<std::setprecision(9);
- if(argc<5)throw std::runtime_error("Usage: benchmark micro A|B|C openvino|ort|cuda|tensorrt|tensorrt_graph|coreml repeat OR paced A|B|C provider instances stereo(0|1) repeat seconds");
+ if(argc<5)throw std::runtime_error("Usage: benchmark micro A|B|C|D openvino|ort|cuda|tensorrt|tensorrt_graph|coreml repeat OR paced A|B|C|D provider instances stereo(0|1) repeat seconds");
  const std::string label=argv[2],kind=argv[1],device=argv[3];
- if(label!="A" && label!="B" && !(hasPairedRoomTcn && label=="C"))
+ if(label!="A" && label!="B" && !(hasFourModels && (label=="C" || label=="D")))
   throw std::runtime_error("Unknown benchmark model");
  if(kind=="micro")micro(label.front(),device,std::stoi(argv[4]));
  else if(kind=="paced" && argc==8)paced(label.front(),device,std::stoi(argv[4]),std::stoi(argv[5])!=0,std::stoi(argv[6]),std::stod(argv[7]));

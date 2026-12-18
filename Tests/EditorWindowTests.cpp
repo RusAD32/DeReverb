@@ -76,10 +76,10 @@ int main (int argc, char** argv)
                 const auto paintsBefore = probe.paintCount;
                 probe.changed = true;
                 probe.repaint();
-                for (auto* child : editor->getChildren())
+                for (auto* child : editor->getChildComponent (0)->getChildren())
                 {
                     if (auto* slider = dynamic_cast<juce::Slider*> (child))
-                        if (slider->getName() == "Clean")
+                        if (slider->getName() == "Clean Voice")
                             slider->setValue (-12.0, juce::sendNotificationSync);
                 }
                 pumpMessages (500);

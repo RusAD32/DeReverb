@@ -1,3 +1,4 @@
+#include "DpdfNetBackend.h"
 #include "HostRateEngine.h"
 #if !DEREVERB_FASTENHANCER_PROTOTYPE
 #include <DeReverbModel.h>
@@ -35,13 +36,13 @@ int main (int argc, char** argv)
 {
     try
     {
-        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=110|120|5, or 95|118|12 on GPU Test] [clean-gain=1] [reverb-gain=0] [force-independent=0] [threads=build-default] [float-output=0] [provider=cpu|cuda_legacy|cuda|cuda_folded|tensorrt|coreml|coreml_legacy]");
+        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=130|120|115|75, or 95|118|12 on GPU Test] [clean-gain=1] [reverb-gain=0] [force-independent=0] [threads=build-default] [float-output=0] [provider=cpu|cuda_legacy|cuda|cuda_folded|tensorrt|coreml|coreml_legacy]");
         const auto blockSize = argc > 3 ? std::stoi (argv[3]) : 257;
         const bool realtime = argc > 4 && std::stoi (argv[4]) != 0;
         const float strength = argc > 5 ? std::stof (argv[5]) : 1.0f;
         const int variant = argc > 6 ? std::stoi (argv[6]) :
 #if DEREVERB_LOCAL_MODEL_SET
-            110;
+            120;
 #elif DEREVERB_FASTENHANCER_PROTOTYPE
             95;
 #elif DEREVERB_UVR_PROTOTYPE
@@ -59,7 +60,7 @@ int main (int argc, char** argv)
             throw std::runtime_error ("Stem gains must be finite and non-negative");
 #if DEREVERB_FASTENHANCER_PROTOTYPE
 #if DEREVERB_LOCAL_MODEL_SET
-        const auto modelMode=variant==110 ? 2 : variant==120 ? 0 : variant==5 ? 1 : -1;
+        const auto modelMode=variant==130 ? 2 : variant==120 ? 0 : variant==115 ? 1 : variant==75 ? 3 : -1;
 #else
         const auto modelMode=variant==95 || variant==130 ? 1 : variant==118 ? 0 :
                              -1;

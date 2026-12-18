@@ -1,20 +1,26 @@
 # Opt-in GPU inference
 
-The current Model A and Model B build can run neural inference through an optional
-GPU provider. CPU remains the default. GPU selection is local to an instance and
-is deliberately not an automatable parameter or saved project setting: reopening
-a project never starts GPU inference without another click.
+The [current four-model build](validation/mcrsn-20261217/README.md) supports
+GPU inference on all four MCRNet models. The room estimator runs on the CPU.
+See the [current VST3 render and playback timings](validation/gpu-history-20261217/README.md)
+for all four models. The historical benchmarks below refer to earlier model sets.
+CPU is the factory default. The GPU button applies to one instance.
+[Save settings](README.md#cpu-runtime-and-saved-defaults) can also make it
+the local default on this computer. This preference applies when creating
+instances, including during project load. Projects and automation cannot
+enable GPU processing on a different machine. The CPU runtime selector sets
+the implementation used during warm-up and fallback, independently of the GPU provider.
 
 At plugin construction, DeReverb enumerates runtime providers and hardware. CUDA
 checks driver device enumeration without creating a CUDA context or allocating
 model memory; DirectML checks hardware DXGI adapters; OpenVINO enumerates GPU
 devices. On macOS, CoreML provider availability is checked. Discovery submits no
-inference work. Availability is preliminary: actual graph/driver support is
-validated only after the user clicks **GPU**. No runtime downloads occur.
+inference work. The plug-in validates graph and driver support when GPU
+processing is requested by the button or a saved local preference. No runtime downloads occur.
 
-The GPU control appears beside the model selector when discovery finds a
+The GPU control appears under **Settings** in either view when discovery finds a
 candidate. **Loading** means CPU processing continues while a background thread
-compiles and warms both GPU models and constructs independent channel states.
+compiles and warms the selected model and constructs independent channel states.
 Hover over the control for status/errors. Click again to return to CPU. On an
 initialization or inference exception, CPU processing continues and the control
 shows **GPU retry**. Unrecoverable driver/device loss may require reloading the
@@ -31,10 +37,20 @@ plugin; a driver call that hangs cannot be recovered by C++ exception handling.
 | Windows or Linux / Intel | Native OpenVINO GPU | OpenVINO GPU plugin and Intel GPU driver (OpenCL/Level Zero as required by the SDK) |
 | macOS / Apple-supported GPUs | ONNX Runtime CoreML | CoreML-enabled ORT and OS support for MLProgram; CoreML is configured for CPUAndGPU and controls actual hardware scheduling |
 
-A TensorRT-enabled build prefers TensorRT on NVIDIA, then CUDA. Otherwise discovery prefers CUDA, then DirectML on Windows, MIGraphX on Linux, and native
-OpenVINO GPU if present. macOS uses CoreML. There is currently no device picker:
-CUDA/MIGraphX/DirectML use device 0, and OpenVINO uses its default GPU. TensorRT initialization tries graph replay, plain TensorRT, then CUDA. If these
-fail, CPU remains active. Other providers return directly to CPU on failure.
+Discovery prefers CUDA, then DirectML on Windows, MIGraphX on Linux, and native
+OpenVINO GPU if present. Under Wine, DeReverb skips the OpenVINO GPU provider
+because Wine can enumerate a device and then abort the host in an unimplemented
+OpenCL call. OpenVINO CPU remains available. Native Windows and Linux retain
+OpenVINO GPU detection. macOS uses CoreML. CUDA, MIGraphX and DirectML use
+device 0. OpenVINO uses its default GPU. The four MCRNet checkpoints use
+native execution providers. The older TensorRT and prepared CoreML files
+belong to earlier checkpoints and are incompatible with this model set.
+
+On Linux, CUDA tries graph replay first, then regular CUDA if graph setup
+fails. On Windows, the [NVIDIA build](windows-build.md) uses regular CUDA
+by default. Set `DEREVERB_GPU_GRAPHS=0` or `1` before launching a test host
+to explicitly select regular CUDA or graph replay. Forcing a mode disables
+the automatic retry with regular CUDA. Provider failure falls back to CPU.
 
 The existing dependency download scripts install CPU ORT on Windows/Linux.
 **Those builds cannot expose CUDA/DirectML/MIGraphX just by installing a driver.**
@@ -64,8 +80,8 @@ ctest --test-dir build-gpu -C Release --output-on-failure
 
 Packaging copies ORT provider `.so` libraries alongside the Linux plugin and all
 ORT SDK DLLs alongside the Windows plugin. It also includes an available native
-OpenVINO GPU plugin. TensorRT is an optional separate runtime (see below). CUDA/cuDNN, ROCm, and GPU drivers are system prerequisites;
-this build does not download or redistribute those vendor dependencies. Check
+OpenVINO GPU plugin. CUDA/cuDNN, ROCm and GPU drivers are system prerequisites.
+The default packaging omits those vendor dependencies. Check
 vendor redistribution licenses before shipping additional DLLs/libraries.
 
 ## Switching, state, and multiple instances
@@ -73,27 +89,64 @@ vendor redistribution licenses before shipping additional DLLs/libraries.
 GPU session/compiled-model initialization and warmup run on a loader thread.
 The loader thread itself is not started until GPU is explicitly requested.
 Neither the host audio callback nor inference worker compiles a model. The
-inference worker takes ownership of fully initialized channel state via atomic
-publication, copies the full CPU stream state, and crossfades for 100 ms. Timing,
-reported latency, resampling grid, and selected model remain unchanged. CPU
-computes alongside GPU only during the crossfade. FFT, overlap-add, resampling,
-and host buffering continue on CPU.
+processing thread takes ownership of fully initialized channel state via atomic
+publication and transfers the CPU stream state. A midstream switch crossfades
+for 100 ms. When the device is ready on the first hop after startup or reset
+and that entire transition would be silent, inference starts directly on the
+GPU. Timing, reported latency, resampling grid and model selection stay the same.
+FFT, overlap-add, resampling and host buffering continue on CPU.
 
-Before each GPU hop, the wrapper copies the stream state into a CPU checkpoint.
-If GPU execution throws or produces a nonfinite result, CPU can compute the same
-hop from that checkpoint. This avoids resetting recurrent history or passing dry
-audio during recovery. It cannot undo a host deadline already missed by a slow
-GPU call. The existing overload indicator and Safe mode still apply.
+The CPU must be able to retry the same audio if GPU execution fails.
 
-A process-local weak cache shares each immutable embedded model's NVIDIA,
-DirectML, MIGraphX or OpenVINO GPU session/compiled model across channels and
-instances. CoreML uses private prediction sessions, as described below. CUDA Run calls share the session but use independent execution contexts on each
+- A, B and C keep the active input state readable on the host. A device
+  exception or nonfinite estimate is detected before committing the new
+  frame. In steady operation the CPU imports that state only for a handoff
+  or a retry. During a crossfade both engines process the signal.
+- D keeps a rolling CPU backup. When both histories share the same prefix,
+  only the latest row of each delay line and the current recurrent state
+  need copying. An unrelated history still receives a full snapshot.
+- On the default Linux CUDA graph path, B and C transfer only new rows of
+  the preview queues back to the host. Switching streams reconstructs
+  chronological queue order. D reads and writes its delay lines directly
+  through the pinned transfer buffers. The buffers are protected by the
+  shared session lock and each stream owns its own history.
+
+Recovery preserves the delay and recurrent history. A late device call may
+still miss an audio deadline. The overload indicator and Safe mode still apply.
+
+### Sync playback at small block sizes
+
+The host already supplies a full 512-sample hop before it needs the first
+sample of that hop's output. When the hop ends on the last sample of a
+realtime block, the plug-in can give the copied input to the idle device
+loader. The next callback waits for completion before using the result.
+Teardown waits too. This uses the existing thread, retains no host pointers
+and adds no buffering or fallback to dry audio.
+
+If the device is unavailable or still loading, or if the same callback needs
+the result, the plug-in processes the hop inline. Offline renders stay
+inline. Async mode retains its own worker, extra buffer and deadline policy.
+The host's callback meter can include GPU waits. It can also exclude CPU
+work performed on another thread. Check both wall time and process CPU time
+when comparing devices.
+
+Graph replay uses fixed input and output addresses and a dedicated
+submission thread. Each plug-in instance owns its graph sessions. By
+default on Linux, Maximum shares one session between its sequential
+left and right channels. Each channel retains its own recurrent state,
+delay lines and room profile. Identical channels can run just one inference.
+Fast and the two Quality models keep separate sessions per channel.
+See the [multi-instance checks](validation/gpu-multi-20261218/README.md)
+for memory, playback timing and isolation tests.
+
+A process-local weak cache shares the compiled model for regular CUDA,
+DirectML, MIGraphX and OpenVINO GPU. CoreML normally uses private prediction
+sessions. Regular CUDA calls use independent execution contexts on each
 worker thread. `DEREVERB_CUDA_CONCURRENT_RUNS=OFF` restores the conservative
 serialized path for troubleshooting. DirectML and the other ORT GPU providers
 retain serialization, except CoreML, whose native prediction calls are already
-protected inside ORT. DirectML requires serialization. Channel caches, FFT/OLA buffers and
-transport state remain independent; dual-mono state copying remains supported.
-This is session/weight reuse, not cross-instance batching. Separate DAW plugin
+protected inside ORT. Channel caches, FFT/OLA buffers and transport state
+remain independent. Each track submits its own audio. Separate DAW plug-in
 sandbox processes cannot share this cache.
 
 Disabling GPU retains the initialized device state for quick subsequent toggles.
@@ -140,7 +193,7 @@ To exercise real hardware, run the executable with `--device` (on Windows under
 ./build-gpu/DeReverbGpuTests --correctness
 ```
 
-It loads both embedded models, confirms graph placement and successful execution, transfers CPU state,
+It loads the embedded models, confirms graph placement and successful execution, transfers CPU state,
 checks finite output and relative RMS error below 5% on a synthetic sine input,
 and reports full frontend/FFT/OLA mono processing time. This is a smoke test,
 not listening validation or a representative speech quality/performance study.

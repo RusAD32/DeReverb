@@ -1,0 +1,228 @@
+DeReverb · Terms for Models A, B, C and D
+
+You must comply with Section 2 of the Langswap Dialogs OpenRAIL license
+when using these models or their outputs. The license includes outputs
+in its definition of derivatives. If you distribute a covered derivative,
+give every recipient the complete license, including Section 2, and
+require them to follow Section 2. Select OpenRAIL terms in the plug-in
+or read LangswapOpenRAIL.md for the full license.
+
+Some sources have noncommercial, research-only or ShareAlike terms.
+These credits describe the source licenses. They do not establish a
+single license for the models, grant commercial clearance, or authorize
+redistribution of a source dataset. No endorsement by the source authors
+is implied. For copyright concerns, see the contact notice in Licenses.
+
+How the material was used
+
+These notices cover the embedded Compact MCRNet (Model A), two Wide MCRNet
+layouts (Models B and C), Large Joint MCRNet (Model D) and the three room
+estimators from RusAD. The project uses the
+models for noncommercial research. No training recordings, lyrics, scripts
+or room recordings are included in DeReverb.
+
+RusAD selected subsets of voice recordings and room impulse responses.
+Depending on the source, preparation included channel selection, conversion
+to mono at 48 kHz, trimming or joining passages, DC removal, gain changes
+and cropping. We convolved voices with measured or simulated responses,
+varied the room contribution and trained against aligned dry or short
+early-response targets. The credits below identify the source material
+before these changes.
+
+Voice recordings
+
+Langswap Dialogs
+Ilya Shigabeev and Ilya Latyshev (Langswap). OpenRAIL.
+Dialogs: a studio-quality expressive conversational Russian speech corpus
+for dialog assistants, 2026. https://arxiv.org/abs/2607.14310
+https://doi.org/10.57967/hf/9194
+Dataset revision a74ff44d8d27ca3d21098ea3ed4d31a32923fbdd
+https://huggingface.co/datasets/langswap/dialogs-ru-emotional-conversations
+
+NUS-48E
+Sound and Music Computing Laboratory, National University of Singapore.
+The corpus README specifies research use only.
+Zhiyan Duan, Haotian Fang, Bo Li, Khe Chai Sim and Ye Wang.
+The NUS Sung and Spoken Lyrics Corpus: A Quantitative Comparison of
+Singing and Speech. APSIPA Annual Summit and Conference, 2013.
+https://doi.org/10.1109/APSIPA.2013.6694316
+
+JSUT, version 1.1
+Ryosuke Sonobe, Shinnosuke Takamichi and Hiroshi Saruwatari.
+JSUT corpus: free large-scale Japanese speech corpus for end-to-end
+speech synthesis, 2017. https://arxiv.org/abs/1711.00354
+We used audio. Its terms permit academic research, noncommercial research
+and personal use. Redistribution of the recordings is restricted. Contact
+the authors about commercial use. The text has separate terms.
+https://sites.google.com/site/shinnosuketakamichi/publication/jsut
+
+EARS · CC BY-NC 4.0
+Julius Richter, Yi-Chiao Wu, Steven Krenn, Simon Welker, Bunlong Lay,
+Shinji Watanabe, Alexander Richard and Timo Gerkmann. EARS: An Anechoic
+Fullband Speech Dataset Benchmarked for Speech Enhancement and
+Dereverberation. Interspeech 2024. https://arxiv.org/abs/2406.06185
+https://github.com/facebookresearch/ears_dataset
+
+Expresso · CC BY-NC 4.0
+Tu Anh Nguyen, Wei-Ning Hsu, Antony D'Avirro, Bowen Shi, Itai Gat,
+Maryam Fazel-Zarani, Tal Remez, Jade Copet, Gabriel Synnaeve, Michael
+Hassid, Felix Kreuk, Yossi Adi and Emmanuel Dupoux. EXPRESSO: A Benchmark
+and Analysis of Discrete Expressive Speech Resynthesis, 2023.
+https://arxiv.org/abs/2308.05725
+https://speechbot.github.io/expresso/
+
+Children's Song Dataset, CSD 1.1 · CC BY-NC-SA 4.0
+Soonbeom Choi, Wonil Kim, Saebyul Park, Sangeon Yong and Juhan Nam.
+Children’s Song Dataset for Singing Voice Research. ISMIR 2020.
+The authors prohibit commercial use of CSD and defamation of the original
+singer when sharing results. Please respect the singer.
+https://doi.org/10.5281/zenodo.4916302
+
+BibleTTS · CC BY-SA 4.0
+Josh Meyer, David Adelani, Edresson Casanova, Alp Öktem, Daniel Whitenack,
+Julian Weber, Salomon Kabongo Kabenamualu, Elizabeth Salesky, Iroro Orife,
+Colin Leong, Perez Ogayo, Chris Chinenye Emezue, Jonathan Mukiibi, Salomey
+Osei, Apelete Agbolo, Victor Akinode, Bernard Opoku, Olanrewaju Samuel,
+Jesujoba Alabi and Shamsuddeen Hassan Muhammad. BibleTTS: a large,
+high-fidelity, multilingual, and uniquely African speech corpus.
+Interspeech 2022. https://arxiv.org/abs/2207.03546
+BibleTTS is derived from recordings by Biblica's Open.Bible project,
+aligned, cleaned and filtered by the BibleTTS authors. The training subset
+includes Akuapem Twi, Asante Twi, Ewe, Hausa, Lingala and Yoruba.
+https://www.openslr.org/129/
+https://open.bible/
+
+JVNV · CC BY-SA 4.0
+Detai Xin, Junfeng Jiang, Shinnosuke Takamichi, Yuki Saito, Akiko Aizawa
+and Hiroshi Saruwatari. JVNV: A Corpus of Japanese Emotional Speech with
+Verbal Content and Nonverbal Expressions, 2023.
+https://arxiv.org/abs/2310.06072
+https://sites.google.com/site/shinnosuketakamichi/research-topics/jvnv_corpus
+
+JNV · CC BY-SA 4.0
+Detai Xin, Shinnosuke Takamichi and Hiroshi Saruwatari. JNV corpus:
+A corpus of Japanese nonverbal vocalizations with diverse phrases and
+emotions. Speech Communication 156, 103004, 2024.
+https://sites.google.com/site/shinnosuketakamichi/research-topics/jnv_corpus
+
+Talrómur RAW 24.01 · CC BY 4.0
+Þorsteinn Daði Gunnarsson, Gunnar Thor Örnólfsson, Atli Þór Sigurgeirsson,
+Ragnheiður Þórhallsdóttir, Eydís Huld Magnúsdóttir and Jón Guðnason.
+Reykjavík University. Raw recordings from the Talrómur collection.
+https://repository.clarin.is/repository/xmlui/handle/20.500.12537/322
+
+Talrómur 2 22.10 · CC BY 4.0
+Þorsteinn Daði Gunnarsson, Gunnar Thor Örnólfsson, Ragnheiður Þórhallsdóttir,
+Atli Þór Sigurgeirsson and Jón Guðnason. Reykjavík University and the
+Icelandic National Broadcasting Service.
+https://repository.clarin.is/repository/xmlui/handle/20.500.12537/298
+
+CSTR VCTK 0.92 · CC BY 4.0
+Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald. CSTR VCTK Corpus:
+English Multi-speaker Corpus for CSTR Voice Cloning Toolkit.
+© 2019 Centre for Speech Technology Research, University of Edinburgh.
+https://doi.org/10.7488/ds/2645
+
+Hi-Fi Multi-Speaker English TTS Dataset · CC BY 4.0
+Evelina Bakhturina, Vitaly Lavrukhin, Boris Ginsburg and Yang Zhang.
+Hi-Fi Multi-Speaker English TTS Dataset, 2021. NVIDIA Corporation.
+See HiFiTTS.txt. https://arxiv.org/abs/2104.01497
+https://www.openslr.org/109/
+
+Arabic Speech Corpus · CC BY 4.0
+© Nawar Halabi. Recorded as part of research at the University of
+Southampton. https://en.arabicspeechcorpus.com/
+
+VocalSet · CC BY 4.0
+Julia Wilkins, Prem Seetharaman, Alison Wahl and Bryan Pardo.
+VocalSet: A Singing Voice Dataset. ISMIR 2018.
+https://doi.org/10.5281/zenodo.1442513
+
+RusAD voice recordings
+Private Russian voice performances supplied by RusAD for training.
+No rights to scripts, characters or other underlying works are granted.
+
+Room impulse responses
+
+SurrRoom 1.0 · CC BY-NC 4.0
+C. Cieciura, M. Volino and P. J. B. Jackson. SurrRoom 1.0 Dataset: Spatial
+Room Capture with Controlled Acoustic and Optical Measurements.
+154th Audio Engineering Society Convention, AES, 2023.
+Publisher's identifier 10:15126=surreydata:900689.
+https://cvssp.org/data/SurrRoom1_0/
+
+Aachen Impulse Response Database 1.4 · MIT
+© 2011 RWTH Aachen University, Institute of Communication Systems and
+Data Processing. Marco Jeub, Magnus Schäfer and Peter Vary.
+See AachenAIR.txt for the original notice.
+https://www.iks.rwth-aachen.de/en/research/tools-downloads/databases/aachen-impulse-response-database/
+
+BRUDEX · MIT
+© 2023 Daniel Fejgin, Wiebke Middelberg, Simon Doclo, University of
+Oldenburg. BRUDEX Database: Binaural Room Impulse Responses with Uniformly
+Distributed External Microphones. ITG Conference on Speech Communication,
+2023. See BRUDEX.txt for the original notice.
+https://doi.org/10.5281/zenodo.8340195
+
+Motus · CC BY 4.0
+Georg Götz, Sebastian J. Schlecht and Ville Pulkki, Aalto University.
+Motus: A dataset of higher-order Ambisonic room impulse responses and
+3D models measured in a room with varying furniture.
+https://doi.org/10.5281/zenodo.4923187
+
+OpenAIR · Audio Lab, University of York
+Damian Murphy and Simon Shelley. OpenAIR: An Interactive Auralization Web
+Resource and Database. Audio Engineering Society Convention, 2010.
+The training catalog records CC BY 4.0. York confirms that license for
+the Hoffmann Lime Kiln example. We could not independently verify every
+venue's terms. The following ten locations are in the prepared pool.
+The responses actually sampled vary by training run.
+https://sites.google.com/york.ac.uk/music-technology-masterclass/home/1-acoustics
+
+Theatre@41, York. Michael Jordan, George McMillan and Nathaniel Dee.
+https://webfiles.york.ac.uk/OPENAIR/IRs/Theatre41/
+Hoffmann Lime Kiln, Langcliffe
+https://webfiles.york.ac.uk/OPENAIR/IRs/hoffmann-lime-kiln-langcliffeuk/
+Arthur Sykes Rymer Auditorium, University of York
+https://webfiles.york.ac.uk/OPENAIR/IRs/arthur-sykes-rymer-auditorium-university-york/
+Central Hall, University of York. Alexander Vilkaitis, Ilias Antonopoulos,
+Joska De Langen and Xuan Liu.
+https://webfiles.york.ac.uk/OPENAIR/IRs/central-hall-university-york/
+Jack Lyons Concert Hall, University of York
+https://webfiles.york.ac.uk/OPENAIR/IRs/jack-lyons-concert-hall-university-york/
+Ron Cooke Hub, University of York
+https://webfiles.york.ac.uk/OPENAIR/IRs/ron-cooke-hub-university-york/
+Terry's Typing Room, York
+https://webfiles.york.ac.uk/OPENAIR/IRs/terrys-typing-room/
+Usina del Arte Symphony Hall
+https://webfiles.york.ac.uk/OPENAIR/IRs/usina-del-arte-symphony-hall/
+York Guildhall Council Chamber
+https://webfiles.york.ac.uk/OPENAIR/IRs/york-guildhall-council-chamber/
+Genesis 6 Studio live room, drum set
+https://webfiles.york.ac.uk/OPENAIR/IRs/genesis-6-studio-live-room-drum-set/
+
+Simulated rooms
+RusAD generated numerical responses for speech and singing. The catalog
+records these responses as CC0 1.0. The RIR Generator software is MIT
+licensed. © 2020–2025 Nils Werner and Emanuël Habets. See RIRGenerator.txt.
+https://github.com/audiolabs/rir-generator
+
+License texts
+
+The original terms include their warranty disclaimers and liability
+limitations. See the accompanying files or the following official links.
+
+LangswapOpenRAIL.md
+https://huggingface.co/datasets/langswap/dialogs-ru-emotional-conversations/blob/a74ff44d8d27ca3d21098ea3ed4d31a32923fbdd/LICENSE.md
+
+Creative Commons Attribution 4.0 International · CCBY40.txt
+https://creativecommons.org/licenses/by/4.0/
+Creative Commons Attribution-NonCommercial 4.0 International · CCBYNC40.txt
+https://creativecommons.org/licenses/by-nc/4.0/
+Creative Commons Attribution-ShareAlike 4.0 International · CCBYSA40.txt
+https://creativecommons.org/licenses/by-sa/4.0/
+Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+CCBYNCSA40.txt
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+Creative Commons CC0 1.0 Universal · CC0.txt
+https://creativecommons.org/publicdomain/zero/1.0/

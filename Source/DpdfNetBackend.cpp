@@ -1,3 +1,4 @@
+#include "DpdfNetBackend.h"
 #include "EnhancementBackend.h"
 
 #include "OnnxRuntime.h"
@@ -194,7 +195,6 @@ private:
 };
 }
 
-int defaultInferenceThreads() noexcept { return DEREVERB_INFERENCE_THREADS; }
 
 std::unique_ptr<EnhancementBackend> makeDpdfNet (const void* model, std::size_t bytes, int variant, int threads)
 {

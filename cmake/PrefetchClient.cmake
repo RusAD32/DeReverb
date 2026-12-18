@@ -14,6 +14,29 @@ foreach(prefix data newSetup)
     string(REPLACE "${old}" "${prefix}.processMode != Vst::kRealtime"
         dereverb_client_code "${dereverb_client_code}")
 endforeach()
+# Preserve the offsets of Room Change automation, including multiple edges
+# inside a block. All parameters still take JUCE's normal final-value path.
+set(room_hook "if (auto* param = comPluginInstance->getParamForVSTParamID (vstParamID))
+                        setValueAndNotifyIfChanged (*param, (float) change->value);")
+string(FIND "${dereverb_client_code}" "${room_hook}" match)
+if(match EQUAL -1)
+    message(FATAL_ERROR "JUCE parameter handling changed; review Room Change automation")
+endif()
+set(room_callback [=[if (auto* param = comPluginInstance->getParamForVSTParamID (vstParamID))
+                    {
+                        if (auto* room = dynamic_cast<::dereverb::RoomChangeParameter*> (param))
+                        {
+                            room->count = 0;
+                            for (Steinberg::int32 point = 0; point < numPoints; ++point)
+                                if (const auto edge = getPointFromQueue (paramQueue, point))
+                                    room->push (edge->offsetSamples, static_cast<float> (edge->value));
+                        }
+                        setValueAndNotifyIfChanged (*param, (float) change->value);
+                    }]=])
+string(REPLACE "${room_hook}" "${room_callback}" dereverb_client_code "${dereverb_client_code}")
+string(REPLACE "#include <juce_audio_processors_headless/format_types/juce_LegacyAudioParameter.h>"
+    "#include <juce_audio_processors_headless/format_types/juce_LegacyAudioParameter.h>\n#include \"${CMAKE_CURRENT_SOURCE_DIR}/Source/RoomChangeParameter.h\""
+    dereverb_client_code "${dereverb_client_code}")
 set(dereverb_generated_client "${CMAKE_CURRENT_BINARY_DIR}/DeReverbVST3Client.cpp")
 set(existing "")
 if(EXISTS "${dereverb_generated_client}")

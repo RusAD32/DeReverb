@@ -1,5 +1,47 @@
 # Third-party notices
 
+For copyright concerns about DeReverb or its training data, see the
+[contact notice](Licenses/Copyright-Contact.txt).
+
+## Embedded models and training data
+
+The current build uses RusAD's Compact MCRNet 130k, Wide MCRNet 120k,
+alternate Wide MCRNet 115k, Large Joint MCRNet 75k and three room estimators.
+The [training credits](Licenses/TrainingData/TrainingData.txt)
+identify the voice recordings, room responses, authors, preparation steps
+and source terms. [License texts](Licenses/TrainingData/) accompany the credits.
+The software licenses below apply to their respective components.
+
+**You must comply with [Section 2 of the Langswap Dialogs OpenRAIL license](Licenses/TrainingData/LangswapOpenRAIL.md#2-use-restrictions-attachment-a)
+when using these models or their outputs.** Section 3 requires anyone distributing
+a covered derivative to supply the complete license to every recipient and
+require them to comply with Section 2. Keep the full text with any such copy.
+
+### Release considerations
+
+The project used these sources for noncommercial research. NUS-48E specifies
+research use only. [JSUT](https://sites.google.com/site/shinnosuketakamichi/publication/jsut)
+has separate terms for its recordings. Permission to release trained weights
+for general plug-in use remains unconfirmed for both. Check the noncommercial
+and ShareAlike conditions identified in the credits, including rights in the
+underlying performances, and verify the individual OpenAIR venue terms before
+public distribution. The notices do not provide that clearance.
+
+## NUS-48E research acknowledgment
+
+The research behind Models A, B, C and D used sung and spoken recordings
+from NUS-48E, developed at the Sound and Music Computing Laboratory,
+National University of Singapore.
+
+Zhiyan Duan, Haotian Fang, Bo Li, Khe Chai Sim and Ye Wang.
+[The NUS Sung and Spoken Lyrics Corpus: A Quantitative Comparison of Singing and Speech](https://doi.org/10.1109/APSIPA.2013.6694316).
+APSIPA Annual Summit and Conference, 2013.
+
+## VST 3 SDK
+
+Copyright © 2025 Steinberg Media Technologies GmbH.
+The [MIT license](Licenses/VST3-MIT.txt) accompanies the SDK notices.
+
 ## FastEnhancer (0.8 comparison build)
 
 Copyright (c) 2025 AHN Sung Hwan. MIT license.
@@ -8,12 +50,9 @@ Copyright (c) 2025 AHN Sung Hwan. MIT license.
 Source revision: `85d98a689a85b956dec384f258b075859ca50263`.
 Full license: `Licenses/FastEnhancer-MIT.txt`.
 The native C++ frontend adapts the author's periodic Hann STFT/ISTFT and
-explicit recurrent-cache inference contract. The current build embeds Fresh Small step 64000, with dynamic INT8 matrix weights
-and FP32 signal/state. Export SHA256 values are in `Models/fastenhancer_int8_manifest.json`.
-The other current model is the project's original causal TCN, trained to step 96000;
-its provenance is in `Models/tcn_manifest.json`. Model training-data licenses remain
-separate from the architecture's MIT license; this is a local comparison build.
-No training or evaluation audio is bundled.
+explicit recurrent-cache inference contract. The 0.8 comparison used Fresh
+Small step 64000 and an earlier causal TCN at step 96000. The current
+four-model build embeds neither of those checkpoints.
 
 ## DPDFNet
 
@@ -21,7 +60,7 @@ DPDFNet by Daniel Rika, Nino Sapir and Ido Gus / Ceva Inc.
 <https://github.com/ceva-ip/DPDFNet>
 <https://huggingface.co/Ceva-IP/DPDFNet>
 
-The historical `dpdfnet2_48khz_hr.onnx` and `dpdfnet8_48khz_hr.onnx` checkpoints are published under Apache-2.0. They are not embedded in the current Fresh Small / TCN build.
+The historical `dpdfnet2_48khz_hr.onnx` and `dpdfnet8_48khz_hr.onnx` checkpoints are published under Apache-2.0. They are not embedded in the current build.
 The native backend and independent validation script adapt the upstream
 normalization-state initialization, Vorbis window, and streaming STFT/ISTFT
 procedure. The native implementation adds left startup padding and explicit
@@ -37,9 +76,9 @@ Full license: `Licenses/DPDFNet-APACHE-2.0.txt`.
 Copyright Microsoft Corporation. MIT license.
 <https://github.com/microsoft/onnxruntime>
 
-The CPU runtime is distributed unmodified inside the macOS bundle, with
+The runtime is distributed with
 `ONNXRuntime-MIT.txt` and `ONNXRuntime-ThirdPartyNotices.txt` copied from its
-official release. No CUDA, Core ML or DirectML provider is enabled.
+official release. Optional GPU providers vary by build and platform.
 
 ## KissFFT
 
@@ -54,8 +93,7 @@ Copyright Raw Material Software Limited / its licensors.
 <https://github.com/juce-framework/JUCE>
 
 This prototype uses the workspace's JUCE 8.0.12. JUCE is available under AGPLv3
-or commercial terms; consult the supplied JUCE license. This project does not
-grant rights to relicense JUCE under the model's Apache-2.0 license.
+or commercial terms. See [the supplied JUCE license](Licenses/JUCE-LICENSE.md).
 
 Modified JUCE component (2026-10-23): `cmake/PrefetchClient.cmake` generates a
 local copy of the VST3 client with kPrefetch mapped to non-realtime processing
@@ -111,11 +149,9 @@ Its checkpoint hash maps to the primary stem **Dry**, with nout=32/nout_lstm=128
 OpenVINO 2026.4.1, copyright Intel Corporation and contributors, Apache-2.0.
 <https://github.com/openvinotoolkit/openvino>
 
-The native CPU runtime, ONNX/IR frontends and their native threading dependencies
-are bundled unmodified. No OpenVINO Python modules, telemetry package, GPU, NPU
-or AUTO plugins are distributed with the plugin. OpenVINO runs only the neural
-mask graph in FP32; host conversion and waveform DSP retain the existing paths.
-On macOS, upstream library signatures are preserved when signing the outer bundle.
+Linux and Windows builds include the native OpenVINO runtime, frontend
+and threading libraries. The CPU path uses FP32 for all four models.
+Some builds also include the GPU plugin.
 
 Pinned official PyPI wheel SHA256 values are in `scripts/fetch_openvino.py`.
 The wheel supplies the C++ headers, CMake targets and native libraries; its
