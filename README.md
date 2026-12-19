@@ -436,6 +436,31 @@ The checked-in CMake version remains 0.9.0. Training data, checkpoints, local
 listening renders and binary build archives are not required to build the plugin.
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [Licenses](Licenses).
 
+## GitHub release builds
+
+The **Release VST3 binaries** workflow runs on creation of a tag (any name)
+and on publication of a GitHub release, including a prerelease. Branch pushes,
+pull requests, tag updates and deletions do not build binaries. Tag creation
+and release publication are separate events, so doing both can produce two runs.
+The workflow uses GitHub-hosted runners and keeps the packaged plug-ins and
+validation logs under **Actions → Release VST3 binaries → Artifacts** for 30 days.
+It does not create releases or change release assets.
+
+The build matrix packages Windows x64, Linux x64 and macOS arm64. These are
+the standard ONNX Runtime builds with OpenVINO on Windows and Linux. They
+exclude the optional NVIDIA CUDA package. The macOS build is ad-hoc signed.
+The VST3 factory check, Steinberg extended validator and pluginval level 10
+must pass on each platform before its bundle is uploaded. Keep the complete
+bundle and the accompanying model terms together.
+
+### Private engine access
+
+Before the first build, add a DeReverb Actions secret named `MCRNET_READ_TOKEN`.
+Use a fine-grained token limited to **RusAD32/MCRNet-Inference** with read-only
+**Contents** permission. The workflow checks out the exact revision in
+[cmake/MCRNet.cmake](cmake/MCRNet.cmake) and disables credential persistence.
+Only trusted maintainers should be able to create release tags.
+
 ## Plug-in validation
 
 The default CTest suite includes a host that loads the built VST3 and exercises

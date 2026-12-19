@@ -1,0 +1,152 @@
+name: Release VST3 binaries
+
+on:
+  push:
+    tags: ['**']
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+# Serialize overlapping tag and release events without interrupting validation.
+concurrency:
+  group: vst3-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  vst3:
+    if: github.event_name == 'release' || (github.event.created && !github.event.deleted)
+    name: DeReverb ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: Linux-x64
+            pluginval: pluginval
+            archive: tar.gz
+          - runner: windows-2025
+            platform: Windows-x64
+            pluginval: pluginval.exe
+            archive: zip
+          - runner: macos-15
+            platform: macOS-arm64
+            pluginval: pluginval.app/Contents/MacOS/pluginval
+            archive: zip
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 2
+      PYTHONUTF8: 1
+      # Keep the runtime and SDK builds out of the signed bundle.
+      BUILD: build/release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Read the engine pin from the tagged source
+        id: engine
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import re
+          from pathlib import Path
+          pin = re.search(r'^set\(MCRNET_REVISION "([0-9a-f]{40})"\)', Path("cmake/MCRNet.cmake").read_text(), re.M)
+          if not pin:
+              raise SystemExit("Missing MCRNet-Inference commit pin")
+          print("revision=" + pin[1])
+          PY
+      - name: Check private engine access is configured
+        env:
+          HAS_TOKEN: ${{ secrets.MCRNET_READ_TOKEN != '' }}
+        run: |
+          if [[ "$HAS_TOKEN" != true ]]; then
+            echo "::error::Set MCRNET_READ_TOKEN with read access to RusAD32/MCRNet-Inference. See README.md."
+            exit 1
+          fi
+      - name: Check out private MCRNet-Inference
+        uses: actions/checkout@v7
+        with:
+          repository: RusAD32/MCRNet-Inference
+          ref: ${{ steps.engine.outputs.revision }}
+          token: ${{ secrets.MCRNET_READ_TOKEN }}
+          path: engine
+          persist-credentials: false
+
+      - name: Install Linux build and headless GUI dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build xvfb xauth \
+            libasound2-dev libfontconfig1-dev libfreetype-dev libgl1-mesa-dev \
+            libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libxcomposite-dev
+      - name: Fetch pinned runtime dependencies
+        run: |
+          python scripts/fetch_dependencies.py --skip-legacy-models
+          if [[ "$RUNNER_OS" != macOS ]]; then
+            python scripts/fetch_openvino.py
+          fi
+
+      - name: Check out Steinberg SDK 3.8.1 build 84
+        uses: actions/checkout@v7
+        with:
+          repository: steinbergmedia/vst3sdk
+          ref: 3cdf9ca5d1f5b1b21e0a86832aa4abe55607bd96
+          path: sdk
+          persist-credentials: false
+      - name: Build Steinberg validator and install pluginval 1.0.4
+        run: |
+          git -C sdk submodule update --init base cmake pluginterfaces public.sdk
+          cmake -S sdk -B sdk-build -DCMAKE_BUILD_TYPE=Release \
+            -DSMTG_ENABLE_VSTGUI_SUPPORT=OFF -DSMTG_ENABLE_VST3_HOSTING_EXAMPLES=OFF \
+            -DSMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF
+          cmake --build sdk-build --config Release --target validator
+          curl -fLsS --retry 3 "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_${RUNNER_OS}.zip" -o pv.zip
+          mkdir -p pv
+          cmake -E chdir pv cmake -E tar xf ../pv.zip
+          chmod +x "pv/${{ matrix.pluginval }}"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            xattr -dr com.apple.quarantine pv/pluginval.app || true
+          fi
+      - name: Configure and build VST3 and factory host
+        run: |
+          args=(-G Ninja)
+          validator=validator
+          case "$RUNNER_OS" in
+            Windows) args=(-A x64 -T ClangCL); validator=validator.exe ;;
+            macOS) args+=(-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0) ;;
+          esac
+          cmake -S . -B "$BUILD" "${args[@]}" -DCMAKE_BUILD_TYPE=Release \
+            -DMCRNET_SOURCE_DIR="$GITHUB_WORKSPACE/engine" \
+            -DDEREVERB_VST3_VALIDATOR="$GITHUB_WORKSPACE/sdk-build/bin/Release/$validator" \
+            -DDEREVERB_PLUGINVAL="$GITHUB_WORKSPACE/pv/${{ matrix.pluginval }}" \
+            -DDEREVERB_PLUGINVAL_LEVEL=10
+          cmake --build "$BUILD" --config Release --target DeReverb_VST3 DeReverbVST3FactoryTests
+      - name: Run factory, Steinberg extended and pluginval level 10 tests
+        run: |
+          display=()
+          if [[ "$RUNNER_OS" == Linux ]]; then display=(xvfb-run -a); fi
+          "${display[@]}" ctest --test-dir "$BUILD" -C Release -L VST3 --no-tests=error --output-on-failure
+      - name: Check notices and package the complete VST3
+        run: python scripts/package_vst3.py "$BUILD" "${{ matrix.platform }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: DeReverb-VST3-${{ matrix.platform }}
+          path: dist/DeReverb-${{ matrix.platform }}.${{ matrix.archive }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+      - name: Upload validation log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: DeReverb-validation-${{ matrix.platform }}
+          path: build/release/Testing/Temporary/LastTest.log
+          if-no-files-found: warn
+          retention-days: 30
