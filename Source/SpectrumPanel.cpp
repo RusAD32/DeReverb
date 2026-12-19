@@ -164,13 +164,37 @@ juce::Path SpectrumPanel::makeSpectrumPath (const Trace& values, juce::Rectangle
     path.preallocateSpace (bins * 3);
     for (int bin = 0; bin < bins; ++bin)
     {
+        // A flat run below the display floor needs only its two endpoints.
+        const auto i = static_cast<std::size_t> (bin);
+        if (i > 0 && i + 1 < values.size() && values[i - 1] <= floorDb
+            && values[i] <= floorDb && values[i + 1] <= floorDb) continue;
         const auto normal = static_cast<float> (bin) / static_cast<float> (bins - 1);
         const auto x = bounds.getX() + normal * bounds.getWidth();
-        const auto y = dbToY (values[static_cast<std::size_t> (bin)], bounds);
+        const auto y = dbToY (values[i], bounds);
         if (bin == 0) path.startNewSubPath (x, y);
         else path.lineTo (x, y);
     }
     return path;
+}
+
+// Both traces use the same logarithmic mapping until the host rate changes.
+void SpectrumPanel::prepareBins()
+{
+    mappedRate = frame.sampleRate;
+    const auto multiplier = static_cast<float> (window.size() / frame.sampleRate);
+    const auto spread = std::log (lastHz() / firstHz) / static_cast<float> (bins - 1);
+    const auto powerEnd = static_cast<int> (power.size()) - 1;
+    for (std::size_t i = 0; i < binMap.size(); ++i)
+    {
+        const auto at = static_cast<float> (i);
+        const auto frequency = firstHz * std::exp (at * spread);
+        const auto centre = std::clamp (frequency * multiplier, 0.0f, static_cast<float> (powerEnd));
+        const auto lo = static_cast<int> (centre);
+        const auto hi = std::min (powerEnd, lo + 1);
+        const auto radius = (std::exp (0.5f * spread) - 1.0f) * centre;
+        binMap[i] = { lo, hi, std::max (lo, 1 + static_cast<int> (centre - radius)),
+                      std::min (powerEnd, static_cast<int> (centre + radius)), centre - static_cast<float> (lo) };
+    }
 }
 
 void SpectrumPanel::updateTrace (Trace& trace, int lane)
@@ -189,21 +213,11 @@ void SpectrumPanel::updateTrace (Trace& trace, int lane)
         }
     }
 
-    const auto multiplier = static_cast<float> (window.size() / frame.sampleRate);
-    const auto spread = std::log (lastHz() / firstHz) / static_cast<float> (bins - 1);
-    const auto powerEnd = static_cast<int> (power.size()) - 1;
     for (std::size_t i = 0; i < trace.size(); ++i)
     {
-        const auto at = static_cast<float> (i);
-        const auto frequency = firstHz * std::exp (at * spread);
-        const auto centre = std::clamp (frequency * multiplier, 0.0f, static_cast<float> (powerEnd));
-        const auto lo = static_cast<int> (centre);
-        const auto hi = std::min (powerEnd, lo + 1);
-        auto p = std::lerp (power[static_cast<std::size_t> (lo)], power[static_cast<std::size_t> (hi)],
-                            centre - static_cast<float> (lo));
-        const auto radius = (std::exp (0.5f * spread) - 1.0f) * centre;
-        for (int k = std::max (lo, 1 + static_cast<int> (centre - radius));
-             k <= std::min (powerEnd, static_cast<int> (centre + radius)); ++k)
+        const auto& bin = binMap[i];
+        auto p = std::lerp (power[static_cast<std::size_t> (bin.lower)], power[static_cast<std::size_t> (bin.upper)], bin.fraction);
+        for (int k = bin.first; k <= bin.last; ++k)
             p = std::max (p, power[static_cast<std::size_t> (k)]);
         const auto db = juce::jmax (floorDb, 10.0f * std::log10 (juce::jmax (p, 1e-12f)));
         trace[i] += (db > trace[i] ? 0.65f : 0.26f) * (db - trace[i]);
@@ -221,8 +235,10 @@ void SpectrumPanel::updateSpectrum()
         displayedValues[i] = v;
     }
     const auto now = juce::Time::getMillisecondCounterHiRes();
-    const auto oldRate = frame.sampleRate;
     const auto fresh = processor.spectrum.take (frame) && frame.channels > 0;
+    const auto rateChanged = fresh && std::abs (mappedRate - frame.sampleRate) > 0.0;
+    if (rateChanged) prepareBins();
+    float redrawPeak = floorDb;
     bool changed = false;
     if (fresh || now - lastFrame > 150.0)
     {
@@ -236,12 +252,19 @@ void SpectrumPanel::updateSpectrum()
             {
                 if (trace[i] < floorDb + 0.01f) trace[i] = floorDb;
                 changed |= std::abs (trace[i] - previous[i]) > 0.f;
+                redrawPeak = std::max ({ redrawPeak, previous[i], trace[i] });
             }
         }
         if (fresh) lastFrame = now;
     }
-    if (controlsChanged || std::abs (frame.sampleRate - oldRate) > 0.0) repaint();
-    else if (changed) repaint (plot().toNearestInt().expanded (2));
+    if (controlsChanged || rateChanged) repaint();
+    else if (changed)
+    {
+        // Cover both the old and new curves, including stroke joins. Keep
+        // controls above the signal out of routine spectrum repaints.
+        const auto bounds = plot();
+        repaint (bounds.withTop (dbToY (redrawPeak, bounds)).getSmallestIntegerContainer().expanded (5));
+    }
 }
 
 SpectrumPanel::BandEdges SpectrumPanel::bandEdges (juce::Rectangle<float> bounds) const
@@ -304,16 +327,23 @@ void SpectrumPanel::setHovered (int handle)
 
 void SpectrumPanel::paint (juce::Graphics& g)
 {
-    g.setColour (border);
-    g.drawVerticalLine (0, 0.0f, static_cast<float> (getHeight()));
-    g.setColour (text);
-    g.setFont (juce::FontOptions { 18.0f, juce::Font::bold });
-    g.drawText ("Per-band strength", 16, 11, 172, 26, juce::Justification::centredLeft);
-    const bool adjusted = value (*parameters[0]) < 100 || value (*parameters[1]) < 100 || value (*parameters[2]) < 100;
-    g.setColour (adjusted ? strengthColour : muted);
-    g.setFont (juce::FontOptions { 15.0f });
-    g.drawText (adjusted ? "Active" : "Flat", 188, 12, 72, 24, juce::Justification::centredLeft);
-    palette::drawLegend (g, 43, 36);
+    if (g.clipRegionIntersects ({ 0, 0, 1, getHeight() }))
+    {
+        g.setColour (border);
+        g.drawVerticalLine (0, 0.0f, static_cast<float> (getHeight()));
+    }
+    if (g.clipRegionIntersects ({ 0, 0, getWidth(), 58 }))
+    {
+        g.setColour (text);
+        g.setFont (juce::FontOptions { 18.0f, juce::Font::bold });
+        g.drawText ("Per-band strength", 16, 11, 172, 26, juce::Justification::centredLeft);
+        const bool adjusted = value (*parameters[0]) < 100 || value (*parameters[1]) < 100 || value (*parameters[2]) < 100;
+        g.setColour (adjusted ? strengthColour : muted);
+        g.setFont (juce::FontOptions { 15.0f });
+        g.drawText (adjusted ? "Active" : "Flat", 188, 12, 72, 24, juce::Justification::centredLeft);
+        palette::drawLegend (g, 43, 36);
+    }
+    g.setFont (juce::FontOptions { 14.0f });
     const auto bounds = plot();
     g.setColour (palette::plotBackground);
     g.fillRoundedRectangle (bounds, 7.0f);
@@ -322,6 +352,7 @@ void SpectrumPanel::paint (juce::Graphics& g)
         const auto y = dbToY (static_cast<float> (db), bounds);
         g.setColour (border);
         g.drawHorizontalLine (juce::roundToInt (y), bounds.getX(), bounds.getRight());
+        if (! g.clipRegionIntersects ({ 0, 0, 36, getHeight() })) continue;
         g.setColour (muted);
         g.drawText (juce::String (db), juce::Rectangle<int> (6, juce::roundToInt (y) - 8, 30, 16),
                     juce::Justification::centredRight);
@@ -332,6 +363,7 @@ void SpectrumPanel::paint (juce::Graphics& g)
         const auto x = frequencyToX (hz, bounds);
         g.setColour (border);
         g.drawVerticalLine (juce::roundToInt (x), bounds.getY(), bounds.getBottom());
+        if (! g.clipRegionIntersects ({ 0, juce::roundToInt (bounds.getBottom()) + 3, getWidth(), 16 })) continue;
         g.setColour (muted);
         const auto label = hz >= 1000 ? juce::String (hz / 1000.0f, 0) + "k" : juce::String (hz, 0);
         g.drawText (label, juce::Rectangle<int> (juce::roundToInt (x) - 17, juce::roundToInt (bounds.getBottom()) + 3, 34, 16),
@@ -375,6 +407,7 @@ void SpectrumPanel::paint (juce::Graphics& g)
             g.setColour (strengthColour.withAlpha (0.10f));
             g.fillRect (edges[index], bounds.getY(), width, bounds.getHeight());
         }
+        if (! g.clipRegionIntersects ({ 0, juce::roundToInt (y) - 14, getWidth(), 28 })) continue;
         g.setColour (strengthColour.withAlpha (active ? 1.0f : 0.88f));
         const auto thickness = active ? 2.5f : 1.5f;
         g.fillRect (edges[index], y - thickness * 0.5f, width, thickness);
@@ -405,6 +438,7 @@ void SpectrumPanel::paint (juce::Graphics& g)
         g.drawText (juce::String (percent) + "%", juce::Rectangle<float> (bounds.getRight() + 7.0f, y - 8.0f, 40.0f, 16.0f),
                     juce::Justification::centredLeft);
     }
+    if (! g.clipRegionIntersects (getLocalBounds().removeFromBottom (31))) return;
     g.setColour (muted);
     auto hint = juce::String::fromUTF8 ("Double-click to reset   ·   Right-click to edit");
     if (dragging >= 0)
@@ -433,7 +467,8 @@ void SpectrumPanel::resized()
 
 void SpectrumPanel::mouseMove (const juce::MouseEvent& event)
 {
-    setHovered (handleAt (event.position));
+    if (const auto next = handleAt (event.position); next != hovered)
+        setHovered (next);
 }
 
 void SpectrumPanel::mouseExit (const juce::MouseEvent&)

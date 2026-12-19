@@ -34,6 +34,7 @@ private:
     float frequencyToX (float frequency, juce::Rectangle<float> bounds) const noexcept;
     float dbToY (float value, juce::Rectangle<float> bounds) const noexcept;
     juce::Path makeSpectrumPath (const Trace&, juce::Rectangle<float>) const;
+    void prepareBins();
     void updateTrace (Trace&, int lane);
     BandEdges bandEdges (juce::Rectangle<float>) const;
     juce::Rectangle<float> strengthRange (juce::Rectangle<float>) const;
@@ -50,6 +51,13 @@ private:
     std::array<float, dereverb::SpectrumFeed::fftSize> window {}, scratch {};
     std::array<dereverb::RealFFT::Complex, dereverb::SpectrumFeed::fftSize / 2 + 1> transformed {};
     std::array<float, dereverb::SpectrumFeed::fftSize / 2 + 1> power {};
+    struct Bin
+    {
+        int lower, upper, first, last;
+        float fraction;
+    };
+    std::array<Bin, bins> binMap {};
+    double mappedRate = 0;
     Trace inputDb {}, outputDb {};
     std::array<juce::RangedAudioParameter*, handleCount> parameters {};
     juce::TextEditor valueEntry;

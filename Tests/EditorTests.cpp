@@ -46,21 +46,73 @@ void checkHistory (HistoryPanel& panel, dereverb::HistoryFeed& feed, juce::Butto
              "Resuming history did not reveal the captured audio");
 }
 
+void checkHistoryScroll()
+{
+    HistoryPanel panel;
+    dereverb::HistoryFeed feed;
+    feed.setEnabled (true);
+    panel.setSize (608, 164);
+    const auto capture = [&] (float scale)
+    {
+        return panel.createComponentSnapshot (panel.getLocalBounds(), true, scale);
+    };
+    // Compare incremental strips against a freshly rasterised four-second
+    // window. Skip tiny differences from subpixel rounding at the clip.
+    int index = 0;
+    for (const float scale : { 1.f, 1.5f })
+    {
+        for (const int columns : { 394, 7, 6, 8, 1, 21, 390, 9 })
+        {
+            require (feed.beginBlock (48000, columns == 394), "Missing history feed");
+            for (int i = 0; i < columns; ++i, ++index)
+            {
+                const auto input = 0.97f * std::pow (0.65f, float (index % 17));
+                const auto output = index % 5 == 0 ? 0.0f : input * 0.3f;
+                feed.write (input, output);
+                for (int s = 0; s < 480; ++s) feed.finishSample();
+            }
+            panel.refresh (feed);
+            const auto incremental = capture (scale);
+            panel.toggleHold();
+            panel.toggleHold(); // Resuming must reconstruct from live data.
+            const auto rebuilt = capture (scale);
+            int errors = 0;
+            for (int y = 0; y < rebuilt.getHeight(); ++y)
+                for (int x = 0; x < rebuilt.getWidth(); ++x)
+                    if (std::abs (int (rebuilt.getPixelAt (x, y).getGreen())
+                                - int (incremental.getPixelAt (x, y).getGreen())) > 12)
+                        ++errors;
+            require (errors < 16, "Scrolling history no longer matches a full redraw");
+        }
+    }
+}
+
 void checkSpectrum (SpectrumPanel& panel, dereverb::SpectrumFeed& feed)
 {
     const auto capture = [&] { return panel.createComponentSnapshot (panel.getLocalBounds()); };
     const auto empty = capture();
-    require (feed.beginBlock (48000, 2, true), "Opening Bands did not start spectrum capture");
-    for (int i = 0; i < dereverb::SpectrumFeed::fftSize; ++i)
+    const auto submit = [&] (double rate)
     {
-        const float input = 0.4f * std::sin (0.12f * i);
-        const float output = 0.2f * std::sin (0.55f * i);
-        feed.write (0, input, output);
-        feed.write (1, -input, -output); // Opposite polarities must not cancel the traces.
-        feed.finishSample();
-    }
-    panel.updateSpectrum();
-    require (changedPixels (empty, capture()) > 100, "Stereo input did not draw a spectrum");
+        require (feed.beginBlock (rate, 2, true), "Opening Bands did not start spectrum capture");
+        for (int i = 0; i < dereverb::SpectrumFeed::fftSize; ++i)
+        {
+            const float input = 0.4f * std::sin (0.12f * i);
+            const float output = 0.2f * std::sin (0.55f * i);
+            feed.write (0, input, output);
+            feed.write (1, -input, -output); // Opposite polarities must not cancel the traces.
+            feed.finishSample();
+        }
+        panel.updateSpectrum();
+    };
+    submit (48000);
+    const auto active = capture();
+    require (changedPixels (empty, active) > 100, "Stereo input did not draw a spectrum");
+    // A rate change moves the same FFT bins to different display frequencies.
+    // Compare settled curves so the smoothing cannot account for the difference.
+    for (int i = 0; i < 16; ++i) submit (48000);
+    const auto settled = capture();
+    for (int i = 0; i < 32; ++i) submit (96000);
+    require (changedPixels (settled, capture()) > 100, "Spectrum ignored the host sample rate change");
 }
 
 void set (DeReverbProcessor& p, const char* id, float value)
@@ -283,7 +335,11 @@ int main (int argc, char** argv)
         require (history && history->isVisible() && p.history.beginBlock (48000, true), "Missing inline history");
         auto* pause = dynamic_cast<juce::Button*> (history->getChildComponent (0));
         require (pause && pause->isVisible() && ! pause->getToggleState(), "Missing history pause");
-        if (argc == 1) checkHistory (dynamic_cast<HistoryPanel&> (*history), p.history, *pause);
+        if (argc == 1)
+        {
+            checkHistory (dynamic_cast<HistoryPanel&> (*history), p.history, *pause);
+            checkHistoryScroll();
+        }
         require (nLive && sLive && sPower && ! nLive->isVisible() && ! sLive->isVisible(), "Unexpected stage controls");
 #if DEREVERB_LOCAL_MODEL_SET
         require (roomCaption && roomCaption->getText() == "Waiting for audio", "Unexpected initial room caption");
