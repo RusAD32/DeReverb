@@ -453,11 +453,13 @@ The VST3 factory check, Steinberg extended validator and pluginval level 10
 must pass on each platform before its bundle is uploaded. Keep the complete
 bundle and the accompanying model terms together.
 
-### Private engine access
+### Engine access
 
-Before the first build, add a DeReverb Actions secret named `MCRNET_READ_TOKEN`.
-Use a fine-grained token limited to **RusAD32/MCRNet-Inference** with read-only
-**Contents** permission. The workflow checks out the exact revision in
+Once **RusAD32/MCRNet-Inference** is public, GitHub's built-in token is enough.
+While the engine is private, even a public DeReverb repository needs a
+`MCRNET_READ_TOKEN` Actions secret to build. Set it in DeReverb using a
+fine-grained token limited to the engine repository with read-only **Contents**
+permission. The workflow checks out the exact revision in
 [cmake/MCRNet.cmake](cmake/MCRNet.cmake) and disables credential persistence.
 Only trusted maintainers should be able to create release tags.
 

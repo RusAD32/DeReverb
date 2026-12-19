@@ -62,20 +62,12 @@ jobs:
               raise SystemExit("Missing MCRNet-Inference commit pin")
           print("revision=" + pin[1])
           PY
-      - name: Check private engine access is configured
-        env:
-          HAS_TOKEN: ${{ secrets.MCRNET_READ_TOKEN != '' }}
-        run: |
-          if [[ "$HAS_TOKEN" != true ]]; then
-            echo "::error::Set MCRNET_READ_TOKEN with read access to RusAD32/MCRNet-Inference. See README.md."
-            exit 1
-          fi
-      - name: Check out private MCRNet-Inference
+      - name: Check out pinned MCRNet-Inference
         uses: actions/checkout@v7
         with:
           repository: RusAD32/MCRNet-Inference
           ref: ${{ steps.engine.outputs.revision }}
-          token: ${{ secrets.MCRNET_READ_TOKEN }}
+          token: ${{ secrets.MCRNET_READ_TOKEN || github.token }}
           path: engine
           persist-credentials: false
 
