@@ -1,6 +1,6 @@
 # DeReverb editor checks
 
-18 December 2026 · [Controls](../../README.md#controls)
+18 December 2026 · [Controls](../../docs/user-guide.md#controls)
 
 [History](history.png) · [Paused history](paused.png) · [Live bypass](live.png) · [Diagnostics](diagnostics.png) · [Simple](simple.png) · [Advanced](advanced.png) · [Spectral](spectral-on.png) · [Spectral off](spectral.png) · [Settings](settings-simple.png) · [Delta](delta.png) · [Bypass](bypass.png) · [Clipping](clip.png) · [Locked room](frozen.png) · [150% scale](zoom.png)
 

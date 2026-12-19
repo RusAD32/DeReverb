@@ -1,13 +1,13 @@
 # CPU runtime and saved settings
 
-17 December 2026 · [How to use the controls](../../README.md#cpu-runtime-and-saved-defaults) · [Model details](../mcrsn-20261217/README.md)
+17 December 2026 · [How to use the controls](../../docs/user-guide.md#cpu-runtime-and-saved-defaults) · [Model details](../mcrsn-20261217/README.md)
 
 ![Advanced settings with the CPU runtime selector, Save settings and the Licenses and credits link](room-settings.png)
 
 **Advanced** opens the per-band display. The screenshot below shows a frozen
 room with the Standard filter selected. **Freeze Room** holds the estimate
 until released. Without Freeze, the last learned estimate is retained and
-adaptation continues. [Room controls](../../README.md#learning-the-room-with-b-c-and-d)
+adaptation continues. [Room controls](../../docs/user-guide.md#learning-the-room)
 and [GPU timing results](../gpu-history-20261217/README.md) cover the updated build.
 
 ![Freeze Room active in the Neural tab with the per-band display open](frozen.png)

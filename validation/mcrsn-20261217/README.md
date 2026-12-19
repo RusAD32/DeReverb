@@ -1,6 +1,6 @@
 # Four MCRSN models and automatic room filtering
 
-17 December 2026 · [Current model inventory](../../Models/plugin_models.json) · [Checkpoint hashes](../../Models/selected_models.json) · [Controls](../../README.md#learning-the-room-with-b-c-and-d)
+17 December 2026 · [Current model inventory](../../Models/plugin_models.json) · [Checkpoint hashes](../../Models/selected_models.json) · [Controls](../../docs/user-guide.md#learning-the-room)
 
 New instances start on **B with Full**. Use **A** when CPU or latency is the
 priority. **C** spends more of its capacity on individual bands and less on

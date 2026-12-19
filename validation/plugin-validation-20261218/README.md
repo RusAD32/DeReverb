@@ -1,7 +1,7 @@
 # DeReverb validation, 18 December 2026
 
 Linux x86-64 Release, JUCE 8.0.12, MCRNet-Inference `24074d1`. The tests
-loaded the build tree bundle. The [build instructions](../../README.md#plug-in-validation)
+loaded the build tree bundle. The [build instructions](../../docs/developer-guide.md#plug-in-validation)
 describe how to register the external tools. A clean preferences directory and
 Xvfb isolated the runs from local DAW settings.
 

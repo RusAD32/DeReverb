@@ -7,7 +7,7 @@ After a room change, adding a reset reduced that error by another 11.0%
 relative to automatic updates alone. These are relative changes in an
 objective error metric. They do not measure perceived improvement.
 
-[Controls and automation](../../README.md#learning-the-room-with-model-b) ·
+[Controls and automation](../../docs/user-guide.md#learning-the-room) ·
 [Advanced view](advanced.png) · [Speech results](panel.csv) · [Cuts to dry speech](dry.csv)
 
 ## What the actual plug-in did

@@ -1,6 +1,6 @@
 # GPU inference on the four-model DeReverb VST3
 
-17–18 December 2026 · [Controls](../../README.md#controls) · [Device setup and fallback](../../gpu-acceleration.md) · [Per-run CSV](timings.csv)
+17–18 December 2026 · [Controls](../../docs/user-guide.md#controls) · [Device setup and fallback](../../gpu-acceleration.md) · [Per-run CSV](timings.csv)
 
 The largest change is in Model D. Its long history had made CPU backup copies
 more expensive than the GPU inference itself. The revised path preserves CPU

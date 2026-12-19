@@ -5,7 +5,7 @@ GPU inference on all four MCRNet models. The room estimator runs on the CPU.
 See the [current VST3 render and playback timings](validation/gpu-history-20261217/README.md)
 for all four models. The historical benchmarks below refer to earlier model sets.
 CPU is the factory default. The GPU button applies to one instance.
-[Save settings](README.md#cpu-runtime-and-saved-defaults) can also make it
+[Save settings](docs/user-guide.md#cpu-runtime-and-saved-defaults) can also make it
 the local default on this computer. This preference applies when creating
 instances, including during project load. Projects and automation cannot
 enable GPU processing on a different machine. The CPU runtime selector sets
