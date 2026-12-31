@@ -4,6 +4,7 @@
 #include <mcrnet/Inference.h>
 #include <mcrnet/MCRNetHistory.h>
 #include <DeReverbModels.h>
+#include <DeReverbPreview.h>
 #include <stdexcept>
 #include <utility>
 
@@ -26,9 +27,9 @@ inline mcrnet::Model embeddedModel (int index)
     switch (slot)
     {
         case RoomModel::wide:
-            return { slot, { mcrsn_wide_127500_onnx, mcrsn_wide_127500_onnxSize }, "Wide MCRNet RIR 127.5k" };
+            return { slot, { mcrsn_wide_127500_onnx, mcrsn_wide_127500_onnxSize }, "Wide MCRNet RIR 127.5k", widePreview };
         case RoomModel::alternate:
-            return { slot, { mcrsn_wide_alt_122500_onnx, mcrsn_wide_alt_122500_onnxSize }, "Wide MCRNet RIR 144/256 122.5k" };
+            return { slot, { mcrsn_wide_alt_122500_onnx, mcrsn_wide_alt_122500_onnxSize }, "Wide MCRNet RIR 144/256 122.5k", alternatePreview };
         case RoomModel::fast:
             return { slot, { mcrsn_compact_140000_onnx, mcrsn_compact_140000_onnxSize }, "Compact MCRNet RIR 140k" };
         case RoomModel::large:

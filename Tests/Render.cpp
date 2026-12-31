@@ -1,6 +1,7 @@
 #include "EnhancementBackend.h"
 #include "HostRateEngine.h"
 #include "MCRNetModelFactory.h"
+#include "GpuProviderArgs.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <chrono>
 #include <iostream>
@@ -27,7 +28,7 @@ int main (int argc, char** argv)
 {
     try
     {
-        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=A|B|C|D] [clean-gain=1] [reverb-gain=0] [force-independent=0] [threads=build-default] [float-output=0] [provider=cpu|cuda|coreml]");
+        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=A|B|C|D] [clean-gain=1] [reverb-gain=0] [force-independent=0] [threads=build-default] [float-output=0] [provider=cpu|cuda|directml|coreml|migraphx|openvino-gpu]");
         const auto blockSize = argc > 3 ? std::stoi (argv[3]) : 257;
         const bool realtime = argc > 4 && std::stoi (argv[4]) != 0;
         const float strength = argc > 5 ? std::stof (argv[5]) : 1.0f;
@@ -56,11 +57,8 @@ int main (int argc, char** argv)
         dereverb::BackendFactory factory;
         if (provider == "cpu")
             factory = dereverb::makeEmbeddedFactory (modelMode, threads);
-        else if (provider == "cuda" || provider == "coreml")
-            factory = dereverb::makeEmbeddedGpuFactory (modelMode,
-                provider == "cuda" ? dereverb::GpuProvider::cuda : dereverb::GpuProvider::coreML, threads);
         else
-            throw std::runtime_error ("Unknown render provider");
+            factory = dereverb::makeEmbeddedGpuFactory (modelMode, dereverb::requestedDevice (provider), threads);
         dereverb::HostRateEngine engine ([=]() -> std::unique_ptr<dereverb::EnhancementBackend>
         {
             auto backend = factory();

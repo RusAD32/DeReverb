@@ -1,6 +1,7 @@
 #include "MCRNetBackend.h"
 #include "MCRNetModelFactory.h"
 #include "GpuProfiling.h"
+#include "GpuProviderArgs.h"
 #include <cstdlib>
 #if defined(_WIN32)
 #ifndef NOMINMAX
@@ -60,6 +61,14 @@ std::vector<float> signal(){
   result[i]=static_cast<float>(.07*std::sin(2*3.141592653589793*137*t)+.04*std::sin(2*3.141592653589793*421*t)+.02*std::sin(2*3.141592653589793*2531*t))+noise;}
  return result;
 }
+GpuProvider benchmarkProvider(std::string_view device,bool micro){
+ if(device=="openvino" || device=="ort")return GpuProvider::none;
+ if(device=="coreml_shared")return GpuProvider::coreML;
+ if(device=="cuda_graph" || device=="cuda_stock" ||
+    (micro && (device=="cuda_legacy" || device=="cuda_wrapper" || device=="cuda_stock_wrapper")))
+  return GpuProvider::cuda;
+ return requestedDevice(device);
+}
 void micro(const std::string& label,const std::string& device,int repeat){
  Model model(label);std::shared_ptr<GpuController> control;
  std::unique_ptr<EnhancementBackend> backend;
@@ -70,13 +79,12 @@ void micro(const std::string& label,const std::string& device,int repeat){
   control->setEnabled(true);while(control->isLoading())std::this_thread::sleep_for(std::chrono::milliseconds(5));
   if(control->hasFailed())throw std::runtime_error(control->status());
  } else {
-  const bool cuda=device.rfind("cuda",0)==0,coreml=device.rfind("coreml",0)==0;mcrnet::GpuOptions options;
+  mcrnet::GpuOptions options;
   options.residentState=device!="cuda_legacy";
   options.cudaBlockingWait=device!="cuda_stock";
   options.shareCoreMLSession=device=="coreml_shared";
   options.cudaGraph=device=="cuda_graph";
-  backend=model.factory(device=="openvino",cuda?GpuProvider::cuda:coreml?GpuProvider::coreML:GpuProvider::none,
-      options)();
+  backend=model.factory(device=="openvino",benchmarkProvider(device,true),options)();
  }
  auto samples=signal();std::array<float,hop> output{};std::vector<double> times;times.reserve(600);
  for(int h=0;h<100;++h)backend->processHop(samples.data()+(static_cast<size_t>(h)*hop)%(samples.size()-hop),output.data());
@@ -90,6 +98,7 @@ void micro(const std::string& label,const std::string& device,int repeat){
  constexpr int hops=562;
  for(int h=0;h<hops;++h){const auto tick=Clock::now();backend->processHop(samples.data()+(static_cast<size_t>(h)*hop)%(samples.size()-hop),output.data());times.push_back(seconds(Clock::now()-tick)*1000);}
  const auto wall=seconds(Clock::now()-start);const auto usedCpu=cpuSeconds()-cpu;const auto audio=hops*hop/static_cast<double>(rate);
+ if(control && control->route()!=GpuController::Route::gpu)throw std::runtime_error(control->status());
 #if defined(DEREVERB_GPU_PROFILING) && !defined(_WIN32)
  if(profile){profiling::enabled.store(false);if(traceEnd)traceEnd();}
 #endif
@@ -102,8 +111,8 @@ void micro(const std::string& label,const std::string& device,int repeat){
  std::cout<<"}"<<std::endl;
 }
 void paced(const std::string& label,const std::string& device,int count,bool stereo,int repeat,double duration){
- Model model(label);const bool useGpu=device!="openvino" && device!="ort";
- const auto provider=device.rfind("coreml",0)==0?GpuProvider::coreML:GpuProvider::cuda;
+ Model model(label);const auto provider=benchmarkProvider(device,false);
+ const bool useGpu=provider!=GpuProvider::none;
  mcrnet::GpuOptions options;options.shareCoreMLSession=device=="coreml_shared";options.cudaGraph=device=="cuda_graph";
  options.cudaBlockingWait=device!="cuda_stock";
  std::vector<std::shared_ptr<GpuController>> controls;std::vector<std::unique_ptr<StreamingEngine>> engines;
@@ -136,7 +145,7 @@ void paced(const std::string& label,const std::string& device,int count,bool ste
  const auto wall=seconds(Clock::now()-start);const auto usedCpu=cpuSeconds()-cpu;
  uint64_t misses=0,drops=0;double maxHop=0,workerLoad=0;
  for(auto& e:engines){if(e->hasFailed())throw std::runtime_error(e->error());misses+=e->missedDeadlines();drops+=e->droppedInputs();maxHop=std::max(maxHop,e->maxHopMilliseconds());workerLoad+=e->cpuLoad();}
- for(auto& c:controls)if(useGpu && (!c->isRequested()||c->hasFailed()))throw std::runtime_error(c->status());
+ for(auto& c:controls)if(useGpu && c->route()!=GpuController::Route::gpu)throw std::runtime_error(c->status());
  std::cout<<"{\"kind\":\"paced\",\"model\":\""<<label<<"\",\"device\":\""<<device<<"\",\"instances\":"<<count<<",\"layout\":\""<<(stereo?"stereo":"dual_mono")<<"\",\"repeat\":"<<repeat
  <<",\"wall_s\":"<<wall<<",\"cpu_s\":"<<usedCpu<<",\"cpu_core_percent\":"<<100*usedCpu/wall<<",\"misses\":"<<misses-missesBefore<<",\"drops\":"<<drops-dropsBefore
  <<",\"warmup_misses\":"<<missesBefore<<",\"max_hop_including_warmup_ms\":"<<maxHop<<",\"end_worker_load_sum\":"<<workerLoad
@@ -146,12 +155,8 @@ void paced(const std::string& label,const std::string& device,int count,bool ste
 }
 int main(int argc,char**argv){try{
  std::cout<<std::setprecision(9);
- if(argc<5)throw std::runtime_error("Usage: benchmark micro A|B|C|D openvino|ort|cuda|coreml repeat OR paced A|B|C|D provider instances stereo(0|1) repeat seconds");
+ if(argc<5)throw std::runtime_error("Usage: benchmark micro A|B|C|D openvino|ort|cuda|directml|coreml|migraphx|openvino-gpu repeat OR paced A|B|C|D provider instances stereo(0|1) repeat seconds");
  const std::string label=argv[2],kind=argv[1],device=argv[3];
- if(device!="openvino" && device!="ort" && device!="cuda" && device!="cuda_graph" &&
-    device!="cuda_stock" && device!="coreml" && device!="coreml_shared" &&
-    !(kind=="micro" && (device=="cuda_wrapper" || device=="cuda_stock_wrapper" || device=="cuda_legacy")))
-  throw std::runtime_error("Unknown benchmark device");
  if(kind=="micro")micro(label,device,std::stoi(argv[4]));
  else if(kind=="paced" && argc==8)paced(label,device,std::stoi(argv[4]),std::stoi(argv[5])!=0,std::stoi(argv[6]),std::stod(argv[7]));
  else throw std::runtime_error("Invalid benchmark arguments");

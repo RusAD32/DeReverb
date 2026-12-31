@@ -1,4 +1,5 @@
 #include "GpuInference.h"
+#include "GpuProviderArgs.h"
 #include "MCRNetHistory.h"
 #include "MCRNetBackend.h"
 #include "StreamingEngine.h"
@@ -26,14 +27,18 @@ struct Fake final:EnhancementBackend
     BackendInfo description{"fake",1000,10,10,40,20};
     std::shared_ptr<std::atomic<bool>> crash;
     int position=0,copies=0;
-    bool retryable=false;
+    bool retryable=false, rejectCopy=false, rejectReset=false;
     explicit Fake(std::shared_ptr<std::atomic<bool>> fail={},bool retry=false):crash(std::move(fail)),retryable(retry){}
     const BackendInfo& info()const noexcept override{return description;}
-    void reset()override{position=0;}
+    void reset()override
+    {
+        if(rejectReset)throw std::runtime_error("injected device reset failure");
+        position=0;
+    }
     bool copyStateFrom(const EnhancementBackend& other)override
     {
         auto* fake=dynamic_cast<const Fake*>(&other);
-        if(!fake)return false;
+        if(!fake || rejectCopy)return false;
         ++copies;position=fake->position;return true;
     }
     bool canRetryFailedHop()const noexcept override{return retryable;}
@@ -125,6 +130,37 @@ void readyAtStartTest()
     backend->processHop(input.data(),output.data());
     require(controller->hasFailed() && standby->position==20 && output.front()==10 && output.back()==19,
             "Early failure after an immediate switch lost stream state");
+}
+void deviceStateFailureTest()
+{
+    // Both channels start as dual mono. The CPU checkpoint must remain
+    // usable if the second device stream cannot import the first one's state.
+    auto control=std::make_shared<GpuController>(GpuProvider::directML);
+    Fake* device=nullptr;
+    auto left=makeGpuSwitchingBackend(std::make_unique<Fake>(),
+        [] { return std::make_unique<Fake>(); },control);
+    auto right=makeGpuSwitchingBackend(std::make_unique<Fake>(),[&] {
+        auto backend=std::make_unique<Fake>();
+        device=backend.get();
+        return backend;
+    },control);
+    control->setEnabled(true);
+    waitFor([&]{return control->route()==GpuController::Route::gpu;});
+    std::array<float,10> in{},out{};
+    for(int i=0;i<20;++i)left->processHop(in.data(),out.data());
+    device->rejectCopy=true;
+    require(right->copyStateFrom(*left),"A rejected GPU stereo fork discarded a valid CPU checkpoint");
+    require(control->route()==GpuController::Route::fallback,"A failed GPU fork did not select CPU");
+    in.fill(1);
+    right->processHop(in.data(),out.data());
+    require(out.front()==201 && out.back()==210,"CPU lost position on a failed GPU fork");
+    device->rejectCopy=false;
+    control->setEnabled(true);
+    device->rejectReset=true;
+    right->reset();
+    right->processHop(in.data(),out.data());
+    require(control->route()==GpuController::Route::fallback && out.front()==1 && out.back()==10,
+            "GPU reset failure stopped CPU playback");
 }
 void finalHopTest()
 {
@@ -257,10 +293,87 @@ void cancelledLoadTest(bool replace)
 GpuProvider providerOverride=GpuProvider::none;
 GpuProvider testProvider(){return providerOverride==GpuProvider::none?availableGpuProvider():providerOverride;}
 
+// Exercise the real provider factory on a machine without that device or SDK.
+// Compare the entire stream, including work processed while the loader runs.
+void unavailableDeviceTest(GpuProvider provider)
+{
+    const int model=int(RoomModel::fast);
+    auto control=std::make_shared<GpuController>(provider);
+    auto stream=makeEmbeddedFactory(model,1,{},control,CpuRuntime::onnxRuntime)();
+    auto reference=makeEmbeddedFactory(model,1,{},{},CpuRuntime::onnxRuntime)();
+    std::array<float,512> input{},actual{},expected{};
+    int position=0;
+    double energy=0;
+    auto process=[&] {
+        for(int hop=0;hop<24;++hop) {
+            for(float& x:input)x=.05f*std::sin(.03f*static_cast<float>(position++));
+            reference->processHop(input.data(),expected.data());
+            stream->processHop(input.data(),actual.data());
+            require(actual==expected,"Device failure changed the CPU stream");
+            for(float x:actual)energy+=x*x;
+        }
+    };
+    process();
+    for(int attempt=0;attempt<2;++attempt) {
+        control->setEnabled(true);
+        process();
+        waitFor([&]{return !control->isLoading();},180);
+        require(control->route()==GpuController::Route::fallback && !control->isRequested(),
+                "Expected unavailable device to select CPU fallback");
+        process();
+    }
+    require(energy>1.e-10,"CPU comparison was silent");
+    std::cout<<gpuProviderName(provider)<<" unavailable, CPU audio identical through activation and retry\n";
+}
+
+// Exercise the exact host I/O layout used by non-resident GPU providers
+// without depending on a particular GPU or driver being present in CI.
+void previewQueueTests()
+{
+    for (auto slot : { RoomModel::wide, RoomModel::alternate })
+    {
+        const auto model = embeddedModel(int(slot));
+        require(model.previewDimensions.front() != 0, "Regenerate Wide preview metadata");
+        MCRNetGpuOptions options;
+        options.previewDimensions = model.previewDimensions;
+        auto create = [&](bool reduced)
+        {
+            return makeMCRNetFactory(model.onnx.data(), model.onnx.size(), false, "Preview test",
+                512, slot == RoomModel::wide ? 128 : 144, 1, {}, GpuProvider::none, {},
+                reduced ? options : MCRNetGpuOptions{}, SpectrumLayout::lookaheadMel);
+        };
+        auto full = create(false)();
+        auto single = create(true);
+        auto stream = single();
+        auto fork = single();
+        std::array<float, 512> input{}, output{}, expected{}, copy{};
+        double energy = 0;
+        for (int frame = 0; frame < 88; ++frame)
+        {
+            if (frame == 17) { stream->reset(); require(stream->copyStateFrom(*full), "Preview import failed"); }
+            if (frame == 30) require(fork->copyStateFrom(*stream), "Preview fork failed");
+            if (frame == 45) { full->reset(); require(full->copyStateFrom(*stream), "Preview export failed"); }
+            if (frame == 61) { full->reset(); stream->reset(); fork->reset(); }
+            for (int i = 0; i < 512; ++i)
+                input[i] = .08f * std::sin(float(frame*512+i)*.047f) + .002f * float(frame % 9);
+            full->processHop(input.data(), expected.data());
+            stream->processHop(input.data(), output.data());
+            if (frame >= 30) fork->processHop(input.data(), copy.data());
+            for (int i = 0; i < 512; ++i)
+            {
+                energy += expected[i]*expected[i];
+                require(std::abs(output[i]-expected[i]) < 1.e-5f, "Preview timing or output mismatch");
+                if (frame >= 30) require(std::abs(copy[i]-expected[i]) < 1.e-5f, "Preview fork mismatch");
+            }
+        }
+        require(energy > 1.e-10, "Preview comparison was silent");
+    }
+}
+
 void deviceTest(bool correctnessOnly)
 {
     const auto provider=testProvider();
-    std::cout<<"Detected provider: "<<gpuProviderName(provider)<<std::endl;
+    std::cout<<"Testing provider: "<<gpuProviderName(provider)<<std::endl;
     require(provider!=GpuProvider::none,"No compatible GPU/provider detected");
     for(const auto& info:hostModels)
     {
@@ -269,6 +382,18 @@ void deviceTest(bool correctnessOnly)
         auto cpu=cpuFactory();auto otherCpu=cpuFactory();
         auto factory=makeEmbeddedGpuFactory(model,provider);
         auto gpu=factory();
+        std::cout<<gpu->info().name<<std::endl;
+        if (info.slot == RoomModel::wide && gpu->info().name.find("single-row preview") != std::string::npos)
+        {
+            // Force a compact-graph rejection. A compatible device should
+            // still process the original graph without switching to CPU.
+            auto invalid = embeddedModel(model);
+            invalid.previewDimensions.back() = invalid.onnx.size();
+            auto fallback = mcrnet::makeDeviceFactory(invalid, provider, 1)();
+            require(fallback->info().name.find("single-row preview") == std::string::npos,
+                    "Invalid preview dimensions reused the reduced session");
+            std::cout<<"Full preview fallback passed"<<std::endl;
+        }
         auto anotherFactory=makeEmbeddedGpuFactory(model,provider);
         auto other=anotherFactory();
         std::array<float,512> input{},output{},reference{},independent{};
@@ -451,10 +576,11 @@ int main(int argc,char** argv)
 {
     try
     {
-        switchingTests(false);switchingTests(true);readyAtStartTest();finalHopTest();
+        switchingTests(false);switchingTests(true);readyAtStartTest();deviceStateFailureTest();finalHopTest();
         cancelledLoadTest(true);cancelledLoadTest(false);initializationFailureTest();historyTests();
         auto environment=makeOnnxEnvironment(ORT_LOGGING_LEVEL_ERROR,"GpuTest");
         environment.DisableTelemetryEvents();
+        previewQueueTests();
         std::cout<<"ORT providers:";
         for(const auto& provider:Ort::GetAvailableProviders())std::cout<<" "<<provider;
         const auto detected=availableGpuProvider();
@@ -469,17 +595,31 @@ int main(int argc,char** argv)
             require(detected!=GpuProvider::openVino,"Wine's OpenCL bridge is unsafe for OpenVINO GPU inference");
         }
 #endif
-        bool device=false,correctnessOnly=false,stress=false,blockingParity=false;
+        bool device=false,correctnessOnly=false,stress=false,blockingParity=false,expectUnavailable=false;
         for(int i=1;i<argc;++i)
         {
             const std::string_view argument(argv[i]);
             if(argument=="--device")device=true;
+            else if(argument=="--expect-unavailable")expectUnavailable=true;
             else if(argument=="--stress"){device=true;correctnessOnly=true;stress=true;}
             else if(argument=="--correctness"){device=true;correctnessOnly=true;}
-            else if(argument=="--blocking-parity"){blockingParity=true;providerOverride=GpuProvider::cuda;}
-            else if(argument=="--cuda")providerOverride=GpuProvider::cuda;
-            else throw std::runtime_error("Use --device, --correctness, --stress or --blocking-parity, optionally --cuda");
+            else if(argument=="--blocking-parity")blockingParity=true;
+            else if(argument.starts_with("--") && providerOverride==GpuProvider::none)
+                providerOverride=requestedDevice(argument.substr(2));
+            else throw std::runtime_error("Use --device, --correctness or --stress with one optional GPU provider");
         }
+        if(blockingParity) {
+            require(providerOverride==GpuProvider::none || providerOverride==GpuProvider::cuda,
+                    "Blocking wait parity requires CUDA");
+            providerOverride=GpuProvider::cuda;
+        }
+        if(expectUnavailable) {
+            require(!device && !blockingParity && providerOverride!=GpuProvider::none,
+                    "Use --expect-unavailable with one explicit provider and no other tests");
+            unavailableDeviceTest(providerOverride);
+        }
+        require(device || blockingParity || expectUnavailable || providerOverride==GpuProvider::none,
+                "A provider alone does not run device tests. Specify --correctness, --device or --stress");
         if(device)deviceTest(correctnessOnly);
         if(stress)concurrencyStress();
         if(blockingParity)concurrencyStress(true);

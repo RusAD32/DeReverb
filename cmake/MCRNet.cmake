@@ -1,7 +1,7 @@
 include(FetchContent)
 set(MCRNET_SOURCE_DIR "" CACHE PATH "Local MCRNet-Inference checkout (defaults to sibling)")
 set(MCRNET_GIT_REPOSITORY "" CACHE STRING "Optional Git remote for fetching MCRNet-Inference")
-set(MCRNET_REVISION "bd8dd3ce03239511ddcd6ee62dfac683b2e4e131")
+set(MCRNET_REVISION "6df42d1bc666f536d37fec2f35de0a330860664f")
 if(MCRNET_SOURCE_DIR)
     set(_engine "${MCRNET_SOURCE_DIR}")
 elseif(MCRNET_GIT_REPOSITORY)

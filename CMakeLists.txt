@@ -23,6 +23,7 @@ set(MCRNET_LARGE_PREVIEW_HOPS 94 CACHE STRING "Preview of the embedded Large exp
 set(MODEL_MANIFEST_PATH "${CMAKE_CURRENT_SOURCE_DIR}/Models/${MODEL_MANIFEST}")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${MODEL_MANIFEST_PATH}")
 file(READ "${MODEL_MANIFEST_PATH}" SELECTED_MODELS)
+include(cmake/PreviewDimensions.cmake)
 foreach(model IN LISTS MODEL_SET)
     string(JSON EXPECTED_SHA GET "${SELECTED_MODELS}" ${model} sha256)
     string(JSON MODEL_FILE GET "${SELECTED_MODELS}" ${model} file)
@@ -32,9 +33,21 @@ foreach(model IN LISTS MODEL_SET)
     if(NOT ACTUAL_SHA STREQUAL EXPECTED_SHA)
         message(FATAL_ERROR "Embedded ${model} model differs from selected checkpoint")
     endif()
+    # Unknown exports use the unmodified graph with its full preview.
+    set(PREVIEW_${model} "${PREVIEW_${ACTUAL_SHA}}")
     set(MODEL_PATH_${model} "${MODEL_PATH}")
     list(APPEND MODEL_SOURCES "${MODEL_PATH}")
 endforeach()
+
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/Generated/DeReverbPreview.h" CONTENT [=[
+#pragma once
+#include <array>
+#include <cstddef>
+namespace DeReverbModels {
+inline constexpr std::array<std::size_t, 6> widePreview { @PREVIEW_b_quality@ };
+inline constexpr std::array<std::size_t, 6> alternatePreview { @PREVIEW_c_alternate@ };
+}
+]=] @ONLY)
 
 set(DEREVERB_INFERENCE_THREADS "1" CACHE STRING "Threads per ONNX session: 1, 2 or 4")
 set_property(CACHE DEREVERB_INFERENCE_THREADS PROPERTY STRINGS 1 2 4)
@@ -118,7 +131,7 @@ include(cmake/MCRNet.cmake)
 
 add_library(DeReverbDSP STATIC Source/SpectralTail.cpp)
 target_link_libraries(DeReverbDSP PUBLIC mcrnet::inference)
-target_include_directories(DeReverbDSP PUBLIC Source)
+target_include_directories(DeReverbDSP PUBLIC Source "${CMAKE_CURRENT_BINARY_DIR}/Generated")
 if(UNIX)
     find_package(Threads REQUIRED)
 endif()
@@ -188,27 +201,25 @@ if(NOT APPLE)
         "${OPENVINO_ROOT}/libs/*cpu_plugin*" "${OPENVINO_ROOT}/libs/*gpu_plugin*" "${OPENVINO_ROOT}/libs/libtbb*"
         "${OPENVINO_ROOT}/libs/tbb*.dll" "${OPENVINO_ROOT}/libs/libhwloc*" "${OPENVINO_ROOT}/libs/hwloc*.dll")
 endif()
+if(WIN32)
+    # Share the provider DLL list between the bundles and the host-independent tools.
+    file(GLOB WINDOWS_RUNTIME_LIBS CONFIGURE_DEPENDS "${ONNXRUNTIME_ROOT}/lib/*.dll")
+    list(FILTER WINDOWS_RUNTIME_LIBS EXCLUDE REGEX "onnxruntime_providers_tensorrt[.]dll$")
+    set(DEREVERB_NVIDIA_RUNTIME_DIRS "" CACHE STRING "Semicolon-separated CUDA/cuDNN DLL directories to bundle")
+    foreach(directory IN LISTS DEREVERB_NVIDIA_RUNTIME_DIRS)
+        if(NOT IS_DIRECTORY "${directory}")
+            message(FATAL_ERROR "NVIDIA runtime directory does not exist: ${directory}")
+        endif()
+        file(GLOB GPU_RUNTIME_DLLS CONFIGURE_DEPENDS "${directory}/*.dll")
+        list(APPEND WINDOWS_RUNTIME_LIBS ${GPU_RUNTIME_DLLS})
+    endforeach()
+endif()
 foreach(target DeReverb_VST3 DeReverb_Standalone)
     set(OPENVINO_COPY_COMMANDS)
     if(APPLE)
         set(OPENVINO_DEST "$<TARGET_BUNDLE_DIR:${target}>/Contents/Frameworks")
     else()
         set(OPENVINO_DEST "$<TARGET_FILE_DIR:${target}>")
-    endif()
-    # Optional vendor runtime directories are explicitly supplied by the builder.
-    # Keep GPU libraries adjacent to the module so a DAW needs no PATH changes.
-    set(GPU_RUNTIME_COPY_COMMANDS)
-    if(WIN32)
-        set(DEREVERB_NVIDIA_RUNTIME_DIRS "" CACHE STRING "Semicolon-separated CUDA/cuDNN DLL directories to bundle")
-        foreach(directory IN LISTS DEREVERB_NVIDIA_RUNTIME_DIRS)
-            if(NOT IS_DIRECTORY "${directory}")
-                message(FATAL_ERROR "NVIDIA runtime directory does not exist: ${directory}")
-            endif()
-            file(GLOB GPU_RUNTIME_DLLS CONFIGURE_DEPENDS "${directory}/*.dll")
-            foreach(library IN LISTS GPU_RUNTIME_DLLS)
-                list(APPEND GPU_RUNTIME_COPY_COMMANDS COMMAND ${CMAKE_COMMAND} -E copy_if_different "${library}" "$<TARGET_FILE_DIR:${target}>/")
-            endforeach()
-        endforeach()
     endif()
     foreach(library IN LISTS OPENVINO_RUNTIME_LIBS)
         list(APPEND OPENVINO_COPY_COMMANDS COMMAND ${CMAKE_COMMAND} -E copy_if_different "${library}" "${OPENVINO_DEST}/")
@@ -239,11 +250,8 @@ foreach(target DeReverb_VST3 DeReverb_Standalone)
             COMMAND /usr/bin/codesign --force --sign - "$<TARGET_BUNDLE_DIR:${target}>"
             VERBATIM)
     elseif(WIN32)
-        file(GLOB ORT_WINDOWS_RUNTIME_LIBS "${ONNXRUNTIME_ROOT}/lib/*.dll")
-        list(FILTER ORT_WINDOWS_RUNTIME_LIBS EXCLUDE REGEX "onnxruntime_providers_tensorrt[.]dll$")
         add_custom_command(TARGET ${target} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${ORT_WINDOWS_RUNTIME_LIBS} "$<TARGET_FILE_DIR:${target}>"
-            ${GPU_RUNTIME_COPY_COMMANDS}
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${WINDOWS_RUNTIME_LIBS} "$<TARGET_FILE_DIR:${target}>"
             ${OPENVINO_COPY_COMMANDS}
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/Licenses"
                 "$<TARGET_FILE_DIR:${target}>/Licenses"
@@ -331,6 +339,19 @@ if(DEREVERB_BUILD_TESTS)
     add_executable(DeReverbRender Tests/Render.cpp)
     target_link_libraries(DeReverbRender PRIVATE DeReverbDSP juce::juce_audio_formats DeReverbModels)
     target_compile_definitions(DeReverbRender PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    if(WIN32)
+        # One copy for all three tools, even during parallel multi-config builds.
+        # Keep these DLLs away from the test host that loads the finished VST3.
+        set(gpu_tools_dir "${CMAKE_CURRENT_BINARY_DIR}/gpu-tools/$<CONFIG>")
+        add_custom_target(DeReverbGpuToolRuntimes
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${gpu_tools_dir}"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${WINDOWS_RUNTIME_LIBS} ${OPENVINO_RUNTIME_LIBS} "${gpu_tools_dir}"
+            VERBATIM)
+        foreach(tool DeReverbGpuTests DeReverbGpuBenchmark DeReverbRender)
+            set_target_properties(${tool} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${gpu_tools_dir}")
+            add_dependencies(${tool} DeReverbGpuToolRuntimes)
+        endforeach()
+    endif()
     add_executable(DeReverbProcessorTests Tests/ProcessorTests.cpp)
     target_include_directories(DeReverbProcessorTests PRIVATE
         "${CMAKE_BINARY_DIR}/DeReverb_artefacts/JuceLibraryCode" "${JUCE_MODULES_DIR}")
