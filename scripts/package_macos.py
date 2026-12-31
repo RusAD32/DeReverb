@@ -20,11 +20,11 @@ def stage_bundle(source: Path, stage: Path) -> Path:
     stage.mkdir()
     plugin = stage / "DeReverb.vst3"
     shutil.copytree(source, plugin, symlinks=True)
-    for filename in ["README.md", "THIRD_PARTY_NOTICES.md", "performance.md", "gpu-acceleration.md"]:
+    for filename in ["README.md", "THIRD_PARTY_NOTICES.md", "gpu-acceleration.md"]:
         shutil.copyfile(ROOT / filename, stage / filename)
     shutil.copytree(resources / "Licenses", stage / "Licenses")
     (stage / "MODEL-TERMS.txt").write_text(MODEL_TERMS, encoding="utf-8")
-    # CMake verifies and embeds Models A/B/C. Never ship unrelated historical weights.
+    # CMake verifies and embeds all four models and their room filters.
     (stage / "Models").mkdir()
     for name in ("selected_models.json", "plugin_models.json"):
         shutil.copyfile(ROOT / "Models" / name, stage / "Models" / name)
@@ -32,8 +32,6 @@ def stage_bundle(source: Path, stage: Path) -> Path:
 
 
 def main():
-    if "DEREVERB_FASTENHANCER_PROTOTYPE:BOOL=ON" not in (BUILD / "CMakeCache.txt").read_text():
-        raise ValueError("Package requires the three embedded local models")
     source = BUILD / "DeReverb_artefacts/Release/VST3/DeReverb.vst3"
     version = plistlib.loads((source / "Contents/Info.plist").read_bytes())["CFBundleShortVersionString"]
     name = f"DeReverb-{version}-macos-arm64"

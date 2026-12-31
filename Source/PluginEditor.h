@@ -39,18 +39,14 @@ private:
     struct LookAndFeel;
     struct LevelMeter;
     struct SettingsPanel;
-#if DEREVERB_LOCAL_MODEL_SET
     struct LicensePanel;
     void updateModelInfo();
     std::optional<DeReverbProcessor::ProcessingInfo> displayedInfo;
     void showLicenses (bool);
-#endif
     void timerCallback() override;
     void setupStems();
     void setupModel();
-#if DEREVERB_LOCAL_MODEL_SET
     void bindRoomFilter();
-#endif
     void setupLogging();
     void setupRouting();
     void setupSettings();
@@ -108,11 +104,9 @@ private:
         bool learned = false, locked = false;
     } roomStatus;
     std::unique_ptr<SettingsPanel> settingsPanel;
-#if DEREVERB_LOCAL_MODEL_SET
     std::unique_ptr<LicensePanel> licensePanel;
     juce::Label licenseHint;
     juce::HyperlinkButton licensesLink { "Licenses & credits", juce::URL() };
-#endif
     juce::TextButton settingsButton { "Settings" };
     juce::Label cpuRuntimeLabel, cpuThreadsLabel, settingsHint;
     juce::ComboBox runtimeSelector, threadSelector;
@@ -140,10 +134,8 @@ private:
     juce::TextButton asyncMode { "Async mode" }, safeMode { "Safe mode" };
     juce::TextButton gpuEnable { "GPU acceleration" };
     juce::Label warningLamp, warningText;
-#if DEREVERB_LOCAL_MODEL_SET
     juce::Label modelNoticeTitle, modelNotice;
     double modelNoticeUntil = 0;
-#endif
     std::unique_ptr<LevelMeter> cleanMeter, reverbMeter;
     double lastMeterUpdate = 0;
     bool refreshHistory = false;

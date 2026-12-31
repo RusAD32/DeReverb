@@ -1,5 +1,5 @@
 #include "MCRNetBackend.h"
-#include "FastEnhancerModelFactory.h"
+#include "MCRNetModelFactory.h"
 #include "GpuProfiling.h"
 #include <cstdlib>
 #if defined(_WIN32)
@@ -11,7 +11,7 @@
 #include <dlfcn.h>
 #endif
 #include "StreamingEngine.h"
-#include <DeReverbFastModel.h>
+#include <DeReverbModels.h>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -29,11 +29,6 @@ using Clock=std::chrono::steady_clock;
 using namespace dereverb;
 namespace {
 constexpr int rate=48000,block=256,hop=512;
-#if DEREVERB_LOCAL_MODEL_SET
-constexpr bool hasFourModels=true;
-#else
-constexpr bool hasFourModels=false;
-#endif
 double seconds(Clock::duration t){return std::chrono::duration<double>(t).count();}
 double cpuSeconds(){
 #if defined(_WIN32)
@@ -49,19 +44,10 @@ double percentile(std::vector<double> values,double q){std::sort(values.begin(),
 struct Model {
  char label;
  explicit Model(char value):label(value){}
- FastEnhancerFactory factory(bool ov,GpuProvider gpu=GpuProvider::none,TcnGpuOptions options={},bool folded=false)const{
-#if DEREVERB_LOCAL_MODEL_SET
+ BackendFactory factory(bool ov,GpuProvider gpu=GpuProvider::none,mcrnet::GpuOptions options={})const{
   const auto index=label=='A'?2:label=='C'?1:label=='D'?3:0;
-  if(gpu!=GpuProvider::none)return makeEmbeddedGpuTcnFactory(index,gpu,1,{},std::move(options),folded);
-  return makeCpuModelFactory(index,1,{},ov?CpuRuntime::openVino:CpuRuntime::onnxRuntime);
-#else
-  const bool mel=label=='A';
-  if(gpu!=GpuProvider::none)return makeEmbeddedGpuTcnFactory(mel?1:0,gpu,1,{},std::move(options),folded);
-  const auto* data=mel?DeReverbFastModel::mel_95000_onnx:DeReverbFastModel::tcn_118000_onnx;
-  const auto size=static_cast<size_t>(mel?DeReverbFastModel::mel_95000_onnxSize:DeReverbFastModel::tcn_118000_onnxSize);
-  return makeNewTcnFactory(data,size,ov,"benchmark",512,mel?48:384,1,{},GpuProvider::none,{},{},
-                           mel?SpectrumLayout::mel:SpectrumLayout::plainTcn);
-#endif
+  if(gpu!=GpuProvider::none)return makeEmbeddedGpuFactory(index,gpu,1,{},std::move(options));
+  return makeEmbeddedFactory(index,1,{},{},ov?CpuRuntime::openVino:CpuRuntime::onnxRuntime);
  }
 };
 std::vector<float> signal(){
@@ -75,20 +61,19 @@ void micro(char label,const std::string& device,int repeat){
  Model model(label);std::shared_ptr<GpuController> control;
  std::unique_ptr<EnhancementBackend> backend;
  if(device=="cuda_wrapper" || device=="cuda_stock_wrapper") {
-  TcnGpuOptions options;options.cudaBlockingWait=device=="cuda_wrapper";
+  mcrnet::GpuOptions options;options.cudaBlockingWait=device=="cuda_wrapper";
   control=std::make_shared<GpuController>(GpuProvider::cuda);
   backend=makeGpuSwitchingBackend(model.factory(true)(),[model,options]{return model.factory(false,GpuProvider::cuda,options)();},control);
   control->setEnabled(true);while(control->isLoading())std::this_thread::sleep_for(std::chrono::milliseconds(5));
   if(control->hasFailed())throw std::runtime_error(control->status());
  } else {
-  const bool cuda=device.rfind("cuda",0)==0,trt=device.rfind("tensorrt",0)==0,coreml=device.rfind("coreml",0)==0;TcnGpuOptions options;
-  options.residentState=device!="cuda_legacy" && device!="cuda_folded";
+  const bool cuda=device.rfind("cuda",0)==0,coreml=device.rfind("coreml",0)==0;mcrnet::GpuOptions options;
+  options.residentState=device!="cuda_legacy";
   options.cudaBlockingWait=device!="cuda_stock";
-  options.shareCoreMLSession=device=="coreml_shared";options.preparedCoreML=device!="coreml_legacy";
-  options.cudaGraph=device=="cuda_graph" || device=="tensorrt_graph";
-  if(const auto* path=std::getenv("DEREVERB_TRT_CACHE"))options.engineCachePath=path;
-  backend=model.factory(device=="openvino",trt?GpuProvider::tensorRT:cuda?GpuProvider::cuda:coreml?GpuProvider::coreML:GpuProvider::none,
-      options,device=="cuda_folded" || device=="cuda_combined")();
+  options.shareCoreMLSession=device=="coreml_shared";
+  options.cudaGraph=device=="cuda_graph";
+  backend=model.factory(device=="openvino",cuda?GpuProvider::cuda:coreml?GpuProvider::coreML:GpuProvider::none,
+      options)();
  }
  auto samples=signal();std::array<float,hop> output{};std::vector<double> times;times.reserve(600);
  for(int h=0;h<100;++h)backend->processHop(samples.data()+(static_cast<size_t>(h)*hop)%(samples.size()-hop),output.data());
@@ -115,16 +100,15 @@ void micro(char label,const std::string& device,int repeat){
 }
 void paced(char label,const std::string& device,int count,bool stereo,int repeat,double duration){
  Model model(label);const bool useGpu=device!="openvino" && device!="ort";
- const auto provider=device.rfind("tensorrt",0)==0?GpuProvider::tensorRT:device.rfind("coreml",0)==0?GpuProvider::coreML:GpuProvider::cuda;
- TcnGpuOptions options;options.shareCoreMLSession=device=="coreml_shared";options.preparedCoreML=device!="coreml_legacy";options.cudaGraph=device=="tensorrt_graph";
+ const auto provider=device.rfind("coreml",0)==0?GpuProvider::coreML:GpuProvider::cuda;
+ mcrnet::GpuOptions options;options.shareCoreMLSession=device=="coreml_shared";options.cudaGraph=device=="cuda_graph";
  options.cudaBlockingWait=device!="cuda_stock";
- if(const auto* path=std::getenv("DEREVERB_TRT_CACHE"))options.engineCachePath=path;
  std::vector<std::shared_ptr<GpuController>> controls;std::vector<std::unique_ptr<StreamingEngine>> engines;
  const auto setup=Clock::now();
  for(int i=0;i<count;++i){
-  auto control=std::make_shared<GpuController>(provider,options.engineCachePath);controls.push_back(control);
+  auto control=std::make_shared<GpuController>(provider);controls.push_back(control);
   auto cpu=model.factory(device!="ort");
-  FastEnhancerFactory gpu=[model,provider,options]{return model.factory(false,provider,options)();};
+  BackendFactory gpu=[model,provider,options]{return model.factory(false,provider,options)();};
   engines.push_back(std::make_unique<StreamingEngine>([cpu,gpu,control]{return makeGpuSwitchingBackend(cpu(),gpu,control);},2,true,block));
  }
  if(useGpu){for(auto& c:controls)c->setEnabled(true);const auto deadline=Clock::now()+std::chrono::seconds(60);
@@ -159,10 +143,14 @@ void paced(char label,const std::string& device,int count,bool stereo,int repeat
 }
 int main(int argc,char**argv){try{
  std::cout<<std::setprecision(9);
- if(argc<5)throw std::runtime_error("Usage: benchmark micro A|B|C|D openvino|ort|cuda|tensorrt|tensorrt_graph|coreml repeat OR paced A|B|C|D provider instances stereo(0|1) repeat seconds");
+ if(argc<5)throw std::runtime_error("Usage: benchmark micro A|B|C|D openvino|ort|cuda|coreml repeat OR paced A|B|C|D provider instances stereo(0|1) repeat seconds");
  const std::string label=argv[2],kind=argv[1],device=argv[3];
- if(label!="A" && label!="B" && !(hasFourModels && (label=="C" || label=="D")))
+ if(label!="A" && label!="B" && label!="C" && label!="D")
   throw std::runtime_error("Unknown benchmark model");
+ if(device!="openvino" && device!="ort" && device!="cuda" && device!="cuda_graph" &&
+    device!="cuda_stock" && device!="coreml" && device!="coreml_shared" &&
+    !(kind=="micro" && (device=="cuda_wrapper" || device=="cuda_stock_wrapper" || device=="cuda_legacy")))
+  throw std::runtime_error("Unknown benchmark device");
  if(kind=="micro")micro(label.front(),device,std::stoi(argv[4]));
  else if(kind=="paced" && argc==8)paced(label.front(),device,std::stoi(argv[4]),std::stoi(argv[5])!=0,std::stoi(argv[6]),std::stod(argv[7]));
  else throw std::runtime_error("Invalid benchmark arguments");

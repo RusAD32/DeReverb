@@ -179,7 +179,7 @@ Start with **1** when mixing multiple tracks. If a single Maximum instance
 struggles and cores are free, try **2**, **3** or **4**. Higher counts can
 increase total CPU use and sometimes slow playback. Stop playback before
 changing the count because the neural engine restarts. The reported delay
-stays the same. See [measurements on three Linux CPUs](../validation/cpu-threads-20261218/thread-scaling.md).
+stays the same.
 
 Turn off GPU acceleration to edit the count. The CPU path uses it during
 GPU startup and fallback. GPU inference keeps its own thread settings.
@@ -205,9 +205,8 @@ Each channel keeps its own audio buffers, recurrent state and learned room.
 To compare CPU use, turn **GPU acceleration** off and play the same section
 from the same starting point with the same model, buffer and scheduling mode.
 With GPU enabled, CPU runtime controls the path used during loading and on
-device failure. The GPU provider is selected separately. See the
-[settings preview and measured CPU costs](../validation/runtime-20261217/README.md)
-and [GPU playback and rendering tests](../validation/gpu-history-20261217/README.md).
+device failure. See the [GPU guide](../gpu-acceleration.md) for provider
+selection and hardware requirements.
 
 **Save settings** remembers the Simple or Advanced view, preferred scale
 (100% to 200% in 25% steps), selected model, Auto Learn on/off, both room filter choices,
@@ -301,10 +300,6 @@ change triggers a reset, including a return to 0 after 255. Avoid ramps and
 short pulses because each change will trigger again. VST3 automation points
 are aligned to the next 512-sample model hop (up to 10.7 ms at 48 kHz).
 
-For results from the previous models, see the [Fast filter trial](../validation/fast-room-20261219/README.md) and [four-model validation](../validation/mcrsn-20261217/README.md) for
-filter quality and playback measurements, and the [original room learning
-tests](../validation/room-learning-20261213/README.md) for marked and unmarked changes.
-
 ### Band and stage controls
 
 **Advanced** opens with **Bands** visible alongside History (1,144 × 540 at 100%). Click **Bands** to hide or reopen
@@ -332,7 +327,6 @@ On digital silence across all channels, Spectral skips FFTs once the analysis
 window is empty and lets the remaining output drain. The **Silence** parameter
 can put the estimator to sleep after one or two seconds. **Continuous** keeps
 the estimator running. Even very quiet nonzero audio wakes processing.
-See the [stage bypass checks](../validation/ui-20261218/README.md#stage-bypass).
 
 In **Settings → Diagnostics**, **Debug log** writes JSONL timing, control, level and failure-counter events to
 `Documents/DeReverbLogs`; **Show log** reveals the file. No audio samples are

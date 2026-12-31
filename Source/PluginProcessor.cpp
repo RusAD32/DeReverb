@@ -1,44 +1,22 @@
-#include "DpdfNetBackend.h"
+#include "EnhancementBackend.h"
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include <cmath>
 #include <cstdlib>
-#if !DEREVERB_FASTENHANCER_PROTOTYPE
-#include <DeReverbModel.h>
-#endif
-#include "SelectableBackend.h"
-#if DEREVERB_FASTENHANCER_PROTOTYPE
-#include "FastEnhancerModelFactory.h"
-#endif
-#if DEREVERB_UVR_PROTOTYPE
-#include <DeReverbUvrModel.h>
-#include "UvrModelFactory.h"
-#endif
+#include "MCRNetModelFactory.h"
 
 DeReverbProcessor::DeReverbProcessor (juce::File defaultsFile)
     : AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true)
                                      .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       parameters (*this, nullptr, "DeReverbState", makeParameters()),
-      settingsFile (std::move (defaultsFile))
-#if DEREVERB_LOCAL_MODEL_SET
-      , roomMonitor (dereverb::embeddedRoomWeights())
-#endif
+      settingsFile (std::move (defaultsFile)),
+      roomMonitor (dereverb::embeddedRoomWeights())
 {
-    gpu=std::make_shared<dereverb::GpuController>(
-#if DEREVERB_FASTENHANCER_PROTOTYPE
-        dereverb::availableGpuProvider()
-#else
-        dereverb::GpuProvider::none
-#endif
-        ,juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-            .getChildFile("DeReverb/GpuCache").getFullPathName().toStdString()
-    );
+    gpu = std::make_shared<dereverb::GpuController> (dereverb::availableGpuProvider());
     strength = parameters.getRawParameterValue ("strength");
     output = parameters.getRawParameterValue ("output");
     mode = parameters.getRawParameterValue ("mode");
-#if DEREVERB_FASTENHANCER_PROTOTYPE
     silenceMode = parameters.getRawParameterValue ("silenceMode");
-#endif
     cleanLevel = parameters.getRawParameterValue ("cleanLevel");
     reverbLevel = parameters.getRawParameterValue ("reverbLevel");
     cleanEnabled = parameters.getRawParameterValue ("cleanEnabled");
@@ -58,12 +36,10 @@ DeReverbProcessor::DeReverbProcessor (juce::File defaultsFile)
                    parameters.getRawParameterValue ("bandHigh") };
     bandLowHz = parameters.getRawParameterValue ("bandLowHz");
     bandHighHz = parameters.getRawParameterValue ("bandHighHz");
-#if DEREVERB_LOCAL_MODEL_SET
     autoLearn = parameters.getRawParameterValue ("autoLearn");
     roomQuality = parameters.getRawParameterValue ("roomQuality");
     fastRoomQuality = parameters.getRawParameterValue ("fastRoomQuality");
     roomChange = static_cast<dereverb::RoomChangeParameter*> (parameters.getParameter ("roomChange"));
-#endif
     loadSettings();
     if (const auto* flag = std::getenv ("DEREVERB_DEBUG_LOG"))
         if (juce::String (flag) == "1") setDebugLogging (true);
@@ -128,13 +104,9 @@ bool DeReverbProcessor::processingOptionsChanged() const noexcept
         return true;
     if (! neural) return false;
     if (cpuRuntime() != preparedRuntime.load() || cpuThreads() != preparedThreads.load()) return true;
-#if DEREVERB_FASTENHANCER_PROTOTYPE
     if (saveRam() != preparedSharing.load()) return true;
-#endif
-#if DEREVERB_LOCAL_MODEL_SET
     if (dereverb::modelSlotForChoice (int (mode->load())) != preparedModel.load() || pendingRoomRecall.load()) return true;
     if (selectedFilter (preparedModel.load()) != preparedQuality.load()) return true;
-#endif
     const auto synchronous = syncRequestedForModel();
     return synchronous != preparedSyncMode.load()
         || (! synchronous && safeMode->load() >= 0.5f) != preparedSafeMode.load();
@@ -257,14 +229,12 @@ void DeReverbProcessor::prepareEngine (double rate, int maxBlockSamples)
     preparedThreads.store (threads);
     const bool useSafeMode = ! synchronous && safeMode->load() >= 0.5f;
     preparedSafeMode.store (useSafeMode);
-#if DEREVERB_LOCAL_MODEL_SET
     pendingRoomRecall.store (false);
     const auto selectedModel = dereverb::modelSlotForChoice (int (mode->load()));
     preparedModel.store (selectedModel);
     const auto selectedQuality = selectedFilter (selectedModel);
     preparedQuality.store (selectedQuality);
     roomMonitor.configure (dereverb::RoomModel (selectedModel), dereverb::RoomQuality (selectedQuality));
-#endif
     preparedSchedulingMs = useSafeMode ? 256.0 : 0.0;
     if (const auto* value = synchronous ? nullptr : std::getenv ("DEREVERB_SCHEDULING_MS"))
     {
@@ -296,7 +266,6 @@ void DeReverbProcessor::prepareEngine (double rate, int maxBlockSamples)
         const auto channels = getTotalNumInputChannels();
         if (neural)
         {
-#if DEREVERB_FASTENHANCER_PROTOTYPE
             // Compile only the selected runtime, including the CPU path used
             // during GPU warm-up and recovery. No second idle CPU session.
             const auto createFactory = [&] (dereverb::CpuRuntime selected)
@@ -304,12 +273,8 @@ void DeReverbProcessor::prepareEngine (double rate, int maxBlockSamples)
                 const bool share = sharingPreference (selected);
                 preparedSharing.store (share);
                 cpuSharing = share ? std::make_shared<dereverb::CpuSharing>() : nullptr;
-                return dereverb::makeEmbeddedFastEnhancerFactory (
-#if DEREVERB_LOCAL_MODEL_SET
-                    [selectedModel] { return selectedModel; }, threads,
-#else
-                    [this] { return static_cast<int> (mode->load()); }, threads,
-#endif
+                return dereverb::makeEmbeddedFactory (
+                    selectedModel, threads,
                     [this] { return static_cast<int> (silenceMode->load()) * 1000; }, gpu, selected, cpuSharing);
             };
             dereverb::StreamingEngine::Factory factory;
@@ -328,27 +293,8 @@ void DeReverbProcessor::prepareEngine (double rate, int maxBlockSamples)
                 if (requestedRuntime.compare_exchange_strong (expected, alternate))
                     runtimeFallback.store (true);
             }
-#else
-        dereverb::StreamingEngine::Factory factory = [this]
-        {
-#if DEREVERB_UVR_PROTOTYPE
-            return dereverb::makeEmbeddedUvr ([this] { return static_cast<int> (mode->load()); });
-#else
-            return dereverb::makeSelectableBackend (
-                dereverb::makeDpdfNet2 (DeReverbModel::dpdfnet2_48khz_hr_onnx,
-                    static_cast<std::size_t> (DeReverbModel::dpdfnet2_48khz_hr_onnxSize)),
-                dereverb::makeDpdfNet (DeReverbModel::dpdfnet8_48khz_hr_onnx,
-                    static_cast<std::size_t> (DeReverbModel::dpdfnet8_48khz_hr_onnxSize), 8),
-                [this] { return static_cast<int> (mode->load()); });
-#endif
-        };
-#endif
-            dereverb::RoomMonitor* monitor = nullptr;
-#if DEREVERB_LOCAL_MODEL_SET
-            monitor = &roomMonitor;
-#endif
             engine = std::make_unique<dereverb::HostRateEngine> (std::move (factory), channels, rate,
-                                                               true, maxBlockSamples, preparedSchedulingMs, synchronous, monitor);
+                                                               true, maxBlockSamples, preparedSchedulingMs, synchronous, &roomMonitor);
         }
         const int spectralLatency = spectral ? dereverb::SpectralTail::latency : 0;
         const auto latency = (engine ? engine->latencySamples() : 0) + spectralLatency;
@@ -428,7 +374,6 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
     juce::ScopedNoDenormals noDenormals;
     const auto roomPoints = roomChange ? std::exchange (roomChange->count, 0) : 0;
     if (const auto token = restoredRoom.exchange (-1); token >= 0) lastRoom = token;
-#if DEREVERB_LOCAL_MODEL_SET
     // With Neural off, changing the model does not rebuild the engine.
     // Use the selector for cuts in this state.
     if (! engine)
@@ -442,7 +387,6 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
         if (roomPoints == 0) cut (roomChange->get());
         for (int i = 0; i < roomPoints; ++i) cut (roomChange->points[static_cast<size_t> (i)].token);
     }
-#endif
     dereverb::SignalPeaks peaks;
     const auto logging = debugLog.isEnabled();
     const auto debugBegin = logging ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point {};
@@ -519,7 +463,6 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
             && (isNonRealtime() || silentInputSamples < drain || silentInputSamples < audio.getNumSamples()))
             cpuSharing->markActive();
         int offset = 0;
-#if DEREVERB_LOCAL_MODEL_SET
         engine->setRoomLearning (autoLearn->load() >= 0.5f);
         const auto change = [&] (int sample, int token)
         {
@@ -537,9 +480,6 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
             const auto point = roomChange->points[static_cast<size_t> (i)];
             change (point.offset, point.token);
         }
-#else
-        juce::ignoreUnused (roomPoints);
-#endif
         if (offset < audio.getNumSamples()) processSpan (offset, audio.getNumSamples() - offset);
         hostSilenceDrained = silenceMode && silenceMode->load() > 0 && silentInputSamples >= drain;
         for (int ch = 0; hostSilenceDrained && ch < audio.getNumChannels(); ++ch)
@@ -601,7 +541,6 @@ bool DeReverbProcessor::isReady() const
     return ready.load() && chain && (! engine || ! engine->hasFailed());
 }
 
-#if DEREVERB_LOCAL_MODEL_SET
 std::array<int, 4> DeReverbProcessor::modelLatencyMs() const
 {
     std::array<int, 4> ms { -1, -1, -1, -1 };
@@ -636,7 +575,6 @@ std::optional<DeReverbProcessor::ProcessingInfo> DeReverbProcessor::processingIn
                             prepared && neural ? gpu->route() : dereverb::GpuController::Route::cpu,
                             prepared ? getLatencySamples() : -1, prepared ? preparedSampleRate : 0.0, failure };
 }
-#endif
 
 juce::String DeReverbProcessor::statusText() const
 {
@@ -654,7 +592,6 @@ juce::String DeReverbProcessor::statusText() const
             + " kHz host / " + modelRateText + " kHz model / r8brain"
         : modelRateText + " kHz host/model / direct";
     route += preparedSyncMode.load() ? " / Sync" : " / Async";
-#if DEREVERB_FASTENHANCER_PROTOTYPE
     route += isGpuRequested() ? " / GPU requested, CPU fallback: " : " / CPU: ";
     route += dereverb::cpuRuntimeName (preparedRuntime.load());
     const int count = preparedThreads.load();
@@ -670,7 +607,6 @@ juce::String DeReverbProcessor::statusText() const
             if (cpuSharing->resizeFailed.load()) route += " (resize failed, kept previous model)";
         }
     }
-#endif
     if (spectralBypass->load() < 0.5f)
         route = preparedPost.load() ? route + " / Spectral" : "Spectral / " + route;
     if (silenceSuspended.load())

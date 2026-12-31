@@ -41,8 +41,8 @@ The macOS build uses ONNX Runtime on the CPU.
 The model files are hash-checked against
 [Models/selected_models.json](../Models/selected_models.json) during configuration.
 [Models/plugin_models.json](../Models/plugin_models.json) records the current model
-mapping and latency settings. Older exports and research scripts are retained
-for historical experiments. The build embeds only the files in the selected manifest.
+mapping and latency settings. The build embeds only the four ONNX models
+and five room filter files listed in the selected manifest.
 
 No Python, model downloads or GPU are required during playback. PFFFT performs
 3,072-point MCRNet transforms. r8brain handles other supported host sample rates.
@@ -57,8 +57,7 @@ stage, controls and saved project state. The exported ONNX filenames retain
 their original `mcrsn_` prefix for compatibility with the checkpoint
 manifests. Building DeReverb does not require the training repository.
 
-You need read access to both repositories. For local development,
-clone them into adjacent directories.
+For local development, clone both public repositories into adjacent directories.
 
 ```sh
 git clone https://github.com/RusAD32/DeReverb.git
@@ -79,7 +78,7 @@ Use CMake 3.25+ for the checked-in presets, Python 3.12, Ninja and a C++20 compi
 system dependencies (ALSA, X11 extensions, fontconfig). From this repository:
 
 ```sh
-python3 scripts/fetch_dependencies.py --skip-legacy-models
+python3 scripts/fetch_dependencies.py
 python3 scripts/fetch_openvino.py  # Linux/Windows; not needed on macOS
 cmake --preset linux-release-x64 -DDEREVERB_INFERENCE_THREADS=1
 cmake --build --preset linux-release-x64 -j 4
@@ -109,6 +108,21 @@ Training data, checkpoints, local
 listening renders and binary build archives are not required to build the plugin.
 See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) and [Licenses](../Licenses).
 
+### Rendering and model checks
+
+`DeReverbRender` runs the streaming network without the plug-in UI. Use the
+saved model IDs in the table above. This example renders Quality A, with
+257-sample blocks and offline scheduling.
+
+```sh
+build/linux-release-x64/DeReverbRender input.wav output.wav 257 0 1 B
+```
+
+For tests of the complete plug-in signal path, use `DeReverbProcessorTests`.
+The optional `scripts/export_local_model_set.py` and `scripts/check_rir_exports.py`
+work with the author's separate training checkout, checkpoints and reference
+renders. The training directory name in the manifest records their provenance.
+
 ## GitHub release builds
 
 [Release VST3 binaries](../.github/workflows/release.yml) starts a build
@@ -136,20 +150,8 @@ A successful job only uploads an Actions artifact. The workflow has read-only
 repository permissions and never publishes a release or changes its assets.
 Keep the complete plug-in bundle and model terms together.
 
-### Engine access
-
-While MCRNet-Inference is private, configure **one** of these credentials
-for the DeReverb repository before starting a build.
-
-- Register a dedicated [read-only deploy key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys)
-  on MCRNet-Inference. Store its private half in the DeReverb Actions secret
-  `MCRNET_DEPLOY_KEY`. Leave write access disabled.
-- Alternatively, set `MCRNET_READ_TOKEN` to a fine-grained token limited to
-  the engine repository with **Contents** read permission.
-
-The built-in token is sufficient if MCRNet-Inference is public.
-The workflow disables credential persistence. Restrict permission to modify
-workflows and push tags to trusted maintainers.
+The workflow reads the public inference repository with the built-in GitHub
+token and disables credential persistence. No deploy key is required.
 
 ### Before creating a release tag
 
@@ -203,18 +205,13 @@ python3 scripts/coverage.py build/coverage --missing
 Use the `gcov` version matching GCC. The report counts each executable line
 under `Source/` once, merging inline header hits across translation units.
 JUCE, dependencies, the separate inference library and test code are excluded.
-See the [validation results](../validation/plugin-validation-20261218/README.md)
-for scope and platform limits.
-
 ## Optional GPU inference
 
 GPU inference is available when a compatible runtime and device are present.
 Enable it per instance or save it as a local default. See [GPU acceleration](../gpu-acceleration.md) for
-build requirements, switching behavior, provider coverage and measured limits.
+build requirements, switching behavior, provider coverage and device tests.
 CPU is the default. On Linux all four checkpoints support ONNX Runtime
 CUDA graph replay with blocking waits and independent playback sessions.
 When graph capture is unavailable the plug-in can fall back to ordinary CUDA.
 
-Use the native model graphs for this model set. Configure with
-`DEREVERB_GPU_MODEL_FOLDING=OFF` and `DEREVERB_COREML_MODELS=OFF`.
 Set `DEREVERB_GPU_GRAPHS=0` before starting the host to compare eager CUDA.

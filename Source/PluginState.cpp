@@ -2,7 +2,6 @@
 
 namespace
 {
-#if DEREVERB_LOCAL_MODEL_SET
 constexpr int modelSetVersion = 7;
 // Stable identifiers in host parameter order. The editor lists A, B, C, D
 // and the inference engine has its own slot order.
@@ -13,10 +12,6 @@ const auto defaultModelIds = []
     return ids;
 }();
 const juce::StringArray defaultFilterIds { "standard", "light", "full" };
-#else
-constexpr int modelSetVersion = 3;
-const juce::StringArray defaultModelIds { "B", "A" };
-#endif
 
 const char* runtimeId (dereverb::CpuRuntime runtime) noexcept
 {
@@ -46,9 +41,7 @@ void migrateParameters (juce::ValueTree& state)
                                      std::pair { "silenceMode", 2.0f },
                                      std::pair { "autoLearn", 0.0f },
                                      std::pair { "roomQuality", 0.0f },
-#if DEREVERB_LOCAL_MODEL_SET
                                      std::pair { "fastRoomQuality", float (dereverb::RoomQuality::light) },
-#endif
                                      std::pair { "roomChange", 0.0f },
                                      std::pair { "neuralBypass", 0.0f },
                                      std::pair { "spectralBypass", 1.0f },
@@ -93,7 +86,6 @@ void migrateParameters (juce::ValueTree& state)
     const int version = state.getProperty ("modelSetVersion", 0);
     if (version <= 0)
         selection.setProperty ("value", 0.f, nullptr);
-#if DEREVERB_FASTENHANCER_PROTOTYPE
     else if (version < 5 && version < modelSetVersion)
     {
         const int previous = juce::roundToInt (static_cast<float> (selection.getProperty ("value")));
@@ -112,12 +104,9 @@ void migrateParameters (juce::ValueTree& state)
             selection.setProperty ("value", wasFast ? (modelSetVersion >= 4 ? 3.f : 1.f) : 0.f, nullptr);
         }
     }
-#endif
-#if DEREVERB_LOCAL_MODEL_SET
     // Fast ignored Auto Learn in older sessions even when the switch was on.
     if (version < 6 && int (selection.getProperty ("value")) == dereverb::modelChoiceForSlot (int (dereverb::RoomModel::fast)))
         state.getChildWithProperty ("id", "autoLearn").setProperty ("value", 0.0f, nullptr);
-#endif
     state.setProperty ("modelSetVersion", modelSetVersion, nullptr);
     // Discard obsolete fields so re-saving a development preset cannot carry them forward.
     for (auto id : { "modelSize", "roomPostFilter", "chainMix" })
@@ -144,7 +133,6 @@ void DeReverbProcessor::loadSettings()
     {
         const auto model = defaultModelIds.indexOf (settings["model"].toString());
         if (model < 0) return;
-#if DEREVERB_LOCAL_MODEL_SET
         const auto filter = defaultFilterIds.indexOf (settings["roomFilter"].toString());
         const int fastFilter = settings.hasProperty ("fastRoomFilter")
             ? defaultFilterIds.indexOf (settings["fastRoomFilter"].toString()) : int (dereverb::RoomQuality::light);
@@ -154,7 +142,6 @@ void DeReverbProcessor::loadSettings()
         auto* quality = parameters.getParameter ("roomQuality");
         quality->setValueNotifyingHost (quality->convertTo0to1 (float (filter)));
         parameters.getParameter ("autoLearn")->setValueNotifyingHost (bool (settings["autoLearn"]) ? 1.f : 0.f);
-#endif
         auto* choice = parameters.getParameter ("mode");
         choice->setValueNotifyingHost (choice->convertTo0to1 (float (model)));
     }
@@ -191,11 +178,9 @@ juce::Result DeReverbProcessor::saveSettings() const
     object.setProperty ("safe", safeMode->load() >= 0.5f);
     object.setProperty ("gpu", isGpuRequested());
     object.setProperty ("model", defaultModelIds[juce::roundToInt (mode->load())]);
-#if DEREVERB_LOCAL_MODEL_SET
     object.setProperty ("autoLearn", autoLearn->load() >= 0.5f);
     object.setProperty ("roomFilter", defaultFilterIds[juce::roundToInt (roomQuality->load())]);
     object.setProperty ("fastRoomFilter", defaultFilterIds[juce::roundToInt (fastRoomQuality->load())]);
-#endif
     // Verify the small temporary file before replacing the last good settings.
     // A buffered write can fail at close, for example when the disk is full.
     const auto contents = juce::JSON::toString (settings, true) + "\n";
@@ -285,10 +270,6 @@ void DeReverbProcessor::setStateInformation (const void* data, int bytes)
         // Loading a saved step value is not a new edit. Retain the profile
         // that was just restored even when a host reuses a prepared processor.
         if (roomChange) restoredRoom.store (roomChange->get());
-#if DEREVERB_LOCAL_MODEL_SET
         if (replaceRoom) pendingRoomRecall.store (true);
-#else
-        juce::ignoreUnused (replaceRoom);
-#endif
     }
 }

@@ -1,6 +1,0 @@
-{"seconds":5.21518,"channels":2,"process_cpu_seconds":3.70564,"inference_threads":1,"sample_rate":48000,"latency_samples":5632,"tail_samples":6656,"cpu_load":0.208477,"max_hop_ms":54.6639,"missed_hops":0,"dropped_hops":0}
-{"seconds":45.1406,"channels":2,"process_cpu_seconds":19.5947,"inference_threads":1,"sample_rate":48000,"latency_samples":5632,"tail_samples":6656,"cpu_load":0.925099,"max_hop_ms":398.308,"missed_hops":0,"dropped_hops":0}
-{"seconds":6.2696,"channels":2,"process_cpu_seconds":4.73163,"inference_threads":1,"sample_rate":48000,"latency_samples":5632,"tail_samples":6656,"cpu_load":0.385096,"max_hop_ms":56.4244,"missed_hops":0,"dropped_hops":0}
-{"seconds":1.67179,"channels":2,"process_cpu_seconds":1.48332,"inference_threads":1,"sample_rate":48000,"latency_samples":5632,"tail_samples":6656,"cpu_load":0.0720768,"max_hop_ms":13.4342,"missed_hops":0,"dropped_hops":0}
-{"seconds":8.27383,"channels":2,"process_cpu_seconds":7.83549,"inference_threads":1,"sample_rate":48000,"latency_samples":5632,"tail_samples":6656,"cpu_load":0.24719,"max_hop_ms":81.9255,"missed_hops":0,"dropped_hops":0}
-{"seconds":1.79866,"channels":2,"process_cpu_seconds":1.71372,"inference_threads":1,"sample_rate":48000,"latency_samples":5632,"tail_samples":6656,"cpu_load":0.093168,"max_hop_ms":9.07033,"missed_hops":0,"dropped_hops":0}

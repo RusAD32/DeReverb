@@ -1,13 +1,8 @@
 build*/
+dist/
 Dependencies/
-Models/*.onnx
-Models/gpu/
-!Models/fastenhancer_best_3000.onnx
-!Models/fastenhancer_best_76000.onnx
-!Models/fastenhancer_latest_7750.onnx
-!Models/fastenhancer_medium_best_36000.onnx
-!Models/fastenhancer_medium_latest_46750.onnx
-.venv/
+.venv*/
+validation/
 validation-output/
 __pycache__/
 .DS_Store
@@ -15,28 +10,16 @@ CMakeUserPresets.json
 .idea/
 .vscode/
 
-!Models/fastenhancer_best_13000.onnx
-
-# Active plugin model assets
-!Models/fastenhancer_best_64000.onnx
-!Models/fastenhancer_best_64000_int8_dynamic.onnx
-!Models/tcn_final_96000.onnx
-
-!Models/tcn_refined_12000.onnx
-
-!Models/lisen_refined_2500.onnx
-!Models/s3g_final_96000.onnx
-
-# Historical two-model build
-!Models/model_a_fast.onnx
-!Models/model_b_quality.onnx
-
-# Current MCRNet exports pinned by selected_models.json
-!Models/mcrsn_compact_130000.onnx
-!Models/mcrsn_wide_120000.onnx
-!Models/mcrsn_wide_alt_115000.onnx
-!Models/mcrsn_large_joint_75000.onnx
+# Only track assets selected for the plug-in.
+Models/*
+!Models/selected_models.json
+!Models/plugin_models.json
 !Models/mcrsn_compact_140000.onnx
+!Models/mcrsn_large_rir_77500.onnx
 !Models/mcrsn_wide_127500.onnx
 !Models/mcrsn_wide_alt_122500.onnx
-!Models/mcrsn_large_rir_77500.onnx
+!Models/room_adaptive.bin
+!Models/room_broad.bin
+!Models/room_delay.bin
+!Models/room_delay_quality_a.bin
+!Models/room_delay_quality_b.bin

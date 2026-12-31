@@ -47,7 +47,6 @@ public:
     void setStateInformation (const void*, int) override;
     juce::String statusText() const;
     bool isReady() const;
-#if DEREVERB_LOCAL_MODEL_SET
     struct ProcessingInfo
     {
         int modelId;
@@ -61,7 +60,6 @@ public:
     std::optional<ProcessingInfo> processingInfo() const;
     // Milliseconds in host parameter order. Unavailable before preparation or with Neural off.
     std::array<int, 4> modelLatencyMs() const;
-#endif
     bool setDebugLogging (bool enabled, juce::File directory = {}); // Message thread only.
     bool isDebugLogging() const noexcept { return debugLog.isEnabled(); }
     juce::File getDebugLogFile() const { return debugLogFile; }
@@ -127,12 +125,10 @@ private:
     std::atomic<float>* autoLearn = nullptr;
     std::atomic<float>* roomQuality = nullptr;
     std::atomic<float>* fastRoomQuality = nullptr;
-#if DEREVERB_LOCAL_MODEL_SET
     int selectedFilter (int slot) const noexcept
     {
         return int ((slot == int (dereverb::RoomModel::fast) ? fastRoomQuality : roomQuality)->load());
     }
-#endif
     int lastRoom = 0;
     std::atomic<int> restoredRoom { -1 };
     std::unique_ptr<dereverb::HostRateEngine> engine;
@@ -166,11 +162,9 @@ private:
     std::atomic<bool> preparedNeural { true }, preparedSpectral { false }, preparedPost { true };
     std::atomic<bool> preparedSyncMode { true };
     std::atomic<bool> preparedSafeMode { false };
-#if DEREVERB_LOCAL_MODEL_SET
     std::atomic<int> preparedModel { -1 };
     std::atomic<int> preparedQuality { -1 };
     std::atomic<bool> pendingRoomRecall { false };
-#endif
     double preparedSampleRate = 0;
     int preparedBlockSize = 0;
     double preparedSchedulingMs = 0;

@@ -225,7 +225,6 @@ void restore (DeReverbProcessor& processor, const juce::ValueTree& state)
     juce::AudioProcessor::copyXmlToBinary (*state.createXml(), data);
     processor.setStateInformation (data.getData(), static_cast<int> (data.getSize()));
 }
-#if DEREVERB_LOCAL_MODEL_SET
 // A synthetic B/Standard room lets the editor exercise project recall without
 // making UI tests depend on an audio device or several seconds of playback.
 void loadRoom (DeReverbProcessor& p)
@@ -240,7 +239,6 @@ void loadRoom (DeReverbProcessor& p)
     state.setProperty ("roomProfileV2", juce::Base64::toBase64 (profile.data(), profile.size() * sizeof (float)), nullptr);
     restore (p, state);
 }
-#endif
 }
 
 int main (int argc, char** argv)
@@ -266,10 +264,8 @@ int main (int argc, char** argv)
         juce::ComboBox *zoom = nullptr, *preset = nullptr;
         juce::Label* signalPath = nullptr;
         juce::Label *warningText = nullptr, *warningLamp = nullptr;
-#if DEREVERB_LOCAL_MODEL_SET
         juce::Label *cost = nullptr, *latency = nullptr;
         juce::Label *modelNoticeTitle = nullptr, *modelNotice = nullptr;
-#endif
         juce::TextButton *advancedSettings = nullptr, *safeMode = nullptr, *asyncMode = nullptr;
         juce::TextButton* gpuEnable = nullptr;
         juce::TextButton *autoLearn = nullptr, *resetMemory = nullptr, *freezeRoom = nullptr;
@@ -297,10 +293,8 @@ int main (int argc, char** argv)
         int dials = 0, buttons = 0, combos = 0, meters = 0;
         for (auto* component : controls)
         {
-#if DEREVERB_LOCAL_MODEL_SET
             if (component->getName() == "Model cost") cost = dynamic_cast<juce::Label*> (component);
             if (component->getName() == "Plug-in latency") latency = dynamic_cast<juce::Label*> (component);
-#endif
             if (component->getName() == "Signal history") history = component;
             if (component->getName() == "Room learning status") roomCaption = dynamic_cast<juce::Label*> (component);
             if (component->getName() == "Neural bypass") nLive = dynamic_cast<juce::TextButton*> (component);
@@ -316,10 +310,8 @@ int main (int argc, char** argv)
             if (component->getName() == "Signal path") signalPath = dynamic_cast<juce::Label*> (component);
             if (component->getName() == "Processing overload warning") warningText = dynamic_cast<juce::Label*> (component);
             if (component->getName() == "Processing overload indicator") warningLamp = dynamic_cast<juce::Label*> (component);
-#if DEREVERB_LOCAL_MODEL_SET
             if (component->getName() == "Model D processing notice") modelNoticeTitle = dynamic_cast<juce::Label*> (component);
             if (component->getName() == "Model D processing advice") modelNotice = dynamic_cast<juce::Label*> (component);
-#endif
             if (component->getName() == "Undo") undo = dynamic_cast<juce::TextButton*> (component);
             if (component->getName() == "Redo") redo = dynamic_cast<juce::TextButton*> (component);
             if (component->getName() == "Advanced settings") advancedSettings = dynamic_cast<juce::TextButton*> (component);
@@ -364,10 +356,8 @@ int main (int argc, char** argv)
         require (signalPath && signalPath->getText().isEmpty(), "Routine Neural routing should be silent in Simple mode");
         require (delta && bypass && zoom && preset && delta->isVisible()
                  && bypass->isVisible(), "Monitoring, scale or presets missing");
-#if DEREVERB_LOCAL_MODEL_SET
         require (cost && latency && cost->getBottom() == latency->getY() && cost->getX() == latency->getX()
                  && latency->getText().isEmpty(), "Model info is misaligned or showed a delay before preparation");
-#endif
         require (undo && redo && ! undo->isEnabled() && ! redo->isEnabled()
                  && undo->isVisible() && redo->isVisible() && undo->getRight() <= redo->getX()
                  && redo->getRight() < delta->getX(), "Incorrect initial edit controls");
@@ -448,11 +438,9 @@ int main (int argc, char** argv)
             checkHistoryScroll();
         }
         require (nLive && sLive && sPower && ! nLive->isVisible() && ! sLive->isVisible(), "Unexpected stage controls");
-#if DEREVERB_LOCAL_MODEL_SET
         require (roomCaption && roomCaption->getText() == "Waiting for audio", "Unexpected initial room caption");
         require (filter && ! filter->isVisible() && autoLearn && resetMemory && freezeRoom && ! autoLearn->isVisible() && ! resetMemory->isVisible()
                  && ! freezeRoom->isVisible(), "Simple must hide room controls");
-#endif
         require (asyncMode && safeMode && gpuEnable && debugEnable && showDebugLog,
                  "Processing or logging controls are missing from the popover");
         require (tailTime && ! tailTime->isVisible() && get (p, "spectralTailTime") == 450.0f,
@@ -514,13 +502,11 @@ int main (int argc, char** argv)
                      "Scale did not preserve the editor geometry");
         }
         settings->setToggleState (false, juce::sendNotificationSync);
-#if DEREVERB_LOCAL_MODEL_SET
         require (swap && swap->isVisible() && ! swap->getMouseClickGrabsKeyboardFocus(), "Missing or focus-stealing Quality comparison");
         swap->onClick();
         require (get (p, "mode") == 2 && swap->getButtonText() == "Try A", "Quality B mapping changed");
         swap->onClick();
         require (get (p, "mode") == 0 && swap->getButtonText() == "Try B", "Quality A mapping changed");
-#endif
         const auto cleanPosition = clean->getBounds();
         const auto reverbPosition = reverb->getBounds();
         const auto modelPosition = model->getBounds();
@@ -563,7 +549,6 @@ int main (int argc, char** argv)
         sPower->setToggleState (true, juce::sendNotificationSync);
         require (signalPath->getText().isEmpty(), "Routine Neural route left a stale status");
         require (settings->isVisible() && ! settingsPopover->isVisible(), "Settings popover must start closed in Advanced");
-#if DEREVERB_LOCAL_MODEL_SET
         require (autoLearn->isVisible() && resetMemory->isVisible() && freezeRoom->isVisible()
                  && ! freezeRoom->isEnabled() && autoLearn->getToggleState(), "Missing default room settings for Model B");
         require (filter->isVisible() && filter->isEnabled() && filter->getNumItems() == 3 && filter->getText() == "Full"
@@ -673,15 +658,12 @@ int main (int argc, char** argv)
             require (! modelNotice->isVisible(), "GPU toggle revived stale Model D advice");
             model->setSelectedId (1, juce::sendNotificationSync);
         }
-#endif
         require (advancedSettings->getButtonText() == "Advanced" && advancedSettings->getToggleState(),
                  "Advanced must keep its label when active");
         require (spectralTab->getButtonText() == "Spectral (off)", "Bypassed stage should show a parenthesized status");
         spectralTab->onClick();
-#if DEREVERB_LOCAL_MODEL_SET
         require (! filter->isVisible() && ! autoLearn->isVisible() && ! resetMemory->isVisible() && ! freezeRoom->isVisible(),
                  "Spectral tab must hide the neural room controls");
-#endif
         require (tailTime->isVisible() && ! clean->isVisible(), "The spectral tab must show its own controls");
         {
             const juce::Slider::ScopedDragNotification drag (*tailTime);
@@ -811,7 +793,6 @@ int main (int argc, char** argv)
                  && (! gpuEnable->isVisible() || save->getY() > gpuEnable->getBottom())
                  && save->getBottom() < debugEnable->getY() && ! save->getMouseClickGrabsKeyboardFocus(),
                  "Save settings must be below the processing controls and above logging");
-#if DEREVERB_FASTENHANCER_PROTOTYPE
         require (runtime && settingsPopover->isParentOf (runtime)
                  && runtime->getBottom() < asyncMode->getY() && runtime->getText() == dereverb::cpuRuntimeName (p.cpuRuntime())
                  && runtime->isEnabled() == dereverb::hasOpenVinoCpu, "CPU runtime control is missing or out of sync");
@@ -840,8 +821,6 @@ int main (int argc, char** argv)
             runtime->setSelectedItemIndex (1, juce::sendNotificationSync);
             require (saveRam->getToggleState(), "ONNX option not restored");
         }
-#endif
-#if DEREVERB_LOCAL_MODEL_SET
         juce::HyperlinkButton* licenses = nullptr;
         juce::Label* hint = nullptr;
         for (auto* child : settingsPopover->getChildren())
@@ -908,7 +887,6 @@ int main (int argc, char** argv)
         require (! notices->isVisible() && ! settingsPopover->isVisible()
                  && beforeReading.isEquivalentTo (p.parameters.copyState()), "Reading notices changed processor state");
         settings->setToggleState (true, juce::sendNotificationSync);
-#endif
         require (editor->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)) && ! settingsPopover->isVisible(),
                  "Escape must dismiss the settings popover");
         settings->setToggleState (true, juce::sendNotificationSync);
@@ -925,11 +903,9 @@ int main (int argc, char** argv)
         safeMode->setToggleState (true, juce::sendNotificationSync);
         require (get (p, "safeMode") == 1.f, "Safe mode control did not reach its saved parameter");
         require (! defaults.getFile().exists(), "Settings changed the local defaults without a click");
-#if DEREVERB_LOCAL_MODEL_SET
         model->setSelectedItemIndex (2, juce::sendNotificationSync);
         filter->setSelectedItemIndex (1, juce::sendNotificationSync);
         autoLearn->setToggleState (false, juce::sendNotificationSync);
-#endif
         zoom->setSelectedId (125, juce::sendNotificationSync);
         save->onClick();
         {
@@ -939,20 +915,16 @@ int main (int argc, char** argv)
             require (fresh->saveRam() == p.saveRam() && fresh->cpuRuntime() == p.cpuRuntime() && fresh->cpuThreads() == p.cpuThreads()
                      && get (*fresh, "syncMode") < .5f && get (*fresh, "safeMode") >= .5f,
                      "Save settings failed to seed a new instance");
-#if DEREVERB_LOCAL_MODEL_SET
             require (juce::roundToInt (get (*fresh, "mode")) == dereverb::modelChoiceForSlot (1)
                      && juce::roundToInt (get (*fresh, "roomQuality")) == 1 && get (*fresh, "autoLearn") < .5f,
                      "Save settings missed the alternate Wide model, Light filter or Auto Learn switch");
             model->setSelectedItemIndex (1, juce::sendNotificationSync);
             autoLearn->setToggleState (true, juce::sendNotificationSync);
             filter->setSelectedItemIndex (2, juce::sendNotificationSync);
-#endif
         }
-#if DEREVERB_FASTENHANCER_PROTOTYPE
         runtime->setSelectedItemIndex (0, juce::sendNotificationSync);
         if (dereverb::hasOpenVinoCpu)
             require (save->getButtonText() == "Save settings", "A later change left a stale save confirmation");
-#endif
         set (p, "safeMode", 0.f);
         require (! safeMode->getToggleState(), "Safe mode state did not update its control");
         advancedSettings->setToggleState (false, juce::sendNotificationSync);
@@ -988,19 +960,10 @@ int main (int argc, char** argv)
         auto* level = p.parameters.getParameter ("cleanLevel");
         require (level->convertFrom0to1 (level->getValueForText (juce::String::fromUTF8 ("−∞"))) == -60,
                  "Infinity text must parse as mute");
-#if DEREVERB_FASTENHANCER_PROTOTYPE
-#if DEREVERB_LOCAL_MODEL_SET
         constexpr int fast = 3;
-#else
-        constexpr int fast = 1;
-#endif
         require (model->getSelectedId() == 1 && get (p, "mode") == 0.f, "Editor must initially select Quality");
-#if DEREVERB_LOCAL_MODEL_SET
         require (model->getNumItems() == 4 && model->getItemText (2) == "Quality B"
                  && model->getItemText (3) == "Maximum (very slow)", "Missing Wide alternate or Best");
-#else
-        require (model->getNumItems() == 2, "Expected two models in the standard build");
-#endif
         require (model->getItemText (0) == (fast == 3 ? "Fast" : "Model A - Fast") && model->getItemText (1) == (fast == 3 ? "Quality A" : "Model B - Quality"),
                  "Current model labels/order changed");
         auto& modelParameter = *p.parameters.getParameter ("mode");
@@ -1011,10 +974,6 @@ int main (int argc, char** argv)
         require(get(p,"mode")==0,"Model B endpoint changed");
         modelParameter.setValueNotifyingHost (modelAValue);
         require(model->getSelectedId()==fast + 1,"Model parameter did not update editor");
-#else
-        model->setSelectedId(2,juce::sendNotificationSync);
-        require(get(p,"mode")==1,"Model A selection failed");
-#endif
         auto editable = [] (juce::Slider* dial)
         {
             for (auto* child : dial->getChildren())
@@ -1065,7 +1024,6 @@ int main (int argc, char** argv)
         require (get (resumed, "cleanEnabled") == 0 && get (resumed, "reverbEnabled") == 1
                  && get (resumed, "cleanLevel") == 0 && get (resumed, "reverbLevel") == 0 && get (resumed, "mode") == 0,
                  "Legacy delta-only state must migrate without reconstructing dry audio or changing the selected model");
-#if DEREVERB_LOCAL_MODEL_SET
         if (argc == 1)
         {
             const auto checkInfo = [&] (const char* top, const char* delay, int samples, double rate = 48000)
@@ -1139,7 +1097,6 @@ int main (int argc, char** argv)
                 }
             }
         }
-#endif
         if (argc > 1)
         {
             set (p, "mode", 0);
@@ -1185,7 +1142,6 @@ int main (int argc, char** argv)
                     p.prepareToPlay (48000, 512);
                 }
                 if (view == "--settings" || view == "--settings-simple" || showNotices) settings->setToggleState (true, juce::sendNotificationSync);
-#if DEREVERB_LOCAL_MODEL_SET
                 if (view == "--best" || view == "--best-simple" || view == "--best-elapsed")
                 {
                     model->setSelectedId (2, juce::sendNotificationSync);
@@ -1215,7 +1171,6 @@ int main (int argc, char** argv)
                 }
                 if (showNotices) licenses->onClick();
                 if (view == "--openrail") terms->onClick();
-#endif
                 if (view == "--spectral" || view == "--spectral-on")
                 {
                     advancedSettings->setToggleState (true, juce::sendNotificationSync);
@@ -1227,7 +1182,6 @@ int main (int argc, char** argv)
                 if (view == "--delta") clickDelta (0);
                 if (view == "--bypass") bypass->setToggleState (true, juce::sendNotificationSync);
             }
-#if DEREVERB_LOCAL_MODEL_SET
             p.setRateAndBufferSizeDetails (48000, 512);
             p.prepareToPlay (48000, 512);
             if (argc > 2 && juce::String (argv[2]) == "--learning")
@@ -1254,7 +1208,6 @@ int main (int argc, char** argv)
                 for (int i = 0; i < 3000 && p.isGpuLoading(); ++i) juce::Thread::sleep (10);
                 require (! p.hasGpuFailed() && ! p.isGpuLoading(), "GPU preview failed to initialize");
             }
-#endif
             // Illustrative meter readings for visual QA, not a model render.
             const auto preview = argc > 2 ? juce::String (argv[2]) : juce::String();
             p.levelMeters.publish ({ 0.25f, 0.15f, 0.065f });
@@ -1287,11 +1240,9 @@ int main (int argc, char** argv)
                 if (view == "--hover-bypass") bypass->setState (juce::Button::buttonOver);
                 if (view == "--hover-settings") settings->setState (juce::Button::buttonOver);
             }
-#if DEREVERB_LOCAL_MODEL_SET
             if (preview == "--learning")
                 require (roomCaption->getText().contains (juce::String (p.roomProgress()) + "%"),
                          "Room progress did not reach the editor");
-#endif
             juce::Component* target = editor.get();
             if (preview == "--menu")
             {

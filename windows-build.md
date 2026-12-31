@@ -7,7 +7,11 @@ which can also produce a standalone application.
 
 ## Cross-build from Linux
 
-Use the installed Clang/MSVC ABI environment.
+Follow the [developer guide](docs/developer-guide.md#build) to fetch the
+shared dependencies. Make JUCE 8.0.12 available in `Dependencies/JUCE-8.0.12`.
+The cross-build also needs an external Clang/MSVC ABI environment with
+`cmake/windows-x64-clang.cmake` under `WINDOWS_CROSS_ROOT` (default
+`~/.local/share/windows-cross`).
 
 ```sh
 python3 scripts/fetch_windows_dependencies.py
@@ -40,7 +44,7 @@ plug-in ID. Install one complete bundle at a time. To enable NVIDIA
 inference, the host must have access to the matching driver, CUDA 12 and
 cuDNN 9 runtime DLLs. See [GPU acceleration](gpu-acceleration.md).
 
-Outputs:
+The CPU cross-build produces these files.
 
 - `build/windows-cross-x64/DeReverb-VST3-Windows-x64.zip`
 - `build/windows-cross-x64/DeReverb-Standalone-Windows-x64.zip`
@@ -76,14 +80,6 @@ Run `DeReverbEditorWindowTests.exe <absolute-output-path.png>` on a signed-in
 desktop. A guest-agent service session can capture the component snapshot
 without delivering native Direct2D repaint events.
 
-Validated in the Windows-VST3 Tiny11 VM with REAPER 7.84, using a normal
-host launch without PATH changes. Native DSP/factory tests and the REAPER
-model/state/editor/unload checks passed. Logs and artifact SHA-256 hashes are in
-`build/windows-cross-x64/native-factory-validation.txt`,
-`native-reaper-validation.txt`, and `build-info.json`. The plugin is also installed
-in the VM's `C:\VST3Dev\DeReverb.vst3` folder. The standalone app is compiled and
-packaged but was not separately exercised interactively.
-
 ## Wine editor rendering
 
 The Windows builds skip OpenVINO **GPU** discovery under Wine. In testing,
@@ -95,57 +91,18 @@ installed fonts lack the Greek letter.
 
 The editor selects JUCE's Software Renderer when its native peer is attached
 under Wine, detected through `ntdll!wine_get_version`. This avoids Direct2D
-clipping/painting corruption. Native Windows retains Direct2D. Actual visible
-windows were checked in both environments; screenshots are saved as
-`build/windows-cross-x64/wine-editor-desktop.png` and
-`native-windows-editor-desktop.png`. The existing editor controls/automation/state
-tests also pass under Wine (`wine-editor-controls.log`). The Windows-only
-`DeReverbEditorWindowTests` target opens a real native window for rendering QA;
-its saved component image is only a CPU reference, so capture the desktop to
-validate the on-screen backend.
+clipping/painting corruption. Native Windows retains Direct2D. Use the Windows-only
+`DeReverbEditorWindowTests` target to check native repaints. Its saved
+component image uses the CPU, so capture the desktop to inspect the actual
+on-screen graphics backend.
 
 ## Wine plugin removal
 
-The Windows build applies `cmake/JuceVBlankShutdown.cmake`: JUCE's vblank thread
-checks its exit flag before every DXGI wait. The original loop only checked
-after successful waits, so persistent Wine/DXGI failures made editor destruction
-wait forever. The fix is a generated module wrapper and does not modify JUCE's
-vendor files. Native Windows uses the same bounded shutdown check.
+The [JUCE wrapper](cmake/JuceVBlankShutdown.cmake) checks the vblank
+thread exit flag before each DXGI wait. This allows the editor to close
+even if DXGI waits keep failing under Wine. Failed waits still trigger
+refresh notifications at about 60 Hz so the software renderer can flush
+dirty regions. The wrapper leaves vendor files unchanged.
 
-The Wine native-window test passed three open/close cycles and full JUCE teardown
-with exit code 0 (`wine-editor-shutdown.log`). Three actual Linux REAPER/yabridge
-plugin-removal calls also completed successfully. That host test was stopped
-after it interrupted the user's background audio; its final DAW process exit
-was not validated. Do not rerun that audio-host test during playback.
-
-## Wine deferred repaints
-
-A failed DXGI vblank wait must still deliver refresh notifications: JUCE's
-software renderer queues dirty regions and flushes them on those notifications.
-The generated Windows vblank wrapper now paces failed waits at about 60 Hz and
-continues dispatching notifications, while retaining its independent exit check.
-It does not force full-window repaints or change DSP processing.
-
-The editor-only native-window regression changes a control and requires a paint
-callback from the actual native peer, without calling snapshot/paint directly
-between the change and assertion. It failed before the fix and passed after it
-for all three cycles, followed by clean JUCE shutdown (exit 0). See
-`build/windows-cross-x64/wine-repaint-before.log` and `wine-repaint-after.log`.
-This regression does not open an audio device or DAW.
-
-The LiSenNet2500 update was validated natively in the Windows VM. VM testing
-caught and fixed ONNX initialization order in `LiSenBackend.cpp`: the runtime
-environment must be created before `Ort::SessionOptions` when using manual API
-initialization. Both models processed the synthetic 48 kHz fixture with no
-missed/dropped hops, and REAPER passed state/model/editor/removal/reload checks.
-The stopped inspection project is `C:\VST3Dev\DeReverb-Test.rpp`.
-
-## Latest LiSenNet/TCN VM validation
-
-The LiSenNet Windows runtime is initialized before constructing ONNX session
-options. After correcting that startup order, both models rendered a 3-second
-48 kHz fixture with nonzero output and zero missed/dropped hops. Native Windows
-VST3 processing/unload and REAPER model/state/editor/removal checks passed.
-Current logs and hashes are in `build/windows-cross-x64/build-info.json` and the
-`native-*-validation` files beside it. The stopped inspection project is
-`C:\VST3Dev\DeReverb-Test.rpp`. Launch its VM with `windows-vm open`.
+`DeReverbEditorWindowTests` checks that changing a control produces an
+actual native paint callback, then closes and reopens the editor.

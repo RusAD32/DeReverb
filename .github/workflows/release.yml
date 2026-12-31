@@ -71,8 +71,6 @@ jobs:
         with:
           repository: RusAD32/MCRNet-Inference
           ref: ${{ steps.engine.outputs.revision }}
-          ssh-key: ${{ secrets.MCRNET_DEPLOY_KEY }}
-          token: ${{ secrets.MCRNET_READ_TOKEN || github.token }}
           path: engine
           persist-credentials: false
       - name: Verify the inference revision
@@ -87,7 +85,7 @@ jobs:
             libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libxcomposite-dev
       - name: Fetch pinned runtime dependencies
         run: |
-          python scripts/fetch_dependencies.py --skip-legacy-models
+          python scripts/fetch_dependencies.py
           if [[ "$RUNNER_OS" != macOS ]]; then
             python scripts/fetch_openvino.py
           fi

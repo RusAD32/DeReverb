@@ -204,7 +204,6 @@ std::string toAscii (const Steinberg::Vst::TChar* text)
     return result;
 }
 
-#if DEREVERB_LOCAL_MODEL_SET
 struct RoomParameters
 {
     Steinberg::Vst::ParamID change = 0, learn = 0, filter = 0, fastFilter = 0;
@@ -239,7 +238,6 @@ struct RoomEvents final : Steinberg::Vst::IParameterChanges, Steinberg::Vst::IPa
     Steinberg::tresult PLUGIN_API addPoint (Steinberg::int32, double, Steinberg::int32&) override
         { return Steinberg::kNotImplemented; }
 };
-#endif
 
 // Read the actual host-facing program list. A blank program is invalid
 // even for a plug-in that exposes just a single factory default.
@@ -324,7 +322,6 @@ bool checkController (Steinberg::IPluginFactory& factory,
                 continue;
 
             const auto title = toAscii (info.title);
-#if DEREVERB_LOCAL_MODEL_SET
             if (title == "Room filter" && info.stepCount == 2 && info.defaultNormalizedValue == 1.
                 && (info.flags & Steinberg::Vst::ParameterInfo::kCanAutomate) == 0)
                 roomParameters.filter = info.id;
@@ -338,22 +335,15 @@ bool checkController (Steinberg::IPluginFactory& factory,
                 if (title == "Auto Learn" && info.stepCount == 1 && info.defaultNormalizedValue == 1.)
                     roomParameters.learn = info.id;
             }
-#endif
             foundStrength = foundStrength || title == "Strength";
             foundOutput = foundOutput || title == "Output";
-#if DEREVERB_FASTENHANCER_PROTOTYPE
-#if DEREVERB_LOCAL_MODEL_SET
             constexpr int modelSteps = 3;
-#else
-            constexpr int modelSteps = 1;
-#endif
             if (title == "Model" && info.stepCount == modelSteps)
             {
                 Steinberg::Vst::String128 first {}, second {};
                 foundMode = controller->getParamStringByValue(info.id,0.,first)==Steinberg::kResultOk
                     && controller->getParamStringByValue(info.id,1.0/modelSteps,second)==Steinberg::kResultOk
                     && info.defaultNormalizedValue == 0.0
-#if DEREVERB_LOCAL_MODEL_SET
                     && toAscii(first)=="Quality A" && toAscii(second)=="Maximum (very slow)"
                     && (info.flags & Steinberg::Vst::ParameterInfo::kCanAutomate) == 0;
                 Steinberg::Vst::String128 third {}, fourth {};
@@ -361,13 +351,7 @@ bool checkController (Steinberg::IPluginFactory& factory,
                             && toAscii(third)=="Quality B"
                             && controller->getParamStringByValue(info.id,1.0,fourth)==Steinberg::kResultOk
                             && toAscii(fourth)=="Fast";
-#else
-                    && toAscii(first)=="Model B - Quality" && toAscii(second)=="Model A - Fast";
-#endif
             }
-#else
-            foundMode = foundMode || title == "Model";
-#endif
             foundClean = foundClean || title == "Clean level";
             foundReverb = foundReverb || title == "Reverb level";
             foundSafeMode = foundSafeMode || (title == "Safe mode" && info.stepCount == 1
@@ -476,10 +460,8 @@ std::vector<float> renderMode (Steinberg::Vst::IComponent& component,
     bus.numChannels = 2;
     bus.channelBuffers32 = channels;
     double callbackSeconds = 0;
-#if DEREVERB_LOCAL_MODEL_SET
     RoomEvents events;
     events.id = roomParameters.change;
-#endif
     const auto cpuBegin = std::clock();
     const auto wallBegin = std::chrono::steady_clock::now();
     for (int pos = 0; pos < static_cast<int> (result.size()); pos += 257)
@@ -503,13 +485,11 @@ std::vector<float> renderMode (Steinberg::Vst::IComponent& component,
         data.numSamples = n;
         data.numInputs = data.numOutputs = 1;
         data.inputs = data.outputs = &bus;
-#if DEREVERB_LOCAL_MODEL_SET
         if (pos <= roomMarker && roomMarker + 1 < pos + n)
         {
             events.points = { { roomMarker - pos, 1. / 255 }, { roomMarker + 1 - pos, 0. } };
             data.inputParameterChanges = &events;
         }
-#endif
         const auto callBegin = std::chrono::steady_clock::now();
         const auto status = processor.process (data);
         callbackSeconds += std::chrono::duration<double> (std::chrono::steady_clock::now() - callBegin).count();
@@ -658,30 +638,13 @@ bool checkComponent (Steinberg::IPluginFactory& factory,
             }
             else
             {
-#if DEREVERB_FASTENHANCER_PROTOTYPE
                 const auto latency = processor->getLatencySamples();
-#if DEREVERB_LOCAL_MODEL_SET
                 constexpr int latency48 = 8192;
-#else
-                constexpr int latency48 = 4096;
-#endif
                 const auto scaledModelLatency = rate * latency48 / 48000.0;
                 const auto processingContractOk = (rate == 48000 ? latency == latency48
                     : latency >= scaledModelLatency && latency < scaledModelLatency + rate * 0.11)
                     && processor->getTailSamples() >= latency + rate * (2.0 + 1024.0 / 48000.0) - 1
                     && processor->getTailSamples() < latency + rate * 3;
-#elif DEREVERB_UVR_PROTOTYPE
-                const auto latency = processor->getLatencySamples();
-                const auto processingContractOk = latency >= rate * 1.67 && latency < rate * 1.75
-                                               && processor->getTailSamples() >= latency + rate * 2.22
-                                               && processor->getTailSamples() < latency + rate * 2.3;
-#else
-                const auto latency = processor->getLatencySamples();
-                const auto processingContractOk = (rate == 48000 ? latency == 2880
-                    : latency > rate * 0.06 && latency < rate * 0.19)
-                    && processor->getTailSamples() >= latency + rate * 0.04
-                    && processor->getTailSamples() < latency + rate;
-#endif
                 if (! processingContractOk)
                     std::cerr << "Unexpected VST3 latency/tail at " << rate << " Hz: "
                               << latency << "/" << processor->getTailSamples() << " samples\n";
@@ -691,7 +654,6 @@ bool checkComponent (Steinberg::IPluginFactory& factory,
         }
 
         ok = checkPrefetch (*component, *processor) && ok;
-#if DEREVERB_LOCAL_MODEL_SET
         if (! roomParameters.change || ! roomParameters.learn || ! roomParameters.filter || ! roomParameters.fastFilter)
         {
             std::cerr << "Auto Learn, Room filter or stepped Room Change VST3 parameter missing\n";
@@ -710,7 +672,6 @@ bool checkComponent (Steinberg::IPluginFactory& factory,
                 ok = false;
             }
         }
-#endif
         processor->release();
     }
 

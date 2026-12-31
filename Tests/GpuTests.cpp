@@ -5,11 +5,9 @@
 #if defined(_WIN32)
 #include "WindowsHost.h"
 #endif
-#if DEREVERB_FASTENHANCER_PROTOTYPE
 #include "OnnxRuntime.h"
-#include <DeReverbFastModel.h>
-#include "FastEnhancerModelFactory.h"
-#endif
+#include <DeReverbModels.h>
+#include "MCRNetModelFactory.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -256,16 +254,10 @@ void cancelledLoadTest(bool replace)
             "Old GPU compilation failure overrode a newer selection");
     if(replace)waitFor([&]{return controller->route()==GpuController::Route::gpu;});
 }
-#if DEREVERB_FASTENHANCER_PROTOTYPE
 GpuProvider providerOverride=GpuProvider::none;
 GpuProvider testProvider(){return providerOverride==GpuProvider::none?availableGpuProvider():providerOverride;}
-#if DEREVERB_LOCAL_MODEL_SET
 constexpr int gpuModels=4;
 constexpr const char* gpuModelLabels="BCAD";
-#else
-constexpr int gpuModels=2;
-constexpr const char* gpuModelLabels="BA";
-#endif
 void deviceTest(bool correctnessOnly)
 {
     const auto provider=testProvider();
@@ -273,11 +265,11 @@ void deviceTest(bool correctnessOnly)
     require(provider!=GpuProvider::none,"No compatible GPU/provider detected");
     for(int model=0;model<gpuModels;++model)
     {
-        auto cpuFactory=makeCpuModelFactory(model,1,{});
+        auto cpuFactory=makeEmbeddedFactory(model,1,{});
         auto cpu=cpuFactory();auto otherCpu=cpuFactory();
-        auto factory=makeEmbeddedGpuTcnFactory(model,provider);
+        auto factory=makeEmbeddedGpuFactory(model,provider);
         auto gpu=factory();
-        auto anotherFactory=makeEmbeddedGpuTcnFactory(model,provider);
+        auto anotherFactory=makeEmbeddedGpuFactory(model,provider);
         auto other=anotherFactory();
         std::array<float,512> input{},output{},reference{},independent{};
         double error=0,energy=0,cpuSeconds=0,gpuSeconds=0;
@@ -363,24 +355,24 @@ void concurrencyStress(bool compareStockCuda=false)
     if(compareStockCuda)require(provider==GpuProvider::cuda,"Blocking wait parity requires CUDA");
     for(int model=0;model<gpuModels;++model)
     {
-        auto factory=makeEmbeddedGpuTcnFactory(model,provider);
+        auto factory=makeEmbeddedGpuFactory(model,provider);
         const int frames=64+(gpuModelLabels[model]=='D'?LargeHistory::preview+5:0);
-        TcnGpuOptions stockOptions;
+        mcrnet::GpuOptions stockOptions;
         stockOptions.cudaBlockingWait=false;
-        auto stockFactory=compareStockCuda?makeEmbeddedGpuTcnFactory(model,provider,1,{},stockOptions):FastEnhancerFactory{};
+        auto stockFactory=compareStockCuda?makeEmbeddedGpuFactory(model,provider,1,{},stockOptions):BackendFactory{};
         std::array<std::unique_ptr<EnhancementBackend>,clients> streams;
         std::array<std::vector<float>,clients> input,reference;
         for(int client=0;client<clients;++client)
         {
             // Each production CoreML stream gets its own native prediction model;
-            // CUDA/TensorRT continue to exercise their shared-session cache.
-            streams[client]=provider==GpuProvider::coreML?makeEmbeddedGpuTcnFactory(model,provider)():factory();input[client].resize(frames*hop);reference[client].resize(frames*hop);
+            // CUDA continues to exercise its shared-session cache.
+            streams[client]=provider==GpuProvider::coreML?makeEmbeddedGpuFactory(model,provider)():factory();input[client].resize(frames*hop);reference[client].resize(frames*hop);
             for(int i=0;i<frames*hop;++i)input[client][i]=.04f*std::sin(i*(.027f+client*.003f))+.02f*std::cos(i*.091f);
             auto stock=compareStockCuda?stockFactory():nullptr;
             auto& serial=stock?*stock:*streams[client];
             if(compareStockCuda)require(streams[client]->info().name.find("blocking waits")!=std::string::npos,
                                        "Parity check did not activate CUDA blocking waits");
-#if defined(__linux__) && DEREVERB_LOCAL_MODEL_SET
+#if defined(__linux__)
             if(compareStockCuda && model!=1 && !std::getenv("DEREVERB_GPU_GRAPHS"))
                 require(streams[client]->info().name.find("CUDA graph")!=std::string::npos,
                         "CUDA graph parity test fell back to eager execution");
@@ -435,7 +427,7 @@ void concurrencyStress(bool compareStockCuda=false)
 void pluginFactoryTest()
 {
     auto control=std::make_shared<GpuController>(testProvider());int selection=0;
-    auto backend=makeEmbeddedFastEnhancerFactory([&]{return selection;},1,{},control)();
+    auto backend=makeEmbeddedFactory(selection,1,{},control)();
     std::array<float,512> input{},output{};input.fill(.01f);
     auto process=[&]{for(int frame=0;frame<64;++frame){backend->processHop(input.data(),output.data());
         for(auto sample:output)require(std::isfinite(sample),"Plugin factory produced nonfinite output");}};
@@ -446,16 +438,13 @@ void pluginFactoryTest()
     process();
     require(!control->hasFailed(),"Model B could not switch to GPU");
     selection=std::string(gpuModelLabels).find('A');
-#if DEREVERB_LOCAL_MODEL_SET
-    backend=makeEmbeddedFastEnhancerFactory([&]{return selection;},1,{},control)();
+    backend=makeEmbeddedFactory(selection,1,{},control)();
     waitFor([&]{return !control->isLoading();},180);
-#endif
     process();
     require(!control->hasFailed(),"Model A could not switch to GPU");
     control->setEnabled(false);process();backend->reset();process();
     std::cout<<"Plugin factory opt-in, model switch, CPU return and reset passed"<<std::endl;
 }
-#endif
 }
 int main(int argc,char** argv)
 {
@@ -463,7 +452,6 @@ int main(int argc,char** argv)
     {
         switchingTests(false);switchingTests(true);readyAtStartTest();finalHopTest();
         cancelledLoadTest(true);cancelledLoadTest(false);initializationFailureTest();historyTests();
-#if DEREVERB_FASTENHANCER_PROTOTYPE
         auto environment=makeOnnxEnvironment(ORT_LOGGING_LEVEL_ERROR,"GpuTest");
         environment.DisableTelemetryEvents();
         std::cout<<"ORT providers:";
@@ -495,7 +483,6 @@ int main(int argc,char** argv)
         if(stress)concurrencyStress();
         if(blockingParity)concurrencyStress(true);
         if(device)pluginFactoryTest();
-#endif
         std::cout<<"GPU switching tests passed\n";return 0;
     }
     catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

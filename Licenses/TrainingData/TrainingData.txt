@@ -16,9 +16,8 @@ is implied. For copyright concerns, see the contact notice in Licenses.
 How the material was used
 
 These notices cover the embedded Compact MCRNet (Model A), two Wide MCRNet
-layouts (Models B and C), Large Joint MCRNet (Model D) and the three room
-estimators from RusAD. The project uses the
-models for noncommercial research. No training recordings, lyrics, scripts
+layouts (Models B and C), Large Joint MCRNet (Model D) and the five room
+filter weight files from RusAD. The project uses the models for noncommercial research. No training recordings, lyrics, scripts
 or room recordings are included in DeReverb.
 
 RusAD selected subsets of voice recordings and room impulse responses.

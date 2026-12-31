@@ -4,9 +4,7 @@
 #include "HistoryPanel.h"
 #include "SpectrumPanel.h"
 #include <DeReverbArtwork.h>
-#if DEREVERB_LOCAL_MODEL_SET
  #include <DeReverbNotices.h>
-#endif
 #include <cmath>
 #if JUCE_WINDOWS
  #include "WindowsHost.h"
@@ -41,7 +39,6 @@ constexpr int margin = 16;
 constexpr int controlHeight = 32;
 constexpr int controlGap = 8;
 constexpr int bandsWidth = 504;
-#if DEREVERB_LOCAL_MODEL_SET
 
 constexpr int qualityAId = dereverb::modelChoiceForSlot (int (dereverb::RoomModel::wide)) + 1;
 constexpr int qualityBId = dereverb::modelChoiceForSlot (int (dereverb::RoomModel::alternate)) + 1;
@@ -59,7 +56,6 @@ juce::String milliseconds (int ms)
     return value + " ms";
 }
 const auto adviceColour = juce::Colour::fromRGB (255, 202, 112);
-#endif
 const juce::Identifier headerIcon { "headerIcon" };
 enum HeaderIcon { noIcon, deltaIcon, bypassIcon, settingsIcon };
 constexpr int captionHeight = 16;
@@ -473,7 +469,6 @@ struct DeReverbEditor::LookAndFeel final : juce::LookAndFeel_V4
     }
 
     DeReverbEditor& editor;
-#if DEREVERB_LOCAL_MODEL_SET
     std::array<int, 4> menuLatency {};
     using MenuOptions = juce::PopupMenu::Options;
     MenuOptions getOptionsForComboBoxPopupMenu (juce::ComboBox& box, juce::Label& label) override
@@ -524,7 +519,6 @@ struct DeReverbEditor::LookAndFeel final : juce::LookAndFeel_V4
         g.drawText (modelCost (item.itemID), row.removeFromLeft (92), juce::Justification::centredLeft);
         g.drawText (milliseconds (menuLatency[static_cast<size_t> (item.itemID - 1)]), row, juce::Justification::centredRight);
     }
-#endif
     juce::Font getComboBoxFont (juce::ComboBox&) override { return juce::Font (juce::FontOptions { 14.0f }); }
     juce::Font getPopupMenuFont() override { return juce::Font (juce::FontOptions { 14.0f }); }
 };
@@ -541,7 +535,6 @@ struct DeReverbEditor::SettingsPanel : juce::Component
     }
 };
 
-#if DEREVERB_LOCAL_MODEL_SET
 // Created on demand on the message thread. Reading the notices needs neither
 // a browser nor filesystem access, even if the host moved the module.
 struct DeReverbEditor::LicensePanel final : SettingsPanel
@@ -654,7 +647,6 @@ struct DeReverbEditor::LicensePanel final : SettingsPanel
     juce::TextButton back { "Back" }, terms { "OpenRAIL terms" },
                      contact { "Copyright concerns" }, files { "Show license files" };
 };
-#endif
 
 struct DeReverbEditor::LevelMeter final : juce::Component, juce::SettableTooltipClient
 {
@@ -868,13 +860,11 @@ DeReverbEditor::DeReverbEditor (DeReverbProcessor& p)
     routeStatus.setInterceptsMouseClicks (false, false);
     flow.setColour (juce::Label::textColourId, engraving);
     cost.setName ("Model cost");
-#if DEREVERB_LOCAL_MODEL_SET
     latencyLabel.setName ("Plug-in latency");
     latencyLabel.setFont (juce::FontOptions { 12.5f });
     latencyLabel.setBorderSize ({ 0, 5, 0, 0 });
     latencyLabel.setColour (juce::Label::textColourId, muted);
     canvas.addAndMakeVisible (latencyLabel);
-#endif
     flow.setName ("Processing order");
     logo = juce::Drawable::createFromImageData (DeReverbArtwork::RusADLogo_svg, DeReverbArtwork::RusADLogo_svgSize);
     setupStems();
@@ -935,7 +925,6 @@ void DeReverbEditor::setupStems()
     }
 }
 
-#if DEREVERB_LOCAL_MODEL_SET
 void DeReverbEditor::bindRoomFilter()
 {
     const bool fast = model.getSelectedId() == dereverb::modelChoiceForSlot (int (dereverb::RoomModel::fast)) + 1;
@@ -954,12 +943,10 @@ void DeReverbEditor::bindRoomFilter()
     };
     roomQualityAttachment->sendInitialUpdate();
 }
-#endif
 
 void DeReverbEditor::setupModel()
 {
     auto& modelParameter = static_cast<juce::AudioParameterChoice&> (*owner.parameters.getParameter ("mode"));
-#if DEREVERB_LOCAL_MODEL_SET
     model.addSectionHeading ("Model");
     for (auto slot : dereverb::menuOrder)
     {
@@ -977,15 +964,10 @@ void DeReverbEditor::setupModel()
         model.setSelectedId (model.getSelectedId() == qualityAId ? qualityBId : qualityAId, juce::sendNotificationSync);
     };
     canvas.addChildComponent (swapQuality);
-#else
-    model.addItem (modelParameter.choices[1], 2);
-    model.addItem (modelParameter.choices[0], 1);
-#endif
     model.setName ("Model");
     model.setScrollWheelEnabled (false);
     model.setJustificationType (juce::Justification::centredLeft);
     canvas.addAndMakeVisible (model);
-#if DEREVERB_LOCAL_MODEL_SET
     for (auto* control : { &autoLearn, &resetMemory, &freezeRoom })
     {
         control->setMouseClickGrabsKeyboardFocus (false);
@@ -1016,16 +998,13 @@ void DeReverbEditor::setupModel()
     roomStatus.setFont (juce::FontOptions { 13.0f });
     roomStatus.setJustificationType (juce::Justification::centred);
     canvas.addChildComponent (roomStatus);
-#endif
     modelAttachment = std::make_unique<juce::ParameterAttachment> (modelParameter,
         [this] (float value)
         {
             model.setSelectedId (juce::roundToInt (value) + 1, juce::dontSendNotification);
-#if DEREVERB_LOCAL_MODEL_SET
             bindRoomFilter();
             if (modelNoticeUntil > 0 && model.getSelectedId() != bestModelId)
                 updateProcessingWarning();
-#endif
             updateRoutingLabels();
             if (canvas.getHeight() > 0 && canvas.getHeight() != (hasFooter() ? advancedHeight : simpleHeight))
                 updateCanvasSize();
@@ -1034,7 +1013,6 @@ void DeReverbEditor::setupModel()
     {
         clearSaveMessage();
         modelAttachment->setValueAsCompleteGesture (static_cast<float> (model.getSelectedId() - 1));
-#if DEREVERB_LOCAL_MODEL_SET
         const bool wait = isShowing() && owner.getSampleRate() > 0 && ! neuralBypass.getToggleState();
         if (wait)
         {
@@ -1061,7 +1039,6 @@ void DeReverbEditor::setupModel()
             modelNoticeUntil = juce::Time::getMillisecondCounterHiRes() + 10000.0;
         }
         updateProcessingWarning();
-#endif
     };
     modelAttachment->sendInitialUpdate();
 }
@@ -1240,7 +1217,6 @@ void DeReverbEditor::setupSettings()
     };
     canvas.addChildComponent (settingsButton);
     canvas.addChildComponent (*settingsPanel);
-#if DEREVERB_FASTENHANCER_PROTOTYPE
     cpuRuntimeLabel.setText ("CPU runtime", juce::dontSendNotification);
     cpuRuntimeLabel.setColour (juce::Label::textColourId, secondary);
     cpuRuntimeLabel.setFont (juce::FontOptions { 14.0f });
@@ -1284,7 +1260,6 @@ void DeReverbEditor::setupSettings()
         updateRuntime();
     };
     settingsPanel->addAndMakeVisible (saveRam);
-#endif
     settingsHint.setFont (juce::FontOptions { 13.0f });
     settingsHint.setJustificationType (juce::Justification::centred);
     settingsHint.setTooltip (saveTooltip);
@@ -1337,7 +1312,6 @@ void DeReverbEditor::setupSettings()
         settingsPanel->addAndMakeVisible (*button);
     for (auto* button : { &advancedSettings, &settingsButton, &asyncMode, &safeMode, &gpuEnable, &debugEnable, &showDebugLog })
         button->setMouseClickGrabsKeyboardFocus (false);
-#if DEREVERB_LOCAL_MODEL_SET
     licenseHint.setText ("Model use restrictions apply", juce::dontSendNotification);
     licenseHint.setColour (juce::Label::textColourId, secondary);
     licenseHint.setFont (juce::FontOptions { 13.5f });
@@ -1349,7 +1323,6 @@ void DeReverbEditor::setupSettings()
     licensesLink.setMouseClickGrabsKeyboardFocus (false);
     licensesLink.onClick = [this] { showLicenses (true); };
     settingsPanel->addAndMakeVisible (licensesLink);
-#endif
 }
 
 void DeReverbEditor::setupWarnings()
@@ -1370,7 +1343,6 @@ void DeReverbEditor::setupWarnings()
         label->setTooltip ("A processing deadline was missed or audio input was dropped. Try reducing FX load or increasing the audio buffer. The bulb holds for 2 seconds; this message holds for 30 seconds after the last failure.");
         canvas.addChildComponent (*label);
     }
-#if DEREVERB_LOCAL_MODEL_SET
     modelNoticeTitle.setName ("Model D processing notice");
     modelNoticeTitle.setText ("Processing may be slow", juce::dontSendNotification);
     modelNoticeTitle.setFont (juce::FontOptions { 14.0f, juce::Font::bold });
@@ -1385,7 +1357,6 @@ void DeReverbEditor::setupWarnings()
         label->setInterceptsMouseClicks (false, false);
         canvas.addChildComponent (*label);
     }
-#endif
     updateProcessingWarning();
     updateStemAppearance();
 }
@@ -1448,12 +1419,10 @@ void DeReverbEditor::updateRuntime()
     clearSaveMessage();
     displayedRuntime = owner.cpuRuntime();
     displayedFallback = owner.didRuntimeFallback();
-#if DEREVERB_FASTENHANCER_PROTOTYPE
     updateSharing();
     threadSelector.setSelectedId (owner.cpuThreads(), juce::dontSendNotification);
     runtimeSelector.setSelectedId (displayedRuntime == dereverb::CpuRuntime::openVino ? openVinoItem : onnxItem,
                                    juce::dontSendNotification);
-#endif
     settingsHint.setText (displayedFallback ? "CPU runtime failed. Using fallback." : "Defaults for new instances",
                           juce::dontSendNotification);
     settingsHint.setColour (juce::Label::textColourId, displayedFallback ? juce::Colours::orange : secondary);
@@ -1653,7 +1622,6 @@ void DeReverbEditor::updateDiagnostics()
     gpuEnable.setToggleState (owner.isGpuRequested(), juce::dontSendNotification);
     gpuEnable.setButtonText (owner.hasGpuFailed() ? "Retry GPU" : owner.isGpuLoading() ? "Loading GPU" : "GPU acceleration");
     gpuEnable.setTooltip (owner.gpuStatus());
-#if DEREVERB_FASTENHANCER_PROTOTYPE
     if (saveRam.isEnabled() == owner.isGpuRequested()
         || saveRam.getToggleState() != (! owner.isGpuRequested() && owner.saveRam()))
         updateSharing();
@@ -1668,7 +1636,6 @@ void DeReverbEditor::updateDiagnostics()
             : "Stop playback before changing CPU threads. Start with one per instance. More threads may speed up Maximum but leave less CPU for other tracks.");
         threadSelector.setTooltip (cpuThreadsLabel.getTooltip());
     }
-#endif
     const auto counts = owner.processingWarningState();
     const auto issues = counts.late != 0 || counts.drops != 0;
     diagnosticsLink.setButtonText (showDiagnostics ? "Hide diagnostics" : issues ? "Diagnostics (!)" :
@@ -1690,16 +1657,11 @@ void DeReverbEditor::layoutModelInfo()
     const bool visible = ! settingsPanel || ! settingsPanel->isVisible()
                        || ! settingsPanel->getBounds().intersects (area);
     cost.setVisible (visible);
-#if DEREVERB_LOCAL_MODEL_SET
     cost.setBounds (area.removeFromTop (17));
     latencyLabel.setBounds (area);
     latencyLabel.setVisible (visible);
-#else
-    cost.setBounds (area);
-#endif
 }
 
-#if DEREVERB_LOCAL_MODEL_SET
 void DeReverbEditor::updateModelInfo()
 {
     const auto info = owner.processingInfo();
@@ -1744,7 +1706,6 @@ void DeReverbEditor::updateModelInfo()
     cost.setTooltip (tip);
     latencyLabel.setTooltip (tip);
 }
-#endif
 
 void DeReverbEditor::RoomStatus::update (int value, bool retained, bool frozen)
 {
@@ -1847,7 +1808,6 @@ void DeReverbEditor::updateRoutingLabels()
     neuralTab.setButtonText (! neural ? "Neural (off)" : bypassN && showingSpectral ? "Neural (bypassed)" : "Neural");
     spectralTab.setButtonText (! spectral ? "Spectral (off)" : bypassS && ! showingSpectral ? "Spectral (bypassed)" : "Spectral");
     spectralAfter.setButtonText (spectralAfter.getToggleState() ? "After Neural" : "Before Neural");
-#if DEREVERB_LOCAL_MODEL_SET
     const int id = model.getSelectedId();
     const bool comparable = id == qualityAId || id == qualityBId;
     if (swapQuality.isVisible() != comparable)
@@ -1885,10 +1845,8 @@ void DeReverbEditor::updateRoutingLabels()
     if (freezeRoom.getTooltip() != lockTip) freezeRoom.setTooltip (lockTip);
     roomStatus.setVisible ((show || ! owner.isAdvancedView()) && neural && autoLearn.getToggleState());
     if (roomStatus.isVisible()) roomStatus.update (owner.roomProgress(), retained, frozen);
-#endif
 }
 
-#if DEREVERB_LOCAL_MODEL_SET
 void DeReverbEditor::showLicenses (bool show)
 {
     if (! licensePanel)
@@ -1909,14 +1867,11 @@ void DeReverbEditor::showLicenses (bool show)
     panel->toFront (false);
     if (panel->isShowing()) panel->grabKeyboardFocus();
 }
-#endif
 
 void DeReverbEditor::closeSettings()
 {
     clearSaveMessage();
-#if DEREVERB_LOCAL_MODEL_SET
     if (licensePanel) licensePanel->setVisible (false);
-#endif
     settingsPanel->setVisible (false);
     layoutModelInfo();
     settingsButton.setToggleState (false, juce::dontSendNotification);
@@ -1926,9 +1881,7 @@ void DeReverbEditor::mouseDown (const juce::MouseEvent& event)
 {
     theme->showKeyboardFocus (false);
     auto* panel = settingsPanel.get();
-#if DEREVERB_LOCAL_MODEL_SET
     if (licensePanel && licensePanel->isVisible()) panel = licensePanel.get();
-#endif
     if (! panel->isVisible()) return;
     const auto* clicked = event.eventComponent;
     if (clicked != &settingsButton && clicked != panel && ! panel->isParentOf (clicked))
@@ -1939,13 +1892,11 @@ bool DeReverbEditor::keyPressed (const juce::KeyPress& key)
 {
     if (key.isKeyCode (juce::KeyPress::tabKey) || key.isKeyCode (juce::KeyPress::escapeKey))
         theme->showKeyboardFocus (true);
-#if DEREVERB_LOCAL_MODEL_SET
     if (licensePanel && licensePanel->isVisible() && key == juce::KeyPress::escapeKey)
     {
         showLicenses (false);
         return true;
     }
-#endif
     if (settingsPanel->isVisible() && key == juce::KeyPress::escapeKey)
     {
         closeSettings();
@@ -1964,7 +1915,6 @@ void DeReverbEditor::updateProcessingWarning()
                                                 : "Processing deadline missed\nTry a larger audio buffer", juce::dontSendNotification);
     warningLamp.setVisible (state.lamp);
     warningText.setVisible (state.message);
-#if DEREVERB_LOCAL_MODEL_SET
     // A real overload takes priority over the temporary CPU cost advisory.
     if (modelNoticeUntil > 0 && (state.message || model.getSelectedId() != bestModelId || neuralBypass.getToggleState()
                                  || (displayedInfo && displayedInfo->failure.isNotEmpty())
@@ -1974,7 +1924,6 @@ void DeReverbEditor::updateProcessingWarning()
     changed |= modelNotice.isVisible() != showNotice;
     modelNoticeTitle.setVisible (showNotice);
     modelNotice.setVisible (showNotice);
-#endif
     if (changed) repaint();
 }
 
@@ -2044,7 +1993,6 @@ void DeReverbEditor::paintHeader (juce::Graphics& g)
     g.setColour (juce::Colours::black.withAlpha (0.16f));
     g.fillRect (canvas.getLocalBounds().removeFromTop (56));
     g.setColour (border); g.drawHorizontalLine (55, 0, static_cast<float> (canvas.getWidth()));
-#if DEREVERB_LOCAL_MODEL_SET
     if (modelNotice.isVisible())
     {
         g.setColour (adviceColour);
@@ -2055,7 +2003,6 @@ void DeReverbEditor::paintHeader (juce::Graphics& g)
         g.fillEllipse (24.9f, 31.0f, 2.2f, 2.2f);
     }
     else
-#endif
     if (! warningText.isVisible() && (globalBypass.getToggleState() || delta.getToggleState()))
     {
         const auto bypass = globalBypass.getToggleState();
@@ -2106,14 +2053,12 @@ void DeReverbEditor::layoutSettings (int right)
     constexpr int fieldX = panelPadding + labelWidth + controlGap;
     constexpr int fieldWidth = contentWidth - labelWidth - controlGap;
     int settingY = verticalPadding;
-#if DEREVERB_FASTENHANCER_PROTOTYPE
     cpuRuntimeLabel.setBounds (panelPadding, settingY, labelWidth, controlHeight);
     runtimeSelector.setBounds (fieldX, settingY, fieldWidth, controlHeight);
     settingY += settingStep;
     cpuThreadsLabel.setBounds (panelPadding, settingY, labelWidth, controlHeight);
     threadSelector.setBounds (fieldX, settingY, fieldWidth, controlHeight);
     settingY += settingStep;
-#endif
     if (saveRam.isVisible() || gpuEnable.isVisible())
     {
         saveRam.setBounds (panelPadding, settingY, settingWidth, controlHeight);
@@ -2136,14 +2081,12 @@ void DeReverbEditor::layoutSettings (int right)
     showDebugLog.setBounds (secondColumn, debugEnable.getY(), settingWidth, controlHeight);
     if (showDiagnostics) settingY = debugEnable.getBottom() + sectionGap;
     auto panelHeight = settingY + verticalPadding;
-#if DEREVERB_LOCAL_MODEL_SET
     licensesLink.changeWidthToFitText();
     licenseHint.setBounds (panelPadding, settingY, contentWidth - licensesLink.getWidth() - controlGap, 22);
     licensesLink.setBounds (panelWidth - panelPadding - licensesLink.getWidth(), licenseHint.getY(), licensesLink.getWidth(), 22);
     panelHeight = licensesLink.getBottom() + verticalPadding;
     if (licensePanel)
         licensePanel->setBounds (margin, 60, editorWidth - 2 * margin, canvas.getHeight() - 70);
-#endif
     settingsPanel->setBounds (right - panelWidth, 58, panelWidth, panelHeight);
 }
 
@@ -2165,10 +2108,8 @@ void DeReverbEditor::resized()
     redoButton.setBounds (235, 12, 32, 32);
     warningLamp.setBounds (16, 17, 18, 22);
     warningText.setBounds (38, 8, 162, 40);
-#if DEREVERB_LOCAL_MODEL_SET
     modelNoticeTitle.setBounds (43, 8, 157, 19);
     modelNotice.setBounds (43, 28, 157, 18);
-#endif
     const auto right = editorWidth - margin;
     const auto modelY = simpleHeight - margin - controlHeight;
     const auto toolsY = advancedHeight - margin - controlHeight;

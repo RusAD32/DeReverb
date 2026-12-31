@@ -2,14 +2,12 @@
 
 namespace
 {
-#if DEREVERB_LOCAL_MODEL_SET
 juce::StringArray modelLabels()
 {
     juce::StringArray labels;
     for (const auto& model : dereverb::hostModels) labels.add (model.label);
     return labels;
 }
-#endif
 
 juce::NormalisableRange<float> levelParameterRange()
 {
@@ -36,16 +34,8 @@ auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::
         juce::ParameterID { "output", 1 }, "Output", juce::NormalisableRange<float> (-24, 12, 0.1f), 0.0f));
     result.add (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { "mode", 1 }, "Model",
-#if DEREVERB_LOCAL_MODEL_SET
         modelLabels(), 0,
         juce::AudioParameterChoiceAttributes().withAutomatable (false)));
-#elif DEREVERB_FASTENHANCER_PROTOTYPE
-        juce::StringArray { "Model B - Quality", "Model A - Fast" }, 0));
-#elif DEREVERB_UVR_PROTOTYPE
-        juce::StringArray { "Model B", "Model A" }, 0));
-#else
-        juce::StringArray { "Model B", "Model A" }, 0));
-#endif
     const auto levelAttributes = juce::AudioParameterFloatAttributes()
         .withStringFromValueFunction ([] (float value, int)
         {
@@ -62,11 +52,9 @@ auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::
     result.add (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { "reverbLevel", 1 }, "Reverb level",
         levelParameterRange(), 0.0f, levelAttributes));
-#if DEREVERB_FASTENHANCER_PROTOTYPE
     result.add (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { "silenceMode", 1 }, "Silence",
         juce::StringArray { "Continuous", "Pause after 1 s", "Pause after 2 s" }, 2));
-#endif
     result.add (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { "cleanEnabled", 1 }, "Clean Enable", true));
     result.add (std::make_unique<juce::AudioParameterBool> (
@@ -110,7 +98,6 @@ auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::
     result.add (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { "spectralTailTime", 1 }, "Spectral Tail Time",
         tailTimeRange, dereverb::SpectralTail::defaultTailTimeMs));
-#if DEREVERB_LOCAL_MODEL_SET
     result.add (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { "autoLearn", 1 }, "Auto Learn", true));
     result.add (std::make_unique<dereverb::RoomChangeParameter>());
@@ -121,15 +108,12 @@ auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::
             int (initial), juce::AudioParameterChoiceAttributes().withAutomatable (false)));
     };
     addFilter ("roomQuality", "Room filter", dereverb::RoomQuality::full);
-#endif
     // Append live audition parameters so existing power IDs and indices stay stable.
     result.add (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { "neuralLiveBypass", 1 }, "Neural Bypass", false));
     result.add (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { "spectralLiveBypass", 1 }, "Spectral Bypass", false));
-#if DEREVERB_LOCAL_MODEL_SET
     // Keep every existing host parameter index stable.
     addFilter ("fastRoomQuality", "Fast room filter", dereverb::RoomQuality::light);
-#endif
     return result;
 }

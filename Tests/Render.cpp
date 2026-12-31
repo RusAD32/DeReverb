@@ -1,15 +1,6 @@
-#include "DpdfNetBackend.h"
+#include "EnhancementBackend.h"
 #include "HostRateEngine.h"
-#if !DEREVERB_FASTENHANCER_PROTOTYPE
-#include <DeReverbModel.h>
-#endif
-#if DEREVERB_FASTENHANCER_PROTOTYPE
-#include "FastEnhancerModelFactory.h"
-#endif
-#if DEREVERB_UVR_PROTOTYPE
-#include <DeReverbUvrModel.h>
-#include "UvrModelFactory.h"
-#endif
+#include "MCRNetModelFactory.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <chrono>
 #include <iostream>
@@ -36,20 +27,11 @@ int main (int argc, char** argv)
 {
     try
     {
-        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=130|120|115|75, or 95|118|12 on GPU Test] [clean-gain=1] [reverb-gain=0] [force-independent=0] [threads=build-default] [float-output=0] [provider=cpu|cuda_legacy|cuda|cuda_folded|tensorrt|coreml|coreml_legacy]");
+        if (argc < 3) throw std::runtime_error ("Usage: DeReverbRender input.wav output.wav [block-size=257] [realtime=0] [strength=1] [model=A|B|C|D] [clean-gain=1] [reverb-gain=0] [force-independent=0] [threads=build-default] [float-output=0] [provider=cpu|cuda|coreml]");
         const auto blockSize = argc > 3 ? std::stoi (argv[3]) : 257;
         const bool realtime = argc > 4 && std::stoi (argv[4]) != 0;
         const float strength = argc > 5 ? std::stof (argv[5]) : 1.0f;
-        const int variant = argc > 6 ? std::stoi (argv[6]) :
-#if DEREVERB_LOCAL_MODEL_SET
-            120;
-#elif DEREVERB_FASTENHANCER_PROTOTYPE
-            95;
-#elif DEREVERB_UVR_PROTOTYPE
-            112;
-#else
-            2;
-#endif
+        const std::string variant = argc > 6 ? argv[6] : "B";
         const float clean = argc > 7 ? std::stof (argv[7]) : 1.0f;
         const float reverb = argc > 8 ? std::stof (argv[8]) : 0.0f;
         const bool independent = argc > 9 && std::stoi (argv[9]) != 0;
@@ -58,21 +40,8 @@ int main (int argc, char** argv)
         const std::string provider=argc>12?argv[12]:"cpu";
         if (! std::isfinite (clean) || ! std::isfinite (reverb) || clean < 0 || reverb < 0)
             throw std::runtime_error ("Stem gains must be finite and non-negative");
-#if DEREVERB_FASTENHANCER_PROTOTYPE
-#if DEREVERB_LOCAL_MODEL_SET
-        const auto modelMode=variant==130 ? 2 : variant==120 ? 0 : variant==115 ? 1 : variant==75 ? 3 : -1;
-#else
-        const auto modelMode=variant==95 || variant==130 ? 1 : variant==118 ? 0 :
-                             -1;
-#endif
+        const int modelMode = variant == "A" ? 2 : variant == "B" ? 0 : variant == "C" ? 1 : variant == "D" ? 3 : -1;
         if(modelMode<0) throw std::runtime_error("Unknown model for this build");
-#elif ! DEREVERB_UVR_PROTOTYPE
-        if (variant != 2 && variant != 8) throw std::runtime_error ("This build only includes models 2 and 8");
-#endif
-#if !DEREVERB_FASTENHANCER_PROTOTYPE
-        if (variant != 2 && variant != 8 && variant != 112 && variant != 64)
-            throw std::runtime_error ("Unknown model variant");
-#endif
         if (blockSize < 1 || blockSize > 65536) throw std::runtime_error ("Invalid block size");
         juce::AudioFormatManager formats; formats.registerBasicFormats();
         const auto inputFile = juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]);
@@ -83,41 +52,17 @@ int main (int argc, char** argv)
         const auto sampleRate = reader->sampleRate;
         const auto count = static_cast<int> (reader->lengthInSamples);
         const auto channels = static_cast<int> (reader->numChannels);
-#if DEREVERB_FASTENHANCER_PROTOTYPE
-        dereverb::FastEnhancerFactory fastFactory;
-        if (modelMode >= 0)
-        {
-            if(provider=="cpu"
-              )fastFactory=dereverb::makeEmbeddedFastEnhancerModelFactory(modelMode,threads);
-            else {
-                if(provider!="cuda" && provider!="cuda_legacy" && provider!="cuda_folded" && provider!="tensorrt" && provider!="coreml" && provider!="coreml_legacy")
-                    throw std::runtime_error("Unknown render provider");
-                dereverb::TcnGpuOptions options;options.preparedCoreML=provider!="coreml_legacy";options.residentState=provider!="cuda_legacy" && provider!="cuda_folded";
-                auto gpuFactory=dereverb::makeEmbeddedGpuTcnFactory(modelMode,provider=="tensorrt"?dereverb::GpuProvider::tensorRT:provider.rfind("coreml",0)==0?dereverb::GpuProvider::coreML:dereverb::GpuProvider::cuda,
-                    threads,{},options,provider=="cuda_folded");
-                fastFactory=std::move(gpuFactory);
-            }
-        }
-#endif
+        dereverb::BackendFactory factory;
+        if (provider == "cpu")
+            factory = dereverb::makeEmbeddedFactory (modelMode, threads);
+        else if (provider == "cuda" || provider == "coreml")
+            factory = dereverb::makeEmbeddedGpuFactory (modelMode,
+                provider == "cuda" ? dereverb::GpuProvider::cuda : dereverb::GpuProvider::coreML, threads);
+        else
+            throw std::runtime_error ("Unknown render provider");
         dereverb::HostRateEngine engine ([=]() -> std::unique_ptr<dereverb::EnhancementBackend>
         {
-            std::unique_ptr<dereverb::EnhancementBackend> backend;
-#if DEREVERB_FASTENHANCER_PROTOTYPE
-            if (modelMode >= 0)
-                backend = fastFactory();
-            else throw std::runtime_error("Invalid model");
-#else
-#if DEREVERB_UVR_PROTOTYPE
-            if (variant == 112 || variant == 64)
-                backend = dereverb::makeEmbeddedUvr ([variant] { return variant == 112 ? 0 : 1; }, threads);
-            else
-#endif
-            backend = variant == 2
-                ? dereverb::makeDpdfNet2 (DeReverbModel::dpdfnet2_48khz_hr_onnx,
-                    static_cast<std::size_t> (DeReverbModel::dpdfnet2_48khz_hr_onnxSize), threads)
-                : dereverb::makeDpdfNet (DeReverbModel::dpdfnet8_48khz_hr_onnx,
-                    static_cast<std::size_t> (DeReverbModel::dpdfnet8_48khz_hr_onnxSize), 8, threads);
-#endif
+            auto backend = factory();
             if (independent) return std::make_unique<IndependentBackend> (std::move (backend));
             return backend;
         }, channels, sampleRate, realtime, blockSize);
@@ -149,13 +94,7 @@ int main (int argc, char** argv)
             throw std::runtime_error ("Failed while writing output WAV");
         std::cout << "{\"seconds\":" << elapsed << ",\"channels\":" << channels
                   << ",\"process_cpu_seconds\":" << processCpu
-                  << ",\"inference_threads\":" << (threads == 0 ?
-#if DEREVERB_UVR_PROTOTYPE
-                      ((variant == 112 || variant == 64) ? dereverb::defaultUvrThreads() : dereverb::defaultInferenceThreads())
-#else
-                      dereverb::defaultInferenceThreads()
-#endif
-                     : threads)
+                  << ",\"inference_threads\":" << (threads == 0 ? dereverb::defaultInferenceThreads() : threads)
                   << ",\"sample_rate\":" << sampleRate
                   << ",\"latency_samples\":" << engine.latencySamples()
                   << ",\"tail_samples\":" << engine.tailSamples()
