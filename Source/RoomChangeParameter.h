@@ -17,7 +17,7 @@ public:
     RoomChangeParameter() : AudioParameterInt ({ "roomChange", 1 }, "Room Change", 0, last, 0) {}
     bool isDiscrete() const override { return true; }
 
-    struct Point { int offset = 0, token = 0; };
+    struct RoomChangePoint { int offset = 0, token = 0; };
     void clearPoints() noexcept { count = 0; }
 
     void push (int offset, float normalized) noexcept
@@ -30,7 +30,7 @@ public:
 
     // Consume on the audio thread, before the next wrapper callback. Hosts
     // without sample offsets supply a single value at the start of the block.
-    std::span<const Point> takePoints() noexcept
+    std::span<const RoomChangePoint> takePoints() noexcept
     {
         if (count == 0)
         {
@@ -41,7 +41,7 @@ public:
     }
 
 private:
-    std::array<Point, 256> points {};
+    std::array<RoomChangePoint, 256> points {};
     std::size_t count = 0;
 };
 }
