@@ -596,6 +596,10 @@ int main (int argc, char** argv)
         require (diagnostics && ! debugEnable->isVisible() && ! asyncMode->isVisible(), "Diagnostics must start collapsed");
         require (apply && apply->isEnabled() && apply->getY() == save->getY()
                  && apply->getX() > save->getRight(), "Missing project action");
+        require (save->getTooltip().contains ("new DeReverb instances")
+                 && apply->getTooltip().contains ("current REAPER project")
+                 && diagnostics->getY() - save->getBottom() == 8,
+                 "Settings actions should explain their scope on hover without a caption row");
         require (saveRam && saveRam->getClickingTogglesState() && gpuEnable->getClickingTogglesState()
                  && saveRam->getTooltip().contains ("ONNX Runtime")
                  && runtime->getTooltip().isNotEmpty() && threads->getTooltip().contains ("stuttering")

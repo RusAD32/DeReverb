@@ -64,7 +64,9 @@ const juce::Identifier powerIcon { "powerIcon" };
 const juce::Identifier monitorIcon { "monitorIcon" };
 const juce::Identifier stageTab { "stageTab" };
 constexpr int openVinoItem = 1, onnxItem = 2;
-const auto saveTooltip = "Use this view, scale, model, Auto Learn, room filter, CPU runtime, CPU threads, both RAM-saving preferences, Async, Safe and GPU for new instances on this computer. The learned room and signal levels stay with this project.";
+const auto saveTooltip = "Save defaults for new DeReverb instances on this computer.\n"
+                         "Includes the view, scale, model, Auto Learn, room filters, CPU and GPU settings, "
+                         "both RAM-saving preferences, Async and Safe modes. Existing instances stay unchanged.";
 
 void drawCheck (juce::Graphics& g, juce::Point<float> centre, juce::Colour colour)
 {
@@ -1192,8 +1194,6 @@ void DeReverbEditor::setupSettings()
     };
     canvas.addChildComponent (settingsButton);
     canvas.addChildComponent (*settingsPanel);
-    cpuRuntimeLabel.setText ("CPU runtime", juce::dontSendNotification);
-    cpuRuntimeLabel.setColour (juce::Label::textColourId, secondary);
     cpuRuntimeLabel.setFont (juce::FontOptions { 14.0f });
     settingsPanel->addAndMakeVisible (cpuRuntimeLabel);
     runtimeSelector.setName ("CPU runtime");
@@ -1202,10 +1202,6 @@ void DeReverbEditor::setupSettings()
         runtimeSelector.addItem (dereverb::cpuRuntimeName (dereverb::CpuRuntime::openVino), openVinoItem);
     runtimeSelector.addItem (dereverb::cpuRuntimeName (dereverb::CpuRuntime::onnxRuntime), onnxItem);
     runtimeSelector.setEnabled (runtimeSelector.getNumItems() > 1);
-    cpuRuntimeLabel.setTooltip (dereverb::hasOpenVinoCpu
-        ? "Choose the runtime that performs best on your hardware. Stop playback before switching. Turn off GPU acceleration to compare CPU performance."
-        : "This build uses ONNX Runtime for CPU processing.");
-    runtimeSelector.setTooltip (cpuRuntimeLabel.getTooltip());
     runtimeSelector.onChange = [this]
     {
         owner.setCpuRuntime (runtimeSelector.getSelectedId() == openVinoItem
@@ -1236,14 +1232,6 @@ void DeReverbEditor::setupSettings()
         updateRuntime();
     };
     settingsPanel->addAndMakeVisible (saveRam);
-    settingsHint.setFont (juce::FontOptions { 13.0f });
-    settingsHint.setJustificationType (juce::Justification::centred);
-    settingsHint.setTooltip (saveTooltip);
-    settingsPanel->addAndMakeVisible (settingsHint);
-    projectHint.setFont (juce::FontOptions { 13.0f });
-    projectHint.setJustificationType (juce::Justification::centred);
-    projectHint.setColour (juce::Label::textColourId, secondary);
-    settingsPanel->addAndMakeVisible (projectHint);
     applyAll.setMouseClickGrabsKeyboardFocus (false);
     applyAll.onClick = [this]
     {
@@ -1415,9 +1403,14 @@ void DeReverbEditor::updateRuntime()
     threadSelector.setSelectedId (owner.cpuThreads(), juce::dontSendNotification);
     runtimeSelector.setSelectedId (displayedRuntime == dereverb::CpuRuntime::openVino ? openVinoItem : onnxItem,
                                    juce::dontSendNotification);
-    settingsHint.setText (displayedFallback ? "CPU fallback active" : "New instances",
-                          juce::dontSendNotification);
-    settingsHint.setColour (juce::Label::textColourId, displayedFallback ? juce::Colours::orange : secondary);
+    cpuRuntimeLabel.setText (displayedFallback ? "CPU fallback" : "CPU runtime", juce::dontSendNotification);
+    cpuRuntimeLabel.setColour (juce::Label::textColourId, displayedFallback ? adviceColour : secondary);
+    cpuRuntimeLabel.setTooltip (displayedFallback
+        ? "The requested CPU runtime failed to load. DeReverb switched to the runtime shown here. Stop playback before switching."
+        : dereverb::hasOpenVinoCpu
+        ? "Choose the runtime that performs best on your hardware. Stop playback before switching. Turn off GPU acceleration to compare CPU performance."
+        : "This build uses ONNX Runtime for CPU processing.");
+    runtimeSelector.setTooltip (cpuRuntimeLabel.getTooltip());
 }
 
 void DeReverbEditor::clearSaveMessage()
@@ -1618,12 +1611,10 @@ void DeReverbEditor::updateProjectAction()
 {
     const bool available = owner.canApplyToProject();
     applyAll.setEnabled (available);
-    projectHint.setText (available ? "Current project" : "Project unavailable", juce::dontSendNotification);
     applyAll.setTooltip (available
-        ? "Copy CPU runtime, threads, RAM-saving preferences, GPU acceleration and UI scale to other DeReverb instances "
-          "in this project and process. Stop playback first. Models, room settings and Diagnostics stay unchanged."
+        ? "Apply the settings above to all other DeReverb instances in the current REAPER project and process.\n"
+          "Stop playback first. Models, room settings and Diagnostics stay unchanged."
         : "This host has not identified the project. Apply to all requires a shared REAPER VST3 process.");
-    projectHint.setTooltip (applyAll.getTooltip());
 }
 
 void DeReverbEditor::updateDiagnostics()
@@ -2076,9 +2067,7 @@ void DeReverbEditor::layoutSettings (int right)
     field (3, scaleLabel, zoom);
     saveSettings.setBounds (panelPadding, zoom.getBottom() + 16, settingWidth, controlHeight);
     applyAll.setBounds (secondColumn, saveSettings.getY(), settingWidth, controlHeight);
-    settingsHint.setBounds (panelPadding, saveSettings.getBottom() + 2, settingWidth, 18);
-    projectHint.setBounds (secondColumn, settingsHint.getY(), settingWidth, 18);
-    diagnosticsLink.setBounds ((panelWidth - 160) / 2, settingsHint.getBottom() + 4, 160, 24);
+    diagnosticsLink.setBounds ((panelWidth - 160) / 2, saveSettings.getBottom() + 8, 160, 24);
     asyncMode.setBounds (panelPadding, diagnosticsLink.getBottom() + 6, settingWidth, controlHeight);
     safeMode.setBounds (secondColumn, asyncMode.getY(), settingWidth, controlHeight);
     debugEnable.setBounds (panelPadding, asyncMode.getBottom() + controlGap, settingWidth, controlHeight);

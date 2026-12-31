@@ -109,7 +109,7 @@ private:
     juce::Label licenseHint;
     juce::HyperlinkButton licensesLink { "Licenses & credits", juce::URL() };
     juce::TextButton settingsButton { "Settings" };
-    juce::Label cpuRuntimeLabel, cpuThreadsLabel, settingsHint, projectHint;
+    juce::Label cpuRuntimeLabel, cpuThreadsLabel;
     juce::ComboBox runtimeSelector, threadSelector;
     juce::TextButton saveRam { "RAM-saving mode" };
     juce::TextButton saveSettings { "Save settings" }, applyAll { "Apply to all" };
