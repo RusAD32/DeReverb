@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 if(POLICY CMP0144)
     cmake_policy(SET CMP0144 NEW)
 endif()
-project(DeReverb VERSION 0.9.0 LANGUAGES C CXX)
+project(DeReverb VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
