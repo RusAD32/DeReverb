@@ -111,6 +111,8 @@ void checkHistory (HistoryPanel& panel, dereverb::HistoryFeed& feed, juce::Butto
         panel.refresh (feed);
     };
     const auto empty = capture();
+    submit (0.f);
+    require (changedPixels (empty, capture()) == 0, "Initial silence drew a creeping history baseline");
     submit (0.25f);
     const auto active = capture();
     require (changedPixels (empty, active) > 100, "Audio did not reach history");
@@ -121,6 +123,9 @@ void checkHistory (HistoryPanel& panel, dereverb::HistoryFeed& feed, juce::Butto
     pause.onClick();
     require (! pause.getToggleState() && changedPixels (active, capture()) > 100,
              "Resuming history did not reveal the captured audio");
+    require (feed.beginBlock (48000, true), "History reset failed");
+    submit (0.f);
+    require (changedPixels (empty, capture()) == 0, "Silent reset left a partial trace or old audio");
 }
 
 void checkHistoryScroll()

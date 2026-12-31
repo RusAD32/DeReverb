@@ -143,7 +143,8 @@ Recalling a preset leaves routing, the room profile and the neural model alone.
 
 [History](images/history.png) appears above the knobs in
 both views. It overlays four seconds of aligned Original and Processed
-peaks before Delta monitoring. Each point is the highest absolute sample
+peaks before Delta monitoring. The graph starts with a full window of
+silence. Each point is the highest absolute sample
 across channels in 10 ms, shown from −72 to 0 dBFS. Click the graph or
 its [pause button](images/paused.png) to freeze the display.
 Click again to return to live audio. The plot scrolls at about 15
@@ -278,8 +279,10 @@ load with learning off.
 
 - **Waiting for audio** means Auto Learn is waiting for input. Play the voice
   recording as usual. Neural processing works throughout learning.
-- The [learning bar](images/learning.png) shows progress
-  toward the first estimate. **Learning room…** means more usable audio is
+- The [learning bar](images/learning.png) shows progress toward the first
+  estimate. It pauses during silence. After four seconds without signal,
+  an unfinished bar returns to **Waiting for audio**. Saved rooms remain
+  available. **Learning room…** means more usable audio is
   needed. **Adapting** means a correction is active while the plug-in checks
   whether the estimate is reliable enough to save.
 - **Room learned** means the plug-in has a reliable estimate. Each instance

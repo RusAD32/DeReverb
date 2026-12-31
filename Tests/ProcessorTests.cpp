@@ -361,8 +361,8 @@ void testRoomLearning (bool gpu = false, int slot = 0, int quality = 2)
              "Room correction timing or legacy passthrough failed");
     set ("autoLearn", 1.f);
     const auto empty = render (processor, length, 1024, -1, -1, true);
-    require (! processor.hasRoomProfile() && empty.getMagnitude (0, length) < 1.e-6f,
-             "Silent audio created a room profile or noise");
+    require (processor.roomProgress() == 0 && ! processor.hasRoomProfile() && empty.getMagnitude (0, length) < 1.e-6f,
+             "Silent audio advanced room learning, created a profile or produced noise");
 
     // A cut inside a model hop moves to the following hop. A preceding
     // spectral stage must delay the event by its own buffering as well.

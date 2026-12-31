@@ -27,7 +27,7 @@ public:
         if (! held) pending = size; // The cached image still shows the paused snapshot.
         pause.setToggleState (held, juce::dontSendNotification);
         pause.setTooltip (held ? "Resume history" : "Pause history");
-        if (held) { snapshot = data; heldPosition = position; heldCount = count; }
+        if (held) { snapshot = data; heldPosition = position; }
         repaint();
     }
 
@@ -36,10 +36,13 @@ public:
         bool changed = false;
         feed.drain ([&] (const Column& c)
         {
-            if (c.discontinuity)
+            if (c.discontinuity && silent < size)
             {
-                position = count = silent = 0;
+                data.fill ({});
+                position = 0;
+                silent = size;
                 if (! held) pending = size;
+                changed = true;
             }
             // Once the last visible peak has scrolled out, skip identical
             // silent columns until new audio arrives.
@@ -52,7 +55,6 @@ public:
             else silent = 0;
             data[static_cast<std::size_t> (position)] = c;
             position = (position + 1) % size;
-            count = std::min (size, count + 1);
             if (! held) pending = std::min (size, pending + 1);
             changed = true;
         });
@@ -87,7 +89,7 @@ public:
                 g.drawText (juce::String (-18 * i), 0, y - 8, 28, 16, juce::Justification::centredRight);
             }
         }
-        if ((held ? heldCount : count) == 0 || ! g.clipRegionIntersects ({ left, top, width, height })) return;
+        if (! g.clipRegionIntersects ({ left, top, width, height })) return;
         drawHistory (g, { left, top, width, height });
     }
 
@@ -119,7 +121,7 @@ private:
                 traces.moveImageSection (0, 0, shift, 0, width - shift, height);
                 // Repair the oldest segment's start at the floor and the
                 // previous right endpoint, whose join changed on append.
-                if ((held ? heldCount : count) == size) drawStrip (plot, 0, pixel (3));
+                drawStrip (plot, 0, pixel (3));
                 drawStrip (plot, width - shift - pixel (3), width);
             }
             else drawStrip (plot, 0, width);
@@ -139,11 +141,10 @@ private:
         const auto width = float (plot.getWidth()), height = float (plot.getHeight());
         const float sx = traces.getWidth() / width;
         g.addTransform (juce::AffineTransform::scale (sx, traces.getHeight() / height));
-        const int n = held ? heldCount : count;
         const int start = held ? heldPosition : position;
         const auto& samples = held ? snapshot : data;
         // Include neighboring segments so the joins at the clip are intact.
-        const int begin = std::max (size - n, x1 * size / traces.getWidth() - 3);
+        const int begin = std::max (0, x1 * size / traces.getWidth() - 3);
         const int limit = std::min (size, x2 * size / traces.getWidth() + 4);
         if (begin >= limit) return;
         // Preserve the fractional pixel left over after the integer scroll.
@@ -203,7 +204,9 @@ private:
             }
         }
     } pause;
+    // The full four-second window exists from the first paint. No audio
+    // or timer-driven scrolling is needed to draw the silent baseline.
     std::array<Column, size> data {}, snapshot {};
-    int position = 0, count = 0, silent = 0, heldPosition = 0, heldCount = 0;
+    int position = 0, silent = size, heldPosition = 0;
     bool held = false;
 };
