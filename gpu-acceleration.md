@@ -50,7 +50,11 @@ OpenVINO GPU detection. macOS uses CoreML. CUDA and MIGraphX use
 device 0. DirectML selects the first hardware adapter that passes the
 [Direct3D 12 device probe](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-d3d12createdevice)
 and passes its [DXGI index](https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html)
-to ONNX Runtime. OpenVINO uses its default GPU.
+to ONNX Runtime. The probe excludes the
+[Microsoft Basic Render Driver](https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/d3d10-graphics-programming-guide-dxgi)
+by vendor and device ID as well as the DXGI software flag. A Windows VM can
+expose this CPU renderer as its primary display without setting the flag.
+OpenVINO uses its default GPU.
 
 On Linux, CUDA tries graph replay first, then regular CUDA if graph setup
 fails. On Windows, the [NVIDIA build](windows-build.md) uses regular CUDA
@@ -176,7 +180,9 @@ loading, handoffs, retry and recovery. It also runs both real Wide exports
 on CPU to compare the full and single-row graphs across wraps, forks,
 resets and state transfers. Hardware tests require a compatible provider.
 On Windows the three command-line tools and their DLLs are in
-`gpu-tools/Release` under the build directory.
+`gpu-tools/Release` under the build directory. Keep the DLLs beside the
+executables. Relying on `PATH` can select an older Windows system copy of
+ONNX Runtime. The VST3 has its own module-relative loader.
 
 ```sh
 build/cuda/DeReverbGpuTests --correctness --cuda
