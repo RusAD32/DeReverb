@@ -16,7 +16,7 @@ The four MCRNet models run locally. You can process audio on the CPU without dow
 - **Auto Learn** adapts to the room during playback and remembers the room profile in your project.
 - **Delta** lets you hear what the plug-in takes out. Listen for quiet syllables, breaths and word endings.
 - **Advanced** offers separate control over low, mid and high frequencies and an optional spectral processor for lingering tails.
-- **Save RAM** lets several instances share a CPU model. Each track keeps its own audio and room profile.
+- **RAM-saving mode** lets several instances share a CPU model. Each track keeps its own audio and room profile.
 
 ## Download and install
 
@@ -57,7 +57,9 @@ Stop playback before switching. The [model menu](docs/images/menu.png) shows the
 
 Model set 7 changes the frequency bands in all four models. Previous projects keep their controls and automation. Old room profiles and locks are cleared. Play a few seconds of representative audio with **Auto Learn** on, check the mix, then lock the room again if needed. Keep the previous build if you need to reproduce an earlier render.
 
-For a project with many tracks, try **Settings → Save RAM** on instances with the same model, CPU runtime and thread count. Sharing can affect playback headroom. The option starts off and is unavailable while GPU acceleration is on.
+For a project with many tracks, try **Settings → RAM-saving mode** on instances with the same model, CPU runtime and thread count. Sharing can affect playback headroom. The option starts off and is unavailable while GPU acceleration is on.
+
+In REAPER, **Apply to all** copies the five main settings to other DeReverb instances in the same project and host process. Stop playback first. Models, room settings and Diagnostics stay independent.
 
 [Advanced controls](docs/user-guide.md) cover room locking, bands, spectral processing, automation and CPU settings. If you're updating from an older build, check [model compatibility](docs/developer-guide.md#model-versions-and-compatibility) before reopening a mix.
 

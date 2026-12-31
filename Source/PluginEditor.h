@@ -64,6 +64,7 @@ private:
     void updateStemAppearance();
     void updateProcessingWarning();
     void updateView();
+    void updateProjectAction();
     void updateDiagnostics();
     void refreshPresets();
     void selectPreset();
@@ -108,10 +109,10 @@ private:
     juce::Label licenseHint;
     juce::HyperlinkButton licensesLink { "Licenses & credits", juce::URL() };
     juce::TextButton settingsButton { "Settings" };
-    juce::Label cpuRuntimeLabel, cpuThreadsLabel, settingsHint;
+    juce::Label cpuRuntimeLabel, cpuThreadsLabel, settingsHint, projectHint;
     juce::ComboBox runtimeSelector, threadSelector;
-    juce::ToggleButton saveRam { "Save RAM" };
-    juce::TextButton saveSettings { "Save settings" };
+    juce::TextButton saveRam { "RAM-saving mode" };
+    juce::TextButton saveSettings { "Save settings" }, applyAll { "Apply to all" };
     double saveMessageUntil = 0;
     dereverb::CpuRuntime displayedRuntime = dereverb::defaultCpuRuntime;
     bool displayedFallback = false;

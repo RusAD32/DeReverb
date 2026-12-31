@@ -177,8 +177,11 @@ juce_add_binary_data(DeReverbNotices NAMESPACE DeReverbNotices HEADER_NAME DeRev
 target_link_libraries(DeReverb PRIVATE DeReverbNotices)
 target_sources(DeReverb PRIVATE Source/PluginProcessor.cpp Source/PluginProcessor.h
     Source/PluginState.cpp Source/PluginParameters.cpp Source/TransportClock.h
+    Source/ProjectSettings.cpp Source/ProjectSettings.h Source/ReaperHost.h
     Source/PluginEditor.cpp Source/PluginEditor.h Source/SpectrumPanel.cpp Source/SpectrumPanel.h
     Source/RealtimeDebugLog.cpp Source/RealtimeDebugLog.h)
+target_include_directories(DeReverb SYSTEM PRIVATE
+    "${JUCE_MODULES_DIR}/juce_audio_processors_headless/format_types/VST3_SDK")
 target_compile_definitions(DeReverb PUBLIC
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_link_libraries(DeReverb PRIVATE DeReverbDSP DeReverbModels DeReverbArtwork juce::juce_audio_utils
@@ -339,19 +342,6 @@ if(DEREVERB_BUILD_TESTS)
     add_executable(DeReverbRender Tests/Render.cpp)
     target_link_libraries(DeReverbRender PRIVATE DeReverbDSP juce::juce_audio_formats DeReverbModels)
     target_compile_definitions(DeReverbRender PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-    if(WIN32)
-        # One copy for all three tools, even during parallel multi-config builds.
-        # Keep these DLLs away from the test host that loads the finished VST3.
-        set(gpu_tools_dir "${CMAKE_CURRENT_BINARY_DIR}/gpu-tools/$<CONFIG>")
-        add_custom_target(DeReverbGpuToolRuntimes
-            COMMAND ${CMAKE_COMMAND} -E make_directory "${gpu_tools_dir}"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${WINDOWS_RUNTIME_LIBS} ${OPENVINO_RUNTIME_LIBS} "${gpu_tools_dir}"
-            VERBATIM)
-        foreach(tool DeReverbGpuTests DeReverbGpuBenchmark DeReverbRender)
-            set_target_properties(${tool} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${gpu_tools_dir}")
-            add_dependencies(${tool} DeReverbGpuToolRuntimes)
-        endforeach()
-    endif()
     add_executable(DeReverbProcessorTests Tests/ProcessorTests.cpp)
     target_include_directories(DeReverbProcessorTests PRIVATE
         "${CMAKE_BINARY_DIR}/DeReverb_artefacts/JuceLibraryCode" "${JUCE_MODULES_DIR}")
@@ -367,6 +357,8 @@ if(DEREVERB_BUILD_TESTS)
     add_executable(DeReverbEditorTests Tests/EditorTests.cpp)
     target_include_directories(DeReverbEditorTests PRIVATE
         "${CMAKE_BINARY_DIR}/DeReverb_artefacts/JuceLibraryCode" "${JUCE_MODULES_DIR}")
+    target_include_directories(DeReverbEditorTests SYSTEM PRIVATE
+        "${JUCE_MODULES_DIR}/juce_audio_processors_headless/format_types/VST3_SDK")
     target_link_libraries(DeReverbEditorTests PRIVATE DeReverb DeReverbDSP)
     add_test(NAME DeReverb.Editor COMMAND DeReverbEditorTests)
     if(WIN32)
@@ -374,6 +366,19 @@ if(DEREVERB_BUILD_TESTS)
         target_include_directories(DeReverbEditorWindowTests PRIVATE
             "${CMAKE_BINARY_DIR}/DeReverb_artefacts/JuceLibraryCode" "${JUCE_MODULES_DIR}")
         target_link_libraries(DeReverbEditorWindowTests PRIVATE DeReverb DeReverbDSP)
+
+        # One copy for tools that exercise model inference, even during parallel multi-config builds.
+        # Keep these DLLs away from the test host that loads the finished VST3.
+        set(gpu_tools_dir "${CMAKE_CURRENT_BINARY_DIR}/gpu-tools/$<CONFIG>")
+        add_custom_target(DeReverbGpuToolRuntimes
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${gpu_tools_dir}"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${WINDOWS_RUNTIME_LIBS} ${OPENVINO_RUNTIME_LIBS} "${gpu_tools_dir}"
+            VERBATIM)
+        foreach(tool DeReverbGpuTests DeReverbGpuBenchmark DeReverbRender
+                     DeReverbProcessorTests DeReverbEditorTests DeReverbEditorWindowTests)
+            set_target_properties(${tool} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${gpu_tools_dir}")
+            add_dependencies(${tool} DeReverbGpuToolRuntimes)
+        endforeach()
     endif()
     set_tests_properties(DeReverb.Engine DeReverb.Processor PROPERTIES TIMEOUT 300)
     add_executable(DeReverbVST3FactoryTests Tests/VST3FactoryTests.cpp

@@ -64,7 +64,7 @@ const juce::Identifier powerIcon { "powerIcon" };
 const juce::Identifier monitorIcon { "monitorIcon" };
 const juce::Identifier stageTab { "stageTab" };
 constexpr int openVinoItem = 1, onnxItem = 2;
-const auto saveTooltip = "Use this view, scale, model, Auto Learn, room filter, CPU runtime, CPU threads, both Save RAM preferences, Async, Safe and GPU for new instances on this computer. The learned room and signal levels stay with this project.";
+const auto saveTooltip = "Use this view, scale, model, Auto Learn, room filter, CPU runtime, CPU threads, both RAM-saving preferences, Async, Safe and GPU for new instances on this computer. The learned room and signal levels stay with this project.";
 
 void drawCheck (juce::Graphics& g, juce::Point<float> centre, juce::Colour colour)
 {
@@ -296,31 +296,6 @@ struct DeReverbEditor::LookAndFeel final : juce::LookAndFeel_V4
     {
         const auto on = button.getToggleState();
         auto bounds = button.getLocalBounds().toFloat().reduced (1);
-        if (button.getName() == "Save RAM")
-        {
-            const auto tick = juce::Rectangle<float> (10, bounds.getCentreY() - 7, 14, 14);
-            g.setColour (on ? accent : hover ? secondary : engraving);
-            if (on) g.fillRoundedRectangle (tick, 3);
-            else g.drawRoundedRectangle (tick, 3, 1.25f);
-            if (on)
-            {
-                juce::Path check;
-                check.startNewSubPath (tick.getX() + 3, tick.getY() + 7);
-                check.lineTo (tick.getX() + 6, tick.getY() + 10);
-                check.lineTo (tick.getX() + 11, tick.getY() + 4);
-                g.setColour (juce::Colour (0xff21132d));
-                g.strokePath (check, juce::PathStrokeType (1.8f));
-            }
-            if (keyboardNavigation && button.hasKeyboardFocus (false))
-            {
-                g.setColour (accent);
-                g.drawRoundedRectangle (bounds, 4, 1);
-            }
-            g.setColour (on || hover ? text : secondary);
-            g.setFont (juce::FontOptions { 13.5f });
-            g.drawText (button.getButtonText(), bounds.withTrimmedLeft (31), juce::Justification::centredLeft);
-            return;
-        }
         g.setColour (on ? juce::Colour (0xff412933)
                         : ink.withAlpha (hover ? 0.13f : 0.04f));
         g.fillRoundedRectangle (bounds, 4);
@@ -1175,7 +1150,7 @@ void DeReverbEditor::setupSettings()
     settingsPanel->setName ("Processing settings");
     diagnosticsLink.setColour (juce::HyperlinkButton::textColourId, juce::Colour::fromRGB (210, 170, 255));
     diagnosticsLink.setFont (juce::Font { juce::FontOptions { 14.5f, juce::Font::underlined } }, false);
-    diagnosticsLink.setTooltip ("Show playback buffering, missed deadlines and support logging.");
+    diagnosticsLink.setTooltip ("Check for late or dropped audio, adjust Async and Safe modes, or enable logging for troubleshooting.");
     diagnosticsLink.onClick = [this]
     {
         showDiagnostics = ! showDiagnostics;
@@ -1207,6 +1182,7 @@ void DeReverbEditor::setupSettings()
     {
         if (! settingsButton.getToggleState()) { closeSettings(); return; }
         showDiagnostics = false;
+        updateProjectAction();
         updateDiagnostics();
         resized();
         settingsPanel->setVisible (true);
@@ -1226,9 +1202,10 @@ void DeReverbEditor::setupSettings()
         runtimeSelector.addItem (dereverb::cpuRuntimeName (dereverb::CpuRuntime::openVino), openVinoItem);
     runtimeSelector.addItem (dereverb::cpuRuntimeName (dereverb::CpuRuntime::onnxRuntime), onnxItem);
     runtimeSelector.setEnabled (runtimeSelector.getNumItems() > 1);
-    runtimeSelector.setTooltip (dereverb::hasOpenVinoCpu
-        ? "Choose the CPU implementation, also used during GPU loading and fallback. Stop playback before switching. Turn GPU off to compare CPU performance."
+    cpuRuntimeLabel.setTooltip (dereverb::hasOpenVinoCpu
+        ? "Choose the runtime that performs best on your hardware. Stop playback before switching. Turn off GPU acceleration to compare CPU performance."
         : "This build uses ONNX Runtime for CPU processing.");
+    runtimeSelector.setTooltip (cpuRuntimeLabel.getTooltip());
     runtimeSelector.onChange = [this]
     {
         owner.setCpuRuntime (runtimeSelector.getSelectedId() == openVinoItem
@@ -1251,7 +1228,7 @@ void DeReverbEditor::setupSettings()
     };
     settingsPanel->addAndMakeVisible (cpuThreadsLabel);
     settingsPanel->addAndMakeVisible (threadSelector);
-    saveRam.setName ("Save RAM");
+    saveRam.setClickingTogglesState (true);
     saveRam.setMouseClickGrabsKeyboardFocus (false);
     saveRam.onClick = [this]
     {
@@ -1263,6 +1240,21 @@ void DeReverbEditor::setupSettings()
     settingsHint.setJustificationType (juce::Justification::centred);
     settingsHint.setTooltip (saveTooltip);
     settingsPanel->addAndMakeVisible (settingsHint);
+    projectHint.setFont (juce::FontOptions { 13.0f });
+    projectHint.setJustificationType (juce::Justification::centred);
+    projectHint.setColour (juce::Label::textColourId, secondary);
+    settingsPanel->addAndMakeVisible (projectHint);
+    applyAll.setMouseClickGrabsKeyboardFocus (false);
+    applyAll.onClick = [this]
+    {
+        if (! owner.canApplyToProject()) { updateProjectAction(); return; }
+        clearSaveMessage();
+        const int count = owner.applyToProject();
+        applyAll.setButtonText (count == 0 ? "No other instances" : "Applied to " + juce::String (count));
+        if (count > 0) applyAll.setColour (juce::TextButton::textColourOffId, juce::Colour::fromRGB (170, 239, 154));
+        saveMessageUntil = juce::Time::getMillisecondCounterHiRes() + 2500.0;
+    };
+    settingsPanel->addAndMakeVisible (applyAll);
     clearCounts.setName ("Reset processing counters");
     clearCounts.setTooltip ("Real-time misses and dropped input since opening this instance or the last reset. Click to reset the counts.");
     clearCounts.setMouseClickGrabsKeyboardFocus (false);
@@ -1272,6 +1264,7 @@ void DeReverbEditor::setupSettings()
     saveSettings.setMouseClickGrabsKeyboardFocus (false);
     saveSettings.onClick = [this]
     {
+        clearSaveMessage();
         const auto result = owner.saveSettings();
         saveSettings.setButtonText (result.wasOk() ? "Settings saved" : "Save failed");
         saveSettings.setTooltip (result.wasOk() ? juce::String (saveTooltip) : result.getErrorMessage());
@@ -1422,7 +1415,7 @@ void DeReverbEditor::updateRuntime()
     threadSelector.setSelectedId (owner.cpuThreads(), juce::dontSendNotification);
     runtimeSelector.setSelectedId (displayedRuntime == dereverb::CpuRuntime::openVino ? openVinoItem : onnxItem,
                                    juce::dontSendNotification);
-    settingsHint.setText (displayedFallback ? "CPU runtime failed. Using fallback." : "Defaults for new instances",
+    settingsHint.setText (displayedFallback ? "CPU fallback active" : "New instances",
                           juce::dontSendNotification);
     settingsHint.setColour (juce::Label::textColourId, displayedFallback ? juce::Colours::orange : secondary);
 }
@@ -1434,6 +1427,8 @@ void DeReverbEditor::clearSaveMessage()
     saveSettings.setButtonText ("Save settings");
     saveSettings.setTooltip (saveTooltip);
     saveSettings.removeColour (juce::TextButton::textColourOffId);
+    applyAll.setButtonText ("Apply to all");
+    applyAll.removeColour (juce::TextButton::textColourOffId);
 }
 
 void DeReverbEditor::timerCallback()
@@ -1454,6 +1449,11 @@ void DeReverbEditor::timerCallback()
     if (displayedRuntime != owner.cpuRuntime() || displayedFallback != owner.didRuntimeFallback()
         || (threadSelector.getNumItems() > 0 && threadSelector.getSelectedId() != owner.cpuThreads()))
         updateRuntime();
+    if (zoom.getSelectedId() != owner.editorScale)
+    {
+        zoom.setSelectedId (owner.editorScale, juce::dontSendNotification);
+        updateCanvasSize();
+    }
     if (saveMessageUntil > 0 && now >= saveMessageUntil) clearSaveMessage();
     const auto elapsed = juce::jlimit (0.0, 0.25, (now - lastMeterUpdate) / 1000.0);
     lastMeterUpdate = now;
@@ -1609,18 +1609,34 @@ void DeReverbEditor::updateSharing()
     if (! gpu) saveRam.setEnabled (true);
     saveRam.setToggleState (! gpu && owner.saveRam(), juce::dontSendNotification);
     if (gpu) saveRam.setEnabled (false);
-    saveRam.setAlpha (gpu ? 0.5f : 1.f);
-    saveRam.setTooltip (gpu ? "Turn off GPU acceleration to edit Save RAM. Your CPU preferences are retained."
-        : owner.cpuRuntime() == dereverb::CpuRuntime::openVino
-        ? "Share OpenVINO models with matching CPU thread counts. Streams adjust when idle. Stop playback before toggling. Sharing may slow playback."
-        : "Share one ONNX Runtime session per model and CPU thread count. Stop playback before toggling. Sharing may slow playback.");
+    saveRam.setTooltip (gpu ? "Turn off GPU acceleration to change RAM-saving mode. Both CPU preferences are retained."
+        : "Share model memory between instances to use less RAM, possibly at the cost of performance. "
+          "This usually works best with ONNX Runtime. Stop playback before switching.");
+}
+
+void DeReverbEditor::updateProjectAction()
+{
+    const bool available = owner.canApplyToProject();
+    applyAll.setEnabled (available);
+    projectHint.setText (available ? "Current project" : "Project unavailable", juce::dontSendNotification);
+    applyAll.setTooltip (available
+        ? "Copy CPU runtime, threads, RAM-saving preferences, GPU acceleration and UI scale to other DeReverb instances "
+          "in this project and process. Stop playback first. Models, room settings and Diagnostics stay unchanged."
+        : "This host has not identified the project. Apply to all requires a shared REAPER VST3 process.");
+    projectHint.setTooltip (applyAll.getTooltip());
 }
 
 void DeReverbEditor::updateDiagnostics()
 {
     gpuEnable.setToggleState (owner.isGpuRequested(), juce::dontSendNotification);
     gpuEnable.setButtonText (owner.hasGpuFailed() ? "Retry GPU" : owner.isGpuLoading() ? "Loading GPU" : "GPU acceleration");
-    gpuEnable.setTooltip (owner.gpuStatus());
+    if (gpuEnable.isVisible())
+    {
+        auto tip = juce::String ("Offload part of the processing to the GPU (") + owner.gpuName()
+                 + ") for a possible speedup.\nExperimental. Use at your own risk.";
+        if (owner.isGpuRequested() || owner.hasGpuFailed()) tip += "\n" + owner.gpuStatus();
+        gpuEnable.setTooltip (tip);
+    }
     if (saveRam.isEnabled() == owner.isGpuRequested()
         || saveRam.getToggleState() != (! owner.isGpuRequested() && owner.saveRam()))
         updateSharing();
@@ -1632,7 +1648,7 @@ void DeReverbEditor::updateDiagnostics()
         cpuThreadsLabel.setAlpha (canSelect ? 1.f : 0.65f);
         cpuThreadsLabel.setTooltip (gpuActive
             ? "Turn off GPU acceleration to change CPU threads. The saved count applies during GPU loading and CPU fallback."
-            : "Stop playback before changing CPU threads. Start with one per instance. More threads may speed up Maximum but leave less CPU for other tracks.");
+            : "More threads may reduce stuttering or lag on slower hardware, but can increase total CPU usage. Start with one. Stop playback before changing this setting.");
         threadSelector.setTooltip (cpuThreadsLabel.getTooltip());
     }
     const auto counts = owner.processingWarningState();
@@ -2037,53 +2053,42 @@ void DeReverbEditor::paintHeader (juce::Graphics& g)
 
 void DeReverbEditor::layoutSettings (int right)
 {
-    // Spend the available height on whitespace. Only the compact GPU
-    // layout needs the tightest spacing when Diagnostics is expanded.
-    const bool compact = ! owner.isAdvancedView() && (gpuEnable.isVisible() || saveRam.isVisible());
-    const int rowGap = showDiagnostics ? (compact ? 4 : 8) : 12;
-    const int sectionGap = rowGap + rowGap / 2;
-    const int verticalPadding = 8 + rowGap;
-    constexpr int panelPadding = 14;
-    constexpr int settingWidth = 146;
-    const int settingStep = controlHeight + rowGap;
+    // Diagnostics expands downward. The main controls keep their position
+    // and hit area in both views, including on machines without a GPU.
+    constexpr int panelPadding = 14, settingWidth = 146;
     constexpr int contentWidth = settingWidth * 2 + controlGap;
     constexpr int panelWidth = panelPadding * 2 + contentWidth;
-    constexpr int labelWidth = 120;
-    constexpr int fieldX = panelPadding + labelWidth + controlGap;
+    constexpr int secondColumn = panelPadding + settingWidth + controlGap;
+    constexpr int labelWidth = 120, fieldX = panelPadding + labelWidth + controlGap;
     constexpr int fieldWidth = contentWidth - labelWidth - controlGap;
-    int settingY = verticalPadding;
-    cpuRuntimeLabel.setBounds (panelPadding, settingY, labelWidth, controlHeight);
-    runtimeSelector.setBounds (fieldX, settingY, fieldWidth, controlHeight);
-    settingY += settingStep;
-    cpuThreadsLabel.setBounds (panelPadding, settingY, labelWidth, controlHeight);
-    threadSelector.setBounds (fieldX, settingY, fieldWidth, controlHeight);
-    settingY += settingStep;
-    if (saveRam.isVisible() || gpuEnable.isVisible())
+    constexpr int row = controlHeight + 10;
+    const auto field = [&] (int index, juce::Label& label, juce::ComboBox& menu)
     {
-        saveRam.setBounds (panelPadding, settingY, settingWidth, controlHeight);
-        gpuEnable.setBounds (panelPadding + settingWidth + controlGap, settingY, settingWidth, controlHeight);
-        settingY += settingStep;
-    }
-    scaleLabel.setBounds (panelPadding, settingY, labelWidth, 30);
-    zoom.setBounds (fieldX, settingY, fieldWidth, 30);
-    settingY = zoom.getBottom() + sectionGap;
-    saveSettings.setBounds (panelPadding, settingY, contentWidth, controlHeight);
-    settingsHint.setBounds (panelPadding, saveSettings.getBottom() + rowGap / 2, contentWidth, 18);
-    settingY = settingsHint.getBottom() + rowGap;
-    diagnosticsLink.setBounds (panelPadding, settingY, showDiagnostics ? 118 : contentWidth, 28);
-    clearCounts.setBounds (panelPadding + 122, settingY, contentWidth - 122, 28);
-    settingY = diagnosticsLink.getBottom() + rowGap;
-    const int secondColumn = panelPadding + settingWidth + controlGap;
-    asyncMode.setBounds (panelPadding, settingY, settingWidth, controlHeight);
-    safeMode.setBounds (secondColumn, settingY, settingWidth, controlHeight);
-    debugEnable.setBounds (panelPadding, settingY + settingStep, settingWidth, controlHeight);
+        const int y = panelPadding + index * row;
+        label.setBounds (panelPadding, y, labelWidth, controlHeight);
+        menu.setBounds (fieldX, y, fieldWidth, controlHeight);
+    };
+    field (0, cpuRuntimeLabel, runtimeSelector);
+    field (1, cpuThreadsLabel, threadSelector);
+    saveRam.setBounds (panelPadding, panelPadding + 2 * row,
+                       gpuEnable.isVisible() ? settingWidth : contentWidth, controlHeight);
+    gpuEnable.setBounds (secondColumn, saveRam.getY(), settingWidth, controlHeight);
+    field (3, scaleLabel, zoom);
+    saveSettings.setBounds (panelPadding, zoom.getBottom() + 16, settingWidth, controlHeight);
+    applyAll.setBounds (secondColumn, saveSettings.getY(), settingWidth, controlHeight);
+    settingsHint.setBounds (panelPadding, saveSettings.getBottom() + 2, settingWidth, 18);
+    projectHint.setBounds (secondColumn, settingsHint.getY(), settingWidth, 18);
+    diagnosticsLink.setBounds ((panelWidth - 160) / 2, settingsHint.getBottom() + 4, 160, 24);
+    asyncMode.setBounds (panelPadding, diagnosticsLink.getBottom() + 6, settingWidth, controlHeight);
+    safeMode.setBounds (secondColumn, asyncMode.getY(), settingWidth, controlHeight);
+    debugEnable.setBounds (panelPadding, asyncMode.getBottom() + controlGap, settingWidth, controlHeight);
     showDebugLog.setBounds (secondColumn, debugEnable.getY(), settingWidth, controlHeight);
-    if (showDiagnostics) settingY = debugEnable.getBottom() + sectionGap;
-    auto panelHeight = settingY + verticalPadding;
+    clearCounts.setBounds (panelPadding, debugEnable.getBottom() + 6, contentWidth, 24);
+    const int footer = (showDiagnostics ? clearCounts.getBottom() : diagnosticsLink.getBottom()) + 8;
     licensesLink.changeWidthToFitText();
-    licenseHint.setBounds (panelPadding, settingY, contentWidth - licensesLink.getWidth() - controlGap, 22);
-    licensesLink.setBounds (panelWidth - panelPadding - licensesLink.getWidth(), licenseHint.getY(), licensesLink.getWidth(), 22);
-    panelHeight = licensesLink.getBottom() + verticalPadding;
+    licenseHint.setBounds (panelPadding, footer, contentWidth - licensesLink.getWidth() - controlGap, 22);
+    licensesLink.setBounds (panelWidth - panelPadding - licensesLink.getWidth(), footer, licensesLink.getWidth(), 22);
+    const int panelHeight = licensesLink.getBottom() + panelPadding;
     if (licensePanel)
         licensePanel->setBounds (margin, 60, editorWidth - 2 * margin, canvas.getHeight() - 70);
     settingsPanel->setBounds (right - panelWidth, 58, panelWidth, panelHeight);

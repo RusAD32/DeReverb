@@ -179,7 +179,7 @@ The default `DeReverb.GpuSwitching` CTest uses simulated devices to exercise
 loading, handoffs, retry and recovery. It also runs both real Wide exports
 on CPU to compare the full and single-row graphs across wraps, forks,
 resets and state transfers. Hardware tests require a compatible provider.
-On Windows the three command-line tools and their DLLs are in
+On Windows the GPU tools, renderer, processor and editor tests share DLLs in
 `gpu-tools/Release` under the build directory. Keep the DLLs beside the
 executables. Relying on `PATH` can select an older Windows system copy of
 ONNX Runtime. The VST3 has its own module-relative loader.

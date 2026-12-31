@@ -6,6 +6,7 @@
 #include "HostRateEngine.h"
 #include "RealtimeDebugLog.h"
 #include "ProcessingWarning.h"
+#include "ProjectSettings.h"
 #include "GpuInference.h"
 #include "MCRNetBackend.h"
 #include "AdvancedChain.h"
@@ -77,6 +78,9 @@ public:
     void setCpuThreads (int); // Message thread only.
     bool didRuntimeFallback() const noexcept { return runtimeFallback.load(); }
     juce::Result saveSettings() const; // Explicit action on the message thread.
+    juce::VST3ClientExtensions* getVST3ClientExtensions() override { return &projectSettings; }
+    bool canApplyToProject() const noexcept { return projectSettings.available(); }
+    int applyToProject();
     int editorScale = 100; // Local preference, message thread only.
     const char* gpuName() const noexcept { return dereverb::gpuProviderName (gpu->provider); }
     bool hasGpuAcceleration() const noexcept { return gpu->provider!=dereverb::GpuProvider::none; }
@@ -113,6 +117,9 @@ private:
     void resetAudioPath() noexcept;
     void timerCallback() override;
     mutable std::mutex lifecycleMutex;
+    dereverb::ProjectSettings projectSettings;
+    dereverb::ProjectSettings::Values panelSettings() const;
+    void receiveSettings (const dereverb::ProjectSettings::Values&);
     const juce::File settingsFile;
     std::atomic<dereverb::CpuRuntime> requestedRuntime { dereverb::defaultCpuRuntime };
     std::atomic<dereverb::CpuRuntime> preparedRuntime { dereverb::defaultCpuRuntime };

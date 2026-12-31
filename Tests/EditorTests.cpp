@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "HistoryPanel.h"
+#include "ReaperHost.h"
 #include "SpectrumPanel.h"
 #if JUCE_WINDOWS
 #include "WindowsHost.h"
@@ -11,6 +12,32 @@
 namespace
 {
 void require (bool ok, const char* reason) { if (! ok) throw std::runtime_error (reason); }
+
+struct TestHost final : dereverb::ReaperHost
+{
+    void* project = this;
+    Steinberg::uint32 refs = 1;
+    int queries = 0;
+    Steinberg::tresult PLUGIN_API queryInterface (const Steinberg::TUID id, void** out) override
+    {
+        if (std::memcmp (id, dereverb::reaperHostId, sizeof (Steinberg::TUID)) != 0)
+            return Steinberg::kNoInterface;
+        *out = this;
+        addRef();
+        return Steinberg::kResultOk;
+    }
+    Steinberg::uint32 PLUGIN_API addRef() override { return ++refs; }
+    Steinberg::uint32 PLUGIN_API release() override { return --refs; }
+    void* PLUGIN_API getReaperApi (const char*) override { return nullptr; }
+    void* PLUGIN_API getReaperParent (Steinberg::uint32 id) override { ++queries; return id == 3 ? project : nullptr; }
+    void* PLUGIN_API reaperExtended (Steinberg::uint32, void*, void*, void*) override { return nullptr; }
+
+    void attach (DeReverbProcessor& p)
+    {
+        p.getVST3ClientExtensions()->setIHostApplication (this);
+        require (p.canApplyToProject(), "Host project was not detected");
+    }
+};
 
 // Visual QA with a real desktop peer and normal partial repainting. Feed a
 // short fixture through the processor twice, then let both plots drain.
@@ -219,6 +246,79 @@ void set (DeReverbProcessor& p, const char* id, float value)
     parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
 }
 float get (DeReverbProcessor& p, const char* id) { return p.parameters.getRawParameterValue (id)->load(); }
+void checkProjectSettings()
+{
+    TestHost host, peerHost, otherHost;
+    const juce::TemporaryFile defaults (".json");
+    {
+        DeReverbProcessor source (defaults.getFile()), peer, other, unknown;
+        struct ChangeCounter final : juce::AudioProcessorListener
+        {
+            int changes = 0;
+            void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override {}
+            void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails& details) override
+            {
+                if (details.nonParameterStateChanged) ++changes;
+            }
+        } counter;
+        const auto settle = []
+        {
+            // The test executable does not run JUCE's normal dispatch loop.
+            for (int i = 0; i < 20; ++i)
+            {
+                juce::Timer::callPendingTimersSynchronously();
+                juce::Thread::sleep (10);
+            }
+        };
+
+        // REAPER may return null while it is still inserting the effect.
+        peerHost.project = nullptr;
+        peer.getVST3ClientExtensions()->setIHostApplication (&peerHost);
+        require (! peer.canApplyToProject() && ! unknown.canApplyToProject(), "Missing project joined a global group");
+        peerHost.project = host.project;
+        host.attach (source);
+        otherHost.attach (other);
+        require (peer.canApplyToProject(), "Late host insertion did not recover");
+        set (peer, "mode", 2);
+        set (peer, "roomQuality", 1);
+        set (peer, "autoLearn", 0);
+        set (peer, "cleanLevel", -3);
+        set (peer, "syncMode", 0);
+        set (peer, "safeMode", 1);
+        peer.setAdvancedView (true);
+        const auto originalParameters = peer.parameters.copyState();
+        source.editorScale = 125;
+        source.setCpuThreads (2);
+        source.setCpuRuntime (dereverb::CpuRuntime::onnxRuntime);
+        source.setSaveRam (true);
+        if (source.hasGpuAcceleration()) source.setGpuEnabled (true);
+        peer.addListener (&counter);
+        require (source.applyToProject() == 1, "Project scope included another tab or an unidentified processor");
+        settle();
+        require (peer.editorScale == 125, "Closed-editor recipient missed UI scale");
+        require (peer.cpuRuntime() == source.cpuRuntime() && peer.cpuThreads() == source.cpuThreads() && peer.saveRam(),
+                 "Closed-editor recipient missed CPU settings");
+        require (peer.isGpuRequested() == source.isGpuRequested(), "Closed-editor recipient missed GPU setting");
+        require (originalParameters.isEquivalentTo (peer.parameters.copyState()) && peer.isAdvancedView() && ! peer.isDebugLogging(), "Project action changed sound, view or diagnostics");
+        require (other.editorScale == 100 && unknown.editorScale == 100 && ! defaults.getFile().existsAsFile(),
+                 "Project action affected other projects or saved defaults");
+        require (counter.changes == 1, "CPU choices were not batched");
+        source.applyToProject();
+        settle();
+        require (counter.changes == 1, "Unchanged target was reconfigured");
+        const auto queries = host.queries + peerHost.queries;
+        settle();
+        require (queries == host.queries + peerHost.queries, "Idle project action queried the host");
+        source.editorScale = 150;
+        source.applyToProject();
+        peerHost.project = otherHost.project;
+        settle();
+        require (peer.editorScale == 125, "Settings followed a track to another project");
+        peer.removeListener (&counter);
+    }
+    require (host.refs == 1 && peerHost.refs == 1 && otherHost.refs == 1, "Leaked host reference");
+}
+
 void restore (DeReverbProcessor& processor, const juce::ValueTree& state)
 {
     juce::MemoryBlock data;
@@ -252,15 +352,18 @@ int main (int argc, char** argv)
             return 0;
         }
         const juce::TemporaryFile defaults (".json");
+        if (argc == 1) checkProjectSettings();
+        TestHost host;
         DeReverbProcessor p (defaults.getFile());
+        host.attach (p);
         require (! p.levelMeters.isActive(), "Meter capture should default off without an editor");
         std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
         require (p.levelMeters.isActive(), "Editor did not activate metering");
         require (editor->getWidth() == 640 && editor->getHeight() == 492, "Expected vertically compact editor");
         juce::Slider *clean = nullptr, *reverb = nullptr;
-        juce::ToggleButton *saveRam = nullptr, *cleanMute = nullptr, *reverbMute = nullptr;
+        juce::ToggleButton *cleanMute = nullptr, *reverbMute = nullptr;
         juce::ComboBox *model = nullptr, *runtime = nullptr, *threads = nullptr;
-        juce::TextButton *save = nullptr, *delta = nullptr, *bypass = nullptr, *swap = nullptr;
+        juce::TextButton *saveRam = nullptr, *apply = nullptr, *save = nullptr, *delta = nullptr, *bypass = nullptr, *swap = nullptr;
         juce::ComboBox *zoom = nullptr, *preset = nullptr;
         juce::Label* signalPath = nullptr;
         juce::Label *warningText = nullptr, *warningLamp = nullptr;
@@ -327,6 +430,8 @@ int main (int argc, char** argv)
             if (component->getName() == "Neural") neuralTab = dynamic_cast<juce::TextButton*> (component);
             if (component->getName() == "Spectral") spectralTab = dynamic_cast<juce::TextButton*> (component);
             if (component->getName() == "Settings") settings = dynamic_cast<juce::TextButton*> (component);
+            if (component->getName() == "RAM-saving mode") saveRam = dynamic_cast<juce::TextButton*> (component);
+            if (component->getName() == "Apply to all") apply = dynamic_cast<juce::TextButton*> (component);
             if (component->getName() == "Save settings") save = dynamic_cast<juce::TextButton*> (component);
             if (component->getName() == "Clean level meter" || component->getName() == "Reverb level meter") ++meters;
             if (auto* slider = dynamic_cast<juce::Slider*> (component))
@@ -338,7 +443,6 @@ int main (int argc, char** argv)
             }
             if (auto* button = dynamic_cast<juce::ToggleButton*> (component))
             {
-                if (button->getName() == "Save RAM") { saveRam = button; continue; }
                 ++buttons;
                 if (button->getName() == "Mute Clean Voice") cleanMute = button;
                 if (button->getName() == "Mute Extracted Reverb") reverbMute = button;
@@ -490,7 +594,24 @@ int main (int argc, char** argv)
         require (save && zoom && save->getY() - zoom->getBottom() >= 16,
                  "Settings should separate Save from the display controls");
         require (diagnostics && ! debugEnable->isVisible() && ! asyncMode->isVisible(), "Diagnostics must start collapsed");
+        require (apply && apply->isEnabled() && apply->getY() == save->getY()
+                 && apply->getX() > save->getRight(), "Missing project action");
+        require (saveRam && saveRam->getClickingTogglesState() && gpuEnable->getClickingTogglesState()
+                 && saveRam->getTooltip().contains ("ONNX Runtime")
+                 && runtime->getTooltip().isNotEmpty() && threads->getTooltip().contains ("stuttering")
+                 && (! gpuEnable->isVisible() || gpuEnable->getTooltip().contains ("own risk")), "Missing settings tooltips");
+        const auto bounds = [&]
+        {
+            std::vector<juce::Rectangle<int>> result;
+            for (auto* control : std::initializer_list<juce::Component*> {runtime, threads, gpuEnable, saveRam, zoom, save, apply, diagnostics})
+                result.push_back (control->getBoundsInParent() + settingsPopover->getPosition());
+            return result;
+        };
+        apply->onClick();
+        require (apply->getButtonText() == "No other instances", "Single-instance apply did not report an empty group");
+        const auto originalLayout = bounds();
         diagnostics->onClick();
+        require (bounds() == originalLayout, "Diagnostics moved the main controls");
         require (debugEnable->isVisible() && asyncMode->isVisible()
                  && canvas->getLocalBounds().contains (settingsPopover->getBounds()), "Diagnostics does not fit");
         diagnostics->onClick();
@@ -811,7 +932,7 @@ int main (int argc, char** argv)
                  && ! saveRam->getToggleState() && ! saveRam->getMouseClickGrabsKeyboardFocus()
                  && saveRam->getY() > threads->getBottom() && saveRam->getBottom() < zoom->getY()
                  && (! gpuEnable->isVisible() || ! gpuEnable->getBounds().intersects (saveRam->getBounds())),
-                 "Missing or overlapping Save RAM checkbox");
+                 "Missing or overlapping RAM-saving mode button");
         saveRam->setToggleState (true, juce::sendNotificationSync);
         require (p.saveRam(), "Save RAM did not reach the processor");
         if (dereverb::hasOpenVinoCpu)

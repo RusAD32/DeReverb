@@ -184,7 +184,7 @@ stays the same.
 Turn off GPU acceleration to edit the count. The CPU path uses it during
 GPU startup and fallback. GPU inference keeps its own thread settings.
 
-**Save RAM** lets participating instances in the same process share a CPU
+**RAM-saving mode** lets participating instances in the same process share a CPU
 model when the model, runtime and CPU thread count match. It starts off.
 Stop playback before toggling it manually because this rebuilds the neural
 engine. Sharing can help large projects but may reduce playback headroom.
@@ -208,15 +208,27 @@ With GPU enabled, CPU runtime controls the path used during loading and on
 device failure. See the [GPU guide](../gpu-acceleration.md) for provider
 selection and hardware requirements.
 
+**Apply to all** copies CPU runtime, CPU thread count, both per-runtime
+RAM-saving preferences, GPU acceleration and UI scale to the other loaded
+DeReverb instances in the same REAPER project and process. Stop playback
+first. Changing CPU settings can reload several models. Closed editors
+receive updates too. Other project tabs and separate plug-in processes
+are outside this group. If the host cannot identify the project, the
+button is unavailable.
+
+Each track keeps its own model, room profile, room filter, Auto Learn, view,
+levels and Diagnostics settings, including Async and Safe modes. Applying
+settings leaves the defaults for new instances unchanged.
+
 **Save settings** remembers the Simple or Advanced view, preferred scale
 (100% to 200% in 25% steps), selected model, Auto Learn on/off, both room filter choices,
-CPU runtime, CPU threads, both Save RAM choices, Async, Safe and GPU for new instances on this computer. The
+CPU runtime, CPU threads, both RAM-saving preferences, Async, Safe and GPU for new instances on this computer. The
 confirmation appears on the button. A new track starts with an empty room
 memory even if the source instance has a learned or frozen room. Fast remembers its filter
 separately. Quality A, Quality B and Maximum share the other filter choice.
 Existing instances keep their own settings. Levels, routing, monitoring and
 logging stay separate. Reopening a project restores its saved model, filter,
-CPU runtime, thread count, both Save RAM choices and scheduling. Projects saved before Save RAM keep sharing off. Older projects open with one
+CPU runtime, thread count, both RAM-saving preferences and scheduling. Projects saved before the introduction of RAM-saving mode keep sharing off. Older projects open with one
 thread. A count above the local core count is limited to the local maximum.
 Projects made before the
 selector use the platform's original CPU runtime. GPU opt-in is local to this
@@ -228,7 +240,7 @@ on Windows and `~/Library/DeReverb/settings.json` on macOS. To restore the
 original defaults, select Light on Fast and Full on Quality A with Auto Learn on.
 Choose Simple at 100%, select the platform's
 default CPU runtime and one CPU thread. Turn off Safe while Async is enabled,
-then turn off Async and GPU. Clear **Save RAM** for each available CPU runtime,
+then turn off Async and GPU. Clear **RAM-saving mode** for each available CPU runtime,
 return to the default runtime and save again.
 If a saved setting prevents a host from starting, launch that host with
 `DEREVERB_IGNORE_SETTINGS=1` to skip loading local defaults for that session.

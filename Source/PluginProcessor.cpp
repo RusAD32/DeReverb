@@ -56,8 +56,41 @@ void DeReverbProcessor::commitCpuSettings()
     updateHostDisplay (juce::AudioProcessorListener::ChangeDetails().withNonParameterStateChanged (true));
 }
 
+dereverb::ProjectSettings::Values DeReverbProcessor::panelSettings() const
+{
+    return { cpuRuntime(), cpuThreads(), editorScale, saveRamOpenVino.load(),
+             saveRamOnnx.load(), isGpuRequested() };
+}
+
+int DeReverbProcessor::applyToProject()
+{
+    return projectSettings.send (panelSettings());
+}
+
+void DeReverbProcessor::receiveSettings (const dereverb::ProjectSettings::Values& values)
+{
+    const auto current = panelSettings();
+    if (values == current) return;
+    editorScale = values.scale;
+    if (! values.gpu && current.gpu) setGpuEnabled (false);
+
+    // Batch CPU changes into one reconfiguration. Enable GPU afterwards so
+    // we never start loading a model into an engine about to be replaced.
+    if (current.runtime != values.runtime || current.threads != values.threads
+        || current.shareOpenVino != values.shareOpenVino || current.shareOnnx != values.shareOnnx)
+    {
+        if (requestedRuntime.exchange (values.runtime) != values.runtime) runtimeFallback = false;
+        requestedThreads = values.threads;
+        saveRamOpenVino = values.shareOpenVino;
+        saveRamOnnx = values.shareOnnx;
+        commitCpuSettings();
+    }
+    if (values.gpu && ! current.gpu && hasGpuAcceleration()) setGpuEnabled (true);
+}
+
 void DeReverbProcessor::timerCallback()
 {
+    if (const auto values = projectSettings.take()) receiveSettings (*values);
     if (ready.load()) applyProcessingOptions();
     // Let hosts that cache plug-in state know when there is a room to save.
     // Never call the host from audio or dirty the project on every refresh.
