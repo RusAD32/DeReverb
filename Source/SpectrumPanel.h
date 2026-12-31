@@ -13,6 +13,7 @@ public:
     explicit SpectrumPanel (DeReverbProcessor&);
     ~SpectrumPanel() override;
     void updateSpectrum();
+    void visibilityChanged() override;
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseMove (const juce::MouseEvent&) override;

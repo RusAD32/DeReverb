@@ -108,7 +108,7 @@ void testRoomLearning (bool gpu = false, int slot = 0, int quality = 2)
     DeReverbProcessor processor (defaults.getFile());
     require ((slot >= 0 && slot < 4) && quality >= 0 && quality <= 2, "Invalid room test");
     constexpr int hop = 512, cut = 437 * hop;
-    const int latency = (slot == 2 ? 4096 : slot == 3 ? 84992 : 8192);
+    const int latency = (slot == 2 ? 4096 : slot == 3 ? 51200 : 8192);
     // With Fast, exercise two estimation refreshes on a real speech fixture.
     // The usual steady tones can leave its agreement gate closed throughout.
     const int length = (slot == 2 ? 720 : 549) * hop + latency;
@@ -913,6 +913,7 @@ void testRoomProfileFormat()
     DeReverbProcessor host;
     auto state = host.parameters.copyState();
     const auto encoded = juce::Base64::toBase64 (bank.data(), bank.size() * sizeof (float));
+    state.setProperty ("modelSetVersion", 7, nullptr);
     state.setProperty ("roomProfilesV3", encoded, nullptr);
     juce::MemoryBlock blob;
     juce::AudioProcessor::copyXmlToBinary (*state.createXml(), blob);
@@ -920,6 +921,20 @@ void testRoomProfileFormat()
     host.getStateInformation (blob);
     const auto xml = juce::AudioProcessor::getXmlFromBinary (blob.getData(), int (blob.getSize()));
     require (xml && xml->getStringAttribute ("roomProfilesV3") == encoded, "Full project bank lost during save");
+    // Same dimensions, different frequency basis. A frozen legacy profile
+    // must not silently seed the new GRUs or prevent a fresh room estimate.
+    state.setProperty ("modelSetVersion", 6, nullptr);
+    state.setProperty ("roomFrozen", true, nullptr);
+    state.getChildWithProperty ("id", "mode").setProperty ("value", 2, nullptr);
+    juce::AudioProcessor::copyXmlToBinary (*state.createXml(), blob);
+    host.setStateInformation (blob.getData(), int (blob.getSize()));
+    host.getStateInformation (blob);
+    const auto migrated = juce::AudioProcessor::getXmlFromBinary (blob.getData(), int (blob.getSize()));
+    require (migrated && migrated->getIntAttribute ("modelSetVersion") == 7
+             && ! migrated->hasAttribute ("roomProfilesV3") && ! migrated->hasAttribute ("roomFrozen")
+             && ! host.hasRoomProfile() && ! host.isRoomFrozen()
+             && host.parameters.getRawParameterValue ("mode")->load() == 2.f,
+             "Old room state was reused or the selected model changed");
     require (! monitor.restore (bank.data(), (bank.size() - 1) * sizeof (float)), "Truncated bank accepted");
     bank[4 + 2 * perChannel] = 0.f;
     require (! monitor.restore (bank.data(), bank.size() * sizeof (float)), "Duplicate profile accepted");
@@ -939,7 +954,7 @@ void testFourModelLatency()
     for (const int index : { 0, 1, 2, 3 })
     {
         selectModel(processor, index);
-        const int base = (index == 2 ? 4096 : index == 3 ? 84992 : 8192);
+        const int base = (index == 2 ? 4096 : index == 3 ? 51200 : 8192);
         for (const int reserve : { 0, 1536, 11776 })
         {
             processor.parameters.getParameter ("syncMode")->setValueNotifyingHost (reserve == 0 ? 1.f : 0.f);
@@ -985,6 +1000,55 @@ void testFourModelLatency()
 
 #if DEREVERB_FASTENHANCER_PROTOTYPE
 
+void testSharedTransport()
+{
+    if (! dereverb::hasOpenVinoCpu || std::thread::hardware_concurrency() < 2) return;
+    TestPlayHead head;
+    const auto prepare = [] {
+        auto p = std::make_unique<DeReverbProcessor>();
+        p->setSaveRam (true);
+        p->prepareToPlay (48000, 512);
+        require (p->isReady() && p->cpuRuntime() == dereverb::CpuRuntime::openVino, "Shared CPU failed to prepare");
+        return p;
+    };
+    auto first = prepare();
+    first->setPlayHead (&head);
+    const auto latency = first->getLatencySamples();
+    auto second = prepare();
+    const auto check = [&] (int n) {
+        return first->statusText().contains ("Shared / " + juce::String (n) + " stream");
+    };
+    juce::AudioBuffer<float> audio (2, 512);
+    juce::MidiBuffer midi;
+    const auto render = [&] (float sample) {
+        audio.clear();
+        audio.setSample (0, 0, sample);
+        first->processBlock (audio, midi);
+        if (head.playing) head.cursor += 512;
+    };
+    // Drain the neural tail so that only the playhead blocks resizing.
+    for (int i = 0; i < 275; ++i) render (0.f);
+    for (int i = 0; i < 15; ++i) {
+        render (0.f);
+        juce::Thread::sleep (100);
+        require (check (1), "Resized while transport was playing silence");
+    }
+    head.playing = false;
+    for (int i = 0; i < 15; ++i) {
+        render (0.1f);
+        juce::Thread::sleep (100);
+        require (check (1), "Resized while monitoring live input");
+    }
+    for (int i = 0; i < 275; ++i) render (0.f);
+    for (int i = 0; i < 100 && ! check (2); ++i) juce::Thread::sleep (50);
+    require (check (2) && second->statusText().contains ("Shared / 2 streams"), "No resize after playback stopped");
+    second.reset();
+    for (int i = 0; i < 100 && ! check (1); ++i) juce::Thread::sleep (50);
+    require (check (1) && first->getLatencySamples() == latency, "Resize after unloading failed or changed latency");
+    first->setPlayHead (nullptr);
+    std::cout << "PASS: shared OpenVINO transport, live input, idle resize and teardown" << std::endl;
+}
+
 void testProcessingSettings (bool withGpu = false)
 {
     using dereverb::CpuRuntime;
@@ -1007,6 +1071,7 @@ void testProcessingSettings (bool withGpu = false)
     first->getStateInformation (original);
     const int limit = DeReverbProcessor::maxCpuThreads();
     const int threads = juce::jmin (3, limit);
+    require (! first->saveRam(), "Sharing must be opt-in");
     require (limit >= 1 && first->cpuThreads() == 1, "CPU threads must default to one");
     first->setCpuThreads (limit + 1);
     require (first->cpuThreads() == limit, "CPU threads exceeded physical core count");
@@ -1026,6 +1091,18 @@ void testProcessingSettings (bool withGpu = false)
              "Changing CPU threads failed or changed latency or parameters");
     first->setCpuRuntime (CpuRuntime::onnxRuntime);
     require (first->statusText().contains (threadText), "Runtime switch lost CPU thread count");
+    first->setSaveRam (true);
+    require (first->saveRam() && first->statusText().contains ("Shared"), "ONNX sharing not prepared");
+    if (dereverb::hasOpenVinoCpu)
+    {
+        first->setCpuRuntime (CpuRuntime::openVino);
+        require (! first->saveRam() && ! first->statusText().contains ("Shared"), "Save RAM leaked between runtimes");
+        first->setSaveRam (true);
+        require (first->statusText().contains ("Shared / 1 stream"), "OpenVINO sharing not prepared");
+        first->setSaveRam (false);
+        first->setCpuRuntime (CpuRuntime::onnxRuntime);
+        require (first->saveRam(), "ONNX preference lost on runtime switch");
+    }
     require (first->isReady() && first->statusText().contains ("ONNX Runtime")
              && ! first->didRuntimeFallback() && ! first->isSuspended()
              && first->getLatencySamples() == latency && first->getParameters().size() == parameters,
@@ -1056,7 +1133,7 @@ void testProcessingSettings (bool withGpu = false)
              && int (json["cpuThreads"]) == threads && json["cpuRuntime"].toString() == "onnxruntime" && bool (json["gpu"]) == withGpu,
              "Unexpected content in local defaults");
     const auto next = std::make_unique<DeReverbProcessor> (file);
-    require (next->cpuThreads() == threads && next->cpuRuntime() == CpuRuntime::onnxRuntime && ! enabled (*next, "syncMode")
+    require (next->saveRam() && next->cpuThreads() == threads && next->cpuRuntime() == CpuRuntime::onnxRuntime && ! enabled (*next, "syncMode")
              && enabled (*next, "safeMode") && next->isGpuRequested() == withGpu,
              "A new instance did not pick up processing defaults");
     require (next->parameters.getParameter ("mode")->getValue() > .99f && ! enabled (*next, "chainDelta")
@@ -1094,7 +1171,7 @@ void testProcessingSettings (bool withGpu = false)
     require (enabled (*recalled, "syncMode") && ! enabled (*recalled, "safeMode") && ! recalled->isGpuRequested(),
              "Overwriting local defaults did not take effect");
     recalled->setStateInformation (overrideState.getData(), int (overrideState.getSize()));
-    require (recalled->cpuThreads() == threads && recalled->cpuRuntime() == CpuRuntime::onnxRuntime && ! enabled (*recalled, "syncMode")
+    require (recalled->saveRam() && recalled->cpuThreads() == threads && recalled->cpuRuntime() == CpuRuntime::onnxRuntime && ! enabled (*recalled, "syncMode")
              && enabled (*recalled, "safeMode") && ! recalled->isGpuRequested(),
              "Saved project lost its runtime or enabled GPU on another system");
     auto legacy = juce::AudioProcessor::getXmlFromBinary (original.getData(), int (original.getSize()));
@@ -1107,7 +1184,7 @@ void testProcessingSettings (bool withGpu = false)
     legacy->removeAttribute ("cpuRuntime");
     juce::AudioProcessor::copyXmlToBinary (*legacy, original);
     recalled->setStateInformation (original.getData(), int (original.getSize()));
-    require (recalled->cpuThreads() == 1 && recalled->cpuRuntime() == dereverb::defaultCpuRuntime && enabled (*recalled, "syncMode"),
+    require (! recalled->saveRam() && recalled->cpuThreads() == 1 && recalled->cpuRuntime() == dereverb::defaultCpuRuntime && enabled (*recalled, "syncMode"),
              "Legacy project retained a previous instance's runtime");
 #if DEREVERB_LOCAL_MODEL_SET
     // Parameter order, the editor list and the model factory all differ.
@@ -1128,7 +1205,7 @@ void testProcessingSettings (bool withGpu = false)
                          && int (data["editorScale"]) == recalled->editorScale
                          && bool (data["advanced"]) == recalled->isAdvancedView()
                          && int (data["cpuThreads"]) == recalled->cpuThreads()
-                         && data.getDynamicObject()->getProperties().size() == 12,
+                         && data.getDynamicObject()->getProperties().size() == 14,
                          "Local preferences used the wrong model letter or included extra parameters");
                 const auto fresh = std::make_unique<DeReverbProcessor> (file);
                 require (juce::roundToInt (fresh->parameters.getRawParameterValue ("mode")->load())
@@ -1137,6 +1214,25 @@ void testProcessingSettings (bool withGpu = false)
                          && juce::roundToInt (fresh->parameters.getRawParameterValue ("fastRoomQuality")->load()) == fast
                          && enabled (*fresh, "autoLearn") == learn, "Model or room filter default did not round-trip");
             }
+    if (dereverb::hasOpenVinoCpu)
+    {
+        auto check = std::make_unique<DeReverbProcessor> (file);
+        check->setCpuRuntime (CpuRuntime::openVino);
+        check->setSaveRam (true);
+        check->setCpuRuntime (CpuRuntime::onnxRuntime);
+        check->setSaveRam (false);
+        require (check->saveSettings().wasOk(), "Failed to write per-runtime settings");
+        auto fresh = std::make_unique<DeReverbProcessor> (file);
+        require (! fresh->saveRam(), "Wrong ONNX sharing default");
+        fresh->setCpuRuntime (CpuRuntime::openVino);
+        require (fresh->saveRam(), "Lost OpenVINO sharing default");
+        juce::MemoryBlock project;
+        fresh->getStateInformation (project);
+        fresh->setSaveRam (false);
+        fresh->setStateInformation (project.getData(), int (project.getSize()));
+        require (fresh->saveRam(), "Lost OpenVINO sharing in saved state");
+        require (recalled->saveSettings().wasOk(), "Failed to restore defaults");
+    }
     auto legacyPreferences = juce::JSON::parse (file);
     legacyPreferences.getDynamicObject()->removeProperty ("fastRoomFilter");
     require (file.replaceWithText (juce::JSON::toString (legacyPreferences)), "Cannot stage older preferences");
@@ -1148,7 +1244,7 @@ void testProcessingSettings (bool withGpu = false)
     require (file.replaceWithText (R"({"version":1,"gpu":false,"async":false,"safe":false,"cpuRuntime":"onnxruntime"})"),
              "Cannot stage legacy settings");
     const auto oldDefaults = std::make_unique<DeReverbProcessor> (file);
-    require (oldDefaults->cpuThreads() == 1 && oldDefaults->cpuRuntime() == CpuRuntime::onnxRuntime,
+    require (! oldDefaults->saveRam() && oldDefaults->cpuThreads() == 1 && oldDefaults->cpuRuntime() == CpuRuntime::onnxRuntime,
              "Legacy settings should default to one thread without losing the CPU runtime");
     // A non-directory parent guarantees a write failure even for privileged test users.
     const auto unwritable = std::make_unique<DeReverbProcessor> (file.getChildFile ("settings.json"));
@@ -1561,9 +1657,6 @@ void testStemControls()
                 std::copy_n (audio.getReadPointer (0), n, result.data() + pos);
             }
             const auto peaks = p.levelMeters.readAndReset();
-            float outputPeak = 0;
-            for (float sample : result) outputPeak = std::max (outputPeak, std::abs (sample));
-            require (std::abs (peaks.output - outputPeak) < 1e-6f, "Output peak differs from the final audio");
             require (peaks.input > 0.09f && peaks.clean > 1e-6f, "Processor did not publish live input and clean meters");
             if (! bypass)
             {
@@ -1830,7 +1923,7 @@ int main (int argc, char** argv)
         if (argc > 1 && juce::String (argv[1]) == "--transport-rate-only") { testVariablePlaybackRate(); return 0; }
         if (argc > 1 && juce::String (argv[1]) == "--render-input")
         {
-            require (argc >= 5, "Usage: --render-input input output model-index [block=257] [realtime=0] [zero-floor=0] [silence=0|1|2] [simulate-host-suspend=0] [toggle-reverb=0] [filter=0:off|1:standard|2:light|3:full] [scheduling=0:sync|1:async|2:safe]");
+            require (argc >= 5, "Usage: --render-input input output model-index [block=257] [realtime=0] [zero-floor=0] [silence=0|1|2] [simulate-host-suspend=0] [toggle-reverb=0] [filter=0:off|1:standard|2:light|3:full] [scheduling=0:sync|1:async|2:safe] [runtime=onnx|openvino]");
             const int selection = std::stoi (argv[4]);
             const int block = argc > 5 ? std::stoi (argv[5]) : 257;
             const bool realtime = argc > 6 && std::stoi (argv[6]) != 0;
@@ -1852,6 +1945,12 @@ int main (int argc, char** argv)
             require (p.setBusesLayout (layout), "Cannot set render layout");
             selectModel(p, selection);
 #if DEREVERB_LOCAL_MODEL_SET
+            if (argc > 13)
+            {
+                const juce::String runtime (argv[13]);
+                require (runtime == "onnx" || runtime == "openvino", "Unknown CPU runtime");
+                p.setCpuRuntime (runtime == "onnx" ? dereverb::CpuRuntime::onnxRuntime : dereverb::CpuRuntime::openVino);
+            }
             if (argc > 11)
             {
                 const auto filter = std::stoi (argv[11]);
@@ -1974,6 +2073,7 @@ int main (int argc, char** argv)
         testRoomLearning();
 #endif
         testProcessingSettings();
+        testSharedTransport();
         testSafeModeConfiguration();
         testMeterBridge();
         testVariablePlaybackRate();

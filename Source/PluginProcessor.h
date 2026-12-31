@@ -7,6 +7,7 @@
 #include "RealtimeDebugLog.h"
 #include "ProcessingWarning.h"
 #include "GpuInference.h"
+#include "MCRNetBackend.h"
 #include "AdvancedChain.h"
 #include "RoomChangeParameter.h"
 #include "ModelOrder.h"
@@ -54,6 +55,7 @@ public:
         dereverb::GpuController::Route route;
         int samples;
         double rate;
+        juce::String failure;
         bool operator== (const ProcessingInfo&) const = default;
     };
     std::optional<ProcessingInfo> processingInfo() const;
@@ -70,6 +72,8 @@ public:
     void applyProcessingOptions(); // Message thread only; suspend while changing latency.
     dereverb::CpuRuntime cpuRuntime() const noexcept { return requestedRuntime.load(); }
     void setCpuRuntime (dereverb::CpuRuntime); // Message thread only.
+    bool saveRam() const noexcept { return sharingPreference (cpuRuntime()); }
+    void setSaveRam (bool); // Message thread only.
     static int maxCpuThreads() noexcept;
     int cpuThreads() const noexcept { return requestedThreads.load(); }
     void setCpuThreads (int); // Message thread only.
@@ -110,6 +114,12 @@ private:
     std::atomic<dereverb::CpuRuntime> requestedRuntime { dereverb::defaultCpuRuntime };
     std::atomic<dereverb::CpuRuntime> preparedRuntime { dereverb::defaultCpuRuntime };
     std::atomic<int> requestedThreads { 1 }, preparedThreads { 1 };
+    bool sharingPreference (dereverb::CpuRuntime r) const noexcept
+    {
+        return (r == dereverb::CpuRuntime::openVino ? saveRamOpenVino : saveRamOnnx).load();
+    }
+    std::atomic<bool> saveRamOpenVino { false }, saveRamOnnx { false }, preparedSharing { false };
+    std::shared_ptr<dereverb::CpuSharing> cpuSharing;
     std::atomic<bool> runtimeFallback { false };
     std::shared_ptr<dereverb::GpuController> gpu;
     dereverb::RoomMonitor roomMonitor;

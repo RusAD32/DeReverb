@@ -1,6 +1,9 @@
 #include "PluginProcessor.h"
 #include "HistoryPanel.h"
 #include "SpectrumPanel.h"
+#if JUCE_WINDOWS
+#include "WindowsHost.h"
+#endif
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -8,6 +11,53 @@
 namespace
 {
 void require (bool ok, const char* reason) { if (! ok) throw std::runtime_error (reason); }
+
+// Visual QA with a real desktop peer and normal partial repainting. Feed a
+// short fixture through the processor twice, then let both plots drain.
+// No audio device or DAW is needed. No sound is sent to the speakers.
+void playGraphs (const juce::File& wav)
+{
+    juce::WavAudioFormat format;
+    auto stream = wav.createInputStream();
+    require (stream != nullptr, "Cannot open graph fixture");
+    std::unique_ptr<juce::AudioFormatReader> reader (format.createReaderFor (stream.release(), true));
+    require (reader && reader->lengthInSamples > 0 && reader->sampleRate == 48000, "Expected a 48 kHz WAV file");
+    const auto length = int (std::min<juce::int64> (reader->lengthInSamples, 48000 * 10));
+    juce::AudioBuffer<float> clip (2, length);
+    require (reader->read (&clip, 0, length, 0, true, true), "Cannot read graph fixture");
+    if (reader->numChannels == 1) clip.copyFrom (1, 0, clip, 0, 0, length);
+    const juce::TemporaryFile defaults (".json");
+    DeReverbProcessor processor (defaults.getFile());
+    processor.setAdvancedView (true);
+    processor.setRateAndBufferSizeDetails (48000, 480);
+    processor.prepareToPlay (48000, 480);
+    require (processor.isReady(), "Could not prepare graph playback");
+    std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
+    editor->setTopLeftPosition (40, 40);
+    editor->addToDesktop (0);
+    editor->setVisible (true);
+    editor->toFront (true);
+    juce::AudioBuffer<float> block (2, 480);
+    juce::MidiBuffer midi;
+    int offset = 0;
+    auto* loop = juce::MessageManager::getInstance();
+    juce::TimedCallback feed ([&]
+    {
+        block.clear();
+        if (offset < length * 2)
+            for (int c = 0; c < 2; ++c)
+                block.copyFrom (c, 0, clip, c, offset % length, std::min (480, length - offset % length));
+        processor.processBlock (block, midi);
+        offset += 480;
+        if (offset >= length * 2 + 5 * 48000) loop->stopDispatchLoop();
+    });
+    feed.startTimer (10);
+    std::cout << "Graph playback started" << std::endl;
+    loop->runDispatchLoop();
+    feed.stopTimer();
+    editor.reset();
+    processor.releaseResources();
+}
 // Compare only the graph area in the same process, without depending on
 // machine fonts, DPI or a golden screenshot.
 int changedPixels (const juce::Image& a, const juce::Image& b)
@@ -48,6 +98,9 @@ void checkHistory (HistoryPanel& panel, dereverb::HistoryFeed& feed, juce::Butto
 
 void checkHistoryScroll()
 {
+    namespace palette = dereverb::signalColours;
+    require (palette::processed.isOpaque() && palette::processed.getGreen() > palette::original.getGreen()
+             && palette::grid.getGreen() == 255, "Processed signal or grid initialised with the wrong colour");
     HistoryPanel panel;
     dereverb::HistoryFeed feed;
     feed.setEnabled (true);
@@ -89,7 +142,16 @@ void checkHistoryScroll()
 
 void checkSpectrum (SpectrumPanel& panel, dereverb::SpectrumFeed& feed)
 {
-    const auto capture = [&] { return panel.createComponentSnapshot (panel.getLocalBounds()); };
+    const auto capture = [&]
+    {
+#if JUCE_WINDOWS
+        // Match the native peer selected by DeReverbEditor. Wine's Direct2D
+        // backend can extend a narrow peak all the way to the plot ceiling.
+        if (dereverb::isRunningUnderWine())
+            return panel.createComponentSnapshot (panel.getLocalBounds(), true, 1.f, juce::SoftwareImageType());
+#endif
+        return panel.createComponentSnapshot (panel.getLocalBounds());
+    };
     const auto empty = capture();
     const auto submit = [&] (double rate)
     {
@@ -113,6 +175,42 @@ void checkSpectrum (SpectrumPanel& panel, dereverb::SpectrumFeed& feed)
     const auto settled = capture();
     for (int i = 0; i < 32; ++i) submit (96000);
     require (changedPixels (settled, capture()) > 100, "Spectrum ignored the host sample rate change");
+
+    // FFT bin 1031 falls below the centre of display bin 206 and used
+    // to disappear between neighbouring log buckets. It must peak close
+    // to 12.08 kHz and -12 dBFS, away from controls and crossovers.
+    constexpr int n = dereverb::SpectrumFeed::fftSize;
+    for (int pass = 0; pass < 10; ++pass)
+    {
+        require (feed.beginBlock (48000, 1, false), "Spectrum stopped accepting frames");
+        for (int i = 0; i < n; ++i)
+        {
+            feed.write (0, 0, float (0.25 * std::sin (juce::MathConstants<double>::twoPi * 1031 * i / n)));
+            feed.finishSample();
+        }
+        panel.updateSpectrum();
+    }
+    const auto tone = capture();
+    const auto x = 43 + juce::roundToInt ((tone.getWidth() - 93) * std::log (12082.0 / 30) / std::log (20000.0 / 30));
+    const auto y = 64 + juce::roundToInt ((tone.getHeight() - 160) * 18.04 / 78);
+    int peak = tone.getHeight();
+    for (int row = y - 25; row < y + 25; ++row)
+        for (int col = x - 3; col <= x + 3; ++col)
+            if (tone.getPixelAt (col, row).getGreen() > 140) peak = std::min (peak, row);
+    if (std::abs (peak - y) > 5)
+    {
+        std::cerr << "Expected 12 kHz tone at " << x << "," << y << ", found y=" << peak
+                  << ", plot " << tone.getWidth() << "x" << tone.getHeight() << std::endl;
+        throw std::runtime_error ("12 kHz processed peak missing or at the wrong level");
+    }
+
+    // Closing a panel mid-block must also discard an in-flight publication.
+    require (feed.beginBlock (48000, 1, false), "Missing final frame");
+    feed.setEnabled (false);
+    feed.setEnabled (true);
+    for (int i = 0; i < n; ++i) feed.finishSample();
+    dereverb::SpectrumFeed::Frame pending;
+    require (! feed.take (pending), "Reopening Bands showed a frame from the previous view");
 }
 
 void set (DeReverbProcessor& p, const char* id, float value)
@@ -128,7 +226,7 @@ void restore (DeReverbProcessor& processor, const juce::ValueTree& state)
     processor.setStateInformation (data.getData(), static_cast<int> (data.getSize()));
 }
 #if DEREVERB_LOCAL_MODEL_SET
-// A legacy B/Standard room lets the editor exercise project recall without
+// A synthetic B/Standard room lets the editor exercise project recall without
 // making UI tests depend on an audio device or several seconds of playback.
 void loadRoom (DeReverbProcessor& p)
 {
@@ -136,9 +234,10 @@ void loadRoom (DeReverbProcessor& p)
     set (p, "roomQuality", 0);
     auto state = p.parameters.copyState();
     state.setProperty ("advancedView", true, nullptr);
-    state.setProperty ("modelSetVersion", 5, nullptr);
-    const std::vector<float> legacy (2 * 96 * 128 + 4096 + 16384 + 1 + 2 * (512 - 18));
-    state.setProperty ("wideRoomV1", juce::Base64::toBase64 (legacy.data(), legacy.size() * sizeof (float)), nullptr);
+    state.setProperty ("modelSetVersion", 7, nullptr);
+    std::vector<float> profile { 2.f, 0.f, 1.f };
+    profile.resize (3 + 2 * 96 * 128 + 4096 + 16384 + 1 + 2 * (512 - 18));
+    state.setProperty ("roomProfileV2", juce::Base64::toBase64 (profile.data(), profile.size() * sizeof (float)), nullptr);
     restore (p, state);
 }
 #endif
@@ -149,6 +248,11 @@ int main (int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI gui;
     try
     {
+        if (argc == 3 && juce::String (argv[1]) == "--play-graphs")
+        {
+            playGraphs (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String (argv[2])));
+            return 0;
+        }
         const juce::TemporaryFile defaults (".json");
         DeReverbProcessor p (defaults.getFile());
         require (! p.levelMeters.isActive(), "Meter capture should default off without an editor");
@@ -156,11 +260,11 @@ int main (int argc, char** argv)
         require (p.levelMeters.isActive(), "Editor did not activate metering");
         require (editor->getWidth() == 640 && editor->getHeight() == 492, "Expected vertically compact editor");
         juce::Slider *clean = nullptr, *reverb = nullptr;
-        juce::ToggleButton *cleanMute = nullptr, *reverbMute = nullptr;
+        juce::ToggleButton *saveRam = nullptr, *cleanMute = nullptr, *reverbMute = nullptr;
         juce::ComboBox *model = nullptr, *runtime = nullptr, *threads = nullptr;
         juce::TextButton *save = nullptr, *delta = nullptr, *bypass = nullptr, *swap = nullptr;
         juce::ComboBox *zoom = nullptr, *preset = nullptr;
-        juce::Component* outputMeter = nullptr;
+        juce::Label* signalPath = nullptr;
         juce::Label *warningText = nullptr, *warningLamp = nullptr;
 #if DEREVERB_LOCAL_MODEL_SET
         juce::Label *cost = nullptr, *latency = nullptr;
@@ -208,7 +312,8 @@ int main (int argc, char** argv)
             if (component->getName() == "Compare quality models") swap = dynamic_cast<juce::TextButton*> (component);
             if (component->getName() == "Interface scale") zoom = dynamic_cast<juce::ComboBox*> (component);
             if (component->getName() == "Spectral preset") preset = dynamic_cast<juce::ComboBox*> (component);
-            if (component->getName() == "Output level meter") outputMeter = component;
+            require (component->getName() != "Output level meter", "Unexpected final output meter");
+            if (component->getName() == "Signal path") signalPath = dynamic_cast<juce::Label*> (component);
             if (component->getName() == "Processing overload warning") warningText = dynamic_cast<juce::Label*> (component);
             if (component->getName() == "Processing overload indicator") warningLamp = dynamic_cast<juce::Label*> (component);
 #if DEREVERB_LOCAL_MODEL_SET
@@ -241,6 +346,7 @@ int main (int argc, char** argv)
             }
             if (auto* button = dynamic_cast<juce::ToggleButton*> (component))
             {
+                if (button->getName() == "Save RAM") { saveRam = button; continue; }
                 ++buttons;
                 if (button->getName() == "Mute Clean Voice") cleanMute = button;
                 if (button->getName() == "Mute Extracted Reverb") reverbMute = button;
@@ -255,15 +361,16 @@ int main (int argc, char** argv)
         }
         require (dials == 2 && buttons == 2 && combos == 1 && clean && reverb && cleanMute && reverbMute && model,
                  "Editor must contain just two level dials, two Mute buttons and one selector");
-        require (outputMeter && outputMeter->isVisible() && delta && bypass && zoom && preset && delta->isVisible()
-                 && bypass->isVisible(), "Monitoring, scale, presets or output meter missing");
+        require (signalPath && signalPath->getText().isEmpty(), "Routine Neural routing should be silent in Simple mode");
+        require (delta && bypass && zoom && preset && delta->isVisible()
+                 && bypass->isVisible(), "Monitoring, scale or presets missing");
 #if DEREVERB_LOCAL_MODEL_SET
         require (cost && latency && cost->getBottom() == latency->getY() && cost->getX() == latency->getX()
                  && latency->getText().isEmpty(), "Model info is misaligned or showed a delay before preparation");
 #endif
         require (undo && redo && ! undo->isEnabled() && ! redo->isEnabled()
                  && undo->isVisible() && redo->isVisible() && undo->getRight() <= redo->getX()
-                 && redo->getRight() < outputMeter->getX(), "Incorrect initial edit controls");
+                 && redo->getRight() < delta->getX(), "Incorrect initial edit controls");
         const auto editButton = [&] (juce::TextButton* button, const juce::String& name)
         {
             for (int i = 0; i < 50 && (! button->isEnabled() || ! button->getTooltip().contains (name)); ++i)
@@ -363,8 +470,8 @@ int main (int argc, char** argv)
         for (auto* target : { delta, bypass, settings })
         {
             const auto before = target->getBounds();
-            require (! hasCaption (*target) && ! before.intersects (outputMeter->getBounds()),
-                     "Resting header shows a caption or overlaps the output meter");
+            require (! hasCaption (*target) && ! before.intersects (redo->getBounds()),
+                     "Resting header shows a caption or overlaps Redo");
             target->setState (juce::Button::buttonOver);
             for (auto* button : { delta, bypass, settings })
                 require (hasCaption (*button) == (target == button), "Hover caption affected the wrong button");
@@ -385,7 +492,7 @@ int main (int argc, char** argv)
             require (visible, "Header icon was invisible on its button");
         }
         const auto settingsPosition = settings->getBounds();
-        const auto outputPosition = outputMeter->getBounds();
+        const auto deltaPosition = delta->getBounds();
         settings->setToggleState (true, juce::sendNotificationSync);
         require (settingsPopover->isVisible() && canvas->getLocalBounds().contains (settingsPopover->getBounds()),
                  "Simple mode settings did not fit");
@@ -408,7 +515,7 @@ int main (int argc, char** argv)
         }
         settings->setToggleState (false, juce::sendNotificationSync);
 #if DEREVERB_LOCAL_MODEL_SET
-        require (swap && swap->isVisible(), "Missing Quality comparison");
+        require (swap && swap->isVisible() && ! swap->getMouseClickGrabsKeyboardFocus(), "Missing or focus-stealing Quality comparison");
         swap->onClick();
         require (get (p, "mode") == 2 && swap->getButtonText() == "Try A", "Quality B mapping changed");
         swap->onClick();
@@ -420,7 +527,7 @@ int main (int argc, char** argv)
         advancedSettings->setToggleState (true, juce::sendNotificationSync);
         require (bands->getToggleState() && editor->getWidth() == 1144, "Advanced did not open with Bands visible");
         require (clean->getBounds() == cleanPosition && reverb->getBounds() == reverbPosition
-                 && model->getBounds() == modelPosition && outputMeter->getBounds() == outputPosition
+                 && model->getBounds() == modelPosition && delta->getBounds() == deltaPosition
                  && settings->getBounds() == settingsPosition,
                  "Opening Advanced shifted the main controls");
         require (neuralTab && spectralTab && neuralTab->getBottom() < cleanPosition.getY()
@@ -433,6 +540,7 @@ int main (int argc, char** argv)
         require (nLive->isVisible() && nLive->isEnabled() && ! sLive->isVisible() && ! sLive->isEnabled(),
                  "Bypass must be available only on powered stages");
         nLive->setToggleState (true, juce::sendNotificationSync);
+        require (signalPath->getText() == "Neural bypassed", "Stage bypass missing from Simple routing summary");
         editButton (undo, "Neural bypass");
         require (get (p, "neuralLiveBypass") == 0 && get (p, "neuralBypass") == 0, "Undo bypass changed power");
         editButton (redo, "Neural bypass");
@@ -451,7 +559,9 @@ int main (int argc, char** argv)
         require (spectralTab->getButtonText() == "Spectral (bypassed)", "Hidden Spectral bypass is unclear");
         nLive->setToggleState (false, juce::sendNotificationSync);
         sLive->setToggleState (false, juce::sendNotificationSync);
+        require (signalPath->getText().contains ("Spectral"), "Simple routing summary lost the active Spectral stage");
         sPower->setToggleState (true, juce::sendNotificationSync);
+        require (signalPath->getText().isEmpty(), "Routine Neural route left a stale status");
         require (settings->isVisible() && ! settingsPopover->isVisible(), "Settings popover must start closed in Advanced");
 #if DEREVERB_LOCAL_MODEL_SET
         require (autoLearn->isVisible() && resetMemory->isVisible() && freezeRoom->isVisible()
@@ -536,20 +646,30 @@ int main (int argc, char** argv)
                 require (modelNotice->getText().containsIgnoreCase ("offline")
                          && modelNotice->getText().contains ("GPU") == p.hasGpuAcceleration()
                          && modelNotice->getRight() <= undo->getX() && undo->isVisible() && ! warningText->isVisible(),
-                         "Model D advice must match detected GPU availability and leave the output meter visible");
+                         "Model D advice must match detected GPU availability and leave the edit controls visible");
         }
         model->setSelectedId (2, juce::sendNotificationSync);
         set (p, "mode", 0);
         require (! modelNotice->isVisible(), "Host change left stale Model D advice");
+        set (p, "neuralBypass", 1);
+        model->setSelectedId (2, juce::sendNotificationSync);
+        require (! modelNotice->isVisible(), "Powered-off Neural stage displayed a CPU load warning");
+        set (p, "neuralBypass", 0);
+        set (p, "mode", 0);
         if (p.hasGpuAcceleration())
         {
             model->setSelectedId (2, juce::sendNotificationSync);
+            require (saveRam && saveRam->isEnabled(), "Missing CPU memory option");
+            saveRam->setToggleState (true, juce::sendNotificationSync);
             gpuEnable->setToggleState (true, juce::sendNotificationSync);
+            require (! saveRam->isEnabled() && ! saveRam->getToggleState() && p.saveRam(), "GPU must hide the CPU preference without erasing it");
             require (p.isGpuRequested() && ! modelNotice->isVisible(), "Enabling GPU did not dismiss CPU advice");
             model->setSelectedId (1, juce::sendNotificationSync);
             model->setSelectedId (2, juce::sendNotificationSync);
             require (! modelNotice->isVisible(), "GPU selection triggered the CPU advisory");
             gpuEnable->setToggleState (false, juce::sendNotificationSync);
+            require (saveRam->isEnabled() && saveRam->getToggleState(), "Missing CPU preference after GPU toggle");
+            saveRam->setToggleState (false, juce::sendNotificationSync);
             require (! modelNotice->isVisible(), "GPU toggle revived stale Model D advice");
             model->setSelectedId (1, juce::sendNotificationSync);
         }
@@ -706,6 +826,20 @@ int main (int argc, char** argv)
         require (p.cpuThreads() == count, "CPU threads menu did not update the processor");
         runtime->setSelectedItemIndex (runtime->getNumItems() - 1, juce::sendNotificationSync);
         require (p.cpuRuntime() == dereverb::CpuRuntime::onnxRuntime, "CPU runtime menu did not select ONNX Runtime");
+        require (saveRam && settingsPopover->isParentOf (saveRam) && saveRam->isEnabled()
+                 && ! saveRam->getToggleState() && ! saveRam->getMouseClickGrabsKeyboardFocus()
+                 && saveRam->getY() > threads->getBottom() && saveRam->getBottom() < zoom->getY()
+                 && (! gpuEnable->isVisible() || ! gpuEnable->getBounds().intersects (saveRam->getBounds())),
+                 "Missing or overlapping Save RAM checkbox");
+        saveRam->setToggleState (true, juce::sendNotificationSync);
+        require (p.saveRam(), "Save RAM did not reach the processor");
+        if (dereverb::hasOpenVinoCpu)
+        {
+            runtime->setSelectedItemIndex (0, juce::sendNotificationSync);
+            require (! saveRam->getToggleState(), "Save RAM leaked to OpenVINO");
+            runtime->setSelectedItemIndex (1, juce::sendNotificationSync);
+            require (saveRam->getToggleState(), "ONNX option not restored");
+        }
 #endif
 #if DEREVERB_LOCAL_MODEL_SET
         juce::HyperlinkButton* licenses = nullptr;
@@ -802,7 +936,7 @@ int main (int argc, char** argv)
             const auto fresh = std::make_unique<DeReverbProcessor> (defaults.getFile());
             require (fresh->editorScale == 125 && fresh->isAdvancedView(), "Scale and mode were not saved as local defaults");
             zoom->setSelectedId (100, juce::sendNotificationSync);
-            require (fresh->cpuRuntime() == p.cpuRuntime() && fresh->cpuThreads() == p.cpuThreads()
+            require (fresh->saveRam() == p.saveRam() && fresh->cpuRuntime() == p.cpuRuntime() && fresh->cpuThreads() == p.cpuThreads()
                      && get (*fresh, "syncMode") < .5f && get (*fresh, "safeMode") >= .5f,
                      "Save settings failed to seed a new instance");
 #if DEREVERB_LOCAL_MODEL_SET
@@ -958,8 +1092,17 @@ int main (int argc, char** argv)
             set (p, "neuralBypass", 0);
             set (p, "spectralBypass", 1);
             set (p, "mode", 0);
+            p.prepareToPlay (1000., 512);
+            for (int i = 0; i < 50 && cost->getText() != "Setup failed"; ++i)
+            {
+                juce::Thread::sleep (10);
+                juce::Timer::callPendingTimersSynchronously();
+            }
+            require (! p.isReady() && cost->getText() == "Setup failed" && latency->getText() == "Passing dry"
+                     && cost->getTooltip().contains ("Unsupported session rate"),
+                     "Failed preparation looked like normal processing");
             checkInfo ("Medium CPU", "171 ms", 8192);
-            require (p.modelLatencyMs() == std::array<int, 4> { 171, 1771, 171, 85 }, "Unexpected model menu latency");
+            require (p.modelLatencyMs() == std::array<int, 4> { 171, 1067, 171, 85 }, "Unexpected model menu latency");
             set (p, "syncMode", 0);
             checkInfo ("Medium CPU", "203 ms", 9728);
             set (p, "safeMode", 1);
@@ -968,7 +1111,7 @@ int main (int argc, char** argv)
             set (p, "mode", 3);
             checkInfo ("Low CPU", "85 ms", 4096);
             set (p, "mode", 1);
-            checkInfo ("Very high CPU", "1,771 ms", 84992);
+            checkInfo ("Very high CPU", "1,067 ms", 51200);
             set (p, "mode", 2);
             set (p, "spectralBypass", 0);
             set (p, "spectralLiveBypass", 1);
@@ -1114,7 +1257,7 @@ int main (int argc, char** argv)
 #endif
             // Illustrative meter readings for visual QA, not a model render.
             const auto preview = argc > 2 ? juce::String (argv[2]) : juce::String();
-            p.levelMeters.publish ({ 0.25f, 0.15f, 0.065f, preview == "--clip" ? 1.2f : 0.15f });
+            p.levelMeters.publish ({ 0.25f, 0.15f, 0.065f });
             if (preview == "--advanced" || preview == "--spectral-on")
             {
                 // A repeatable spectrum with both coincident and separated traces.

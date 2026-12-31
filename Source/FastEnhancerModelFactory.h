@@ -3,6 +3,7 @@
 #include "RoomLearning.h"
 #include "FastEnhancerBackend.h"
 #include <mcrnet/Inference.h>
+#include <mcrnet/MCRNetHistory.h>
 #include "SelectableBackend.h"
 #include <DeReverbFastModel.h>
 #include <array>
@@ -19,11 +20,14 @@ inline constexpr int embeddedModelCount=2;
 #endif
 
 #if DEREVERB_LOCAL_MODEL_SET
+static_assert (LargeHistory::preview == 94, "Maximum needs the 94-hop MCRNet streaming engine");
 inline RoomWeights embeddedRoomWeights()
 {
     using namespace DeReverbFastModel;
     return { { room_broad_bin, room_broad_binSize }, { room_delay_bin, room_delay_binSize },
-             { room_adaptive_bin, room_adaptive_binSize } };
+             { room_adaptive_bin, room_adaptive_binSize },
+             { room_delay_quality_a_bin, room_delay_quality_a_binSize },
+             { room_delay_quality_b_bin, room_delay_quality_b_binSize } };
 }
 
 inline mcrnet::Model embeddedModel(int index)
@@ -31,14 +35,14 @@ inline mcrnet::Model embeddedModel(int index)
     using namespace DeReverbFastModel;
     switch(index)
     {
-        case 0: return { RoomModel::wide, { mcrsn_wide_120000_onnx, mcrsn_wide_120000_onnxSize },
-                         "Wide MCRNet 120k" };
-        case 1: return { RoomModel::alternate, { mcrsn_wide_alt_115000_onnx, mcrsn_wide_alt_115000_onnxSize },
-                         "Wide MCRNet 144/256 115k" };
-        case 2: return { RoomModel::fast, { mcrsn_compact_130000_onnx, mcrsn_compact_130000_onnxSize },
-                         "Compact MCRNet 130k" };
-        case 3: return { RoomModel::large, { mcrsn_large_joint_75000_onnx, mcrsn_large_joint_75000_onnxSize },
-                         "Large MCRNet Joint 75k" };
+        case 0: return { RoomModel::wide, { mcrsn_wide_127500_onnx, mcrsn_wide_127500_onnxSize },
+                         "Wide MCRNet RIR 127.5k" };
+        case 1: return { RoomModel::alternate, { mcrsn_wide_alt_122500_onnx, mcrsn_wide_alt_122500_onnxSize },
+                         "Wide MCRNet RIR 144/256 122.5k" };
+        case 2: return { RoomModel::fast, { mcrsn_compact_140000_onnx, mcrsn_compact_140000_onnxSize },
+                         "Compact MCRNet RIR 140k" };
+        case 3: return { RoomModel::large, { mcrsn_large_rir_77500_onnx, mcrsn_large_rir_77500_onnxSize },
+                         "Large MCRNet RIR 77.5k" };
         default: throw std::runtime_error("Unknown embedded model");
     }
 }
@@ -99,10 +103,12 @@ inline FastEnhancerFactory makeEmbeddedGpuTcnFactory(int mode,GpuProvider provid
 // The user thread budget applies only to CPU inference (including fallback).
 // Keep GPU sessions on their original host-thread setting.
 inline FastEnhancerFactory makeEmbeddedFastEnhancerFactory(std::function<int()> selection,int threads=0,
-    SilenceTail tail={},std::shared_ptr<GpuController> gpu={},CpuRuntime runtime=defaultCpuRuntime)
+    SilenceTail tail={},std::shared_ptr<GpuController> gpu={},CpuRuntime runtime=defaultCpuRuntime,
+    std::shared_ptr<CpuSharing> sharing={})
 {
 #if DEREVERB_LOCAL_MODEL_SET
-    return mcrnet::makeFactory (embeddedModel (selection()), runtime, threads, std::move (tail), std::move (gpu));
+    return mcrnet::makeFactory (embeddedModel (selection()), runtime, threads, std::move (tail), std::move (gpu),
+                                std::move (sharing));
 #else
     std::array<FastEnhancerFactory,2> factories;
     for(int i=0;i<2;++i) factories[i]=makeCpuModelFactory(i,threads,tail,runtime);

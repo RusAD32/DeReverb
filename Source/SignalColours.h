@@ -10,16 +10,19 @@ namespace dereverb::signalColours
 inline const auto secondary = juce::Colour (0xffd7c7e9);
 inline const auto muted = juce::Colour (0xffb8a6cc);
 inline const auto violet = juce::Colour (0xffa85aff);
-inline const auto voice = juce::Colour (0xff84e22c);
-inline const auto spectral = juce::Colour (0xfffbbf24);
+inline const auto voice = juce::Colour (0xffa0d969);
+inline const auto spectral = juce::Colour (0xffffc36b);
 inline const auto monitor = juce::Colour (0xffffc564);
 
 // Bake the tint into opaque strokes so meter rails and plot fills don't
 // change the signal's colour when it crosses another element.
 inline const auto original = secondary.interpolatedWith (juce::Colour (0xff1b0f2d), 0.28f);
-inline const auto processed = secondary.interpolatedWith (juce::Colours::white, 0.5f);
-inline const auto grid = juce::Colours::white.withAlpha (0.12f);
-inline const auto plotBackground = juce::Colours::black.withAlpha (0.26f);
+// Inline variables may initialise before JUCE's translation-unit local
+// Colours. Use explicit ARGB so the processed stroke and grid never sample
+// a zero-initialised (transparent black) white swatch.
+inline const auto processed = juce::Colour (0xffebe3f4);
+inline const auto grid = juce::Colour (0x1fffffff);
+inline const auto plotBackground = juce::Colour (0xff160823);
 inline const auto inputFill = juce::Colour (0xff8a2be2).withAlpha (0.13f);
 
 inline void drawLegend (juce::Graphics& g, int x, int y)

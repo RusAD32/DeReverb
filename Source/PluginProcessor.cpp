@@ -95,6 +95,15 @@ void DeReverbProcessor::setCpuRuntime (dereverb::CpuRuntime runtime)
     updateHostDisplay (juce::AudioProcessorListener::ChangeDetails().withNonParameterStateChanged (true));
 }
 
+void DeReverbProcessor::setSaveRam (bool enable)
+{
+    if (isGpuRequested()) return;
+    auto& preference = cpuRuntime() == dereverb::CpuRuntime::openVino ? saveRamOpenVino : saveRamOnnx;
+    if (preference.exchange (enable) == enable) return;
+    applyProcessingOptions();
+    updateHostDisplay (juce::AudioProcessorListener::ChangeDetails().withNonParameterStateChanged (true));
+}
+
 void DeReverbProcessor::timerCallback()
 {
     if (ready.load() && processingOptionsChanged())
@@ -119,6 +128,9 @@ bool DeReverbProcessor::processingOptionsChanged() const noexcept
         return true;
     if (! neural) return false;
     if (cpuRuntime() != preparedRuntime.load() || cpuThreads() != preparedThreads.load()) return true;
+#if DEREVERB_FASTENHANCER_PROTOTYPE
+    if (saveRam() != preparedSharing.load()) return true;
+#endif
 #if DEREVERB_LOCAL_MODEL_SET
     if (dereverb::modelSlotForChoice (int (mode->load())) != preparedModel.load() || pendingRoomRecall.load()) return true;
     if (selectedFilter (preparedModel.load()) != preparedQuality.load()) return true;
@@ -224,6 +236,7 @@ void DeReverbProcessor::prepareEngine (double rate, int maxBlockSamples)
     levelMeters.reset();
     ready.store (false);
     engine.reset();
+    cpuSharing.reset();
     chain.reset();
     processingWarning.reset();
     preparationError.clear();
@@ -288,13 +301,16 @@ void DeReverbProcessor::prepareEngine (double rate, int maxBlockSamples)
             // during GPU warm-up and recovery. No second idle CPU session.
             const auto createFactory = [&] (dereverb::CpuRuntime selected)
             {
+                const bool share = sharingPreference (selected);
+                preparedSharing.store (share);
+                cpuSharing = share ? std::make_shared<dereverb::CpuSharing>() : nullptr;
                 return dereverb::makeEmbeddedFastEnhancerFactory (
 #if DEREVERB_LOCAL_MODEL_SET
                     [selectedModel] { return selectedModel; }, threads,
 #else
                     [this] { return static_cast<int> (mode->load()); }, threads,
 #endif
-                    [this] { return static_cast<int> (silenceMode->load()) * 1000; }, gpu, selected);
+                    [this] { return static_cast<int> (silenceMode->load()) * 1000; }, gpu, selected, cpuSharing);
             };
             dereverb::StreamingEngine::Factory factory;
             try
@@ -348,6 +364,7 @@ void DeReverbProcessor::prepareEngine (double rate, int maxBlockSamples)
     catch (const std::exception& e)
     {
         engine.reset();
+        cpuSharing.reset();
         chain.reset();
         setLatencySamples (0);
         preparationError = "Model unavailable: " + juce::String (e.what()) + ". Audio is passing through unchanged.";
@@ -360,6 +377,7 @@ void DeReverbProcessor::releaseResources()
     const std::lock_guard lock (lifecycleMutex);
     ready.store (false);
     engine.reset();
+    cpuSharing.reset();
     chain.reset();
 }
 
@@ -390,6 +408,8 @@ void DeReverbProcessor::updateTransport (int samples) noexcept
     const auto position = head->getPosition();
     if (! position) return;
     const bool running = position->getIsPlaying() || position->getIsRecording();
+    if (running && cpuSharing && preparedRuntime.load() == dereverb::CpuRuntime::openVino)
+        cpuSharing->markActive();
     const auto sample = position->getTimeInSamples();
     const bool drained = hostSilenceDrained && silenceMode && silenceMode->load() > 0;
     if (transport.needsReset (running, sample ? std::optional<int64_t> (*sample) : std::nullopt, samples, drained) && chain)
@@ -436,16 +456,9 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
     struct PublishPeaks
     {
         dereverb::SignalMeters& meters;
-        dereverb::SignalPeaks& peaks;
-        const juce::AudioBuffer<float>& buffer;
-        ~PublishPeaks()
-        {
-            if (! meters.isActive() || buffer.getNumSamples() == 0) return;
-            // Read the final host buffer after every route, including Delta and bypass.
-            peaks.output = buffer.getMagnitude (0, buffer.getNumSamples());
-            meters.publish (peaks);
-        }
-    } publishPeaks { levelMeters, peaks, audio };
+        const dereverb::SignalPeaks& peaks;
+        ~PublishPeaks() { meters.publish (peaks); }
+    } publishPeaks { levelMeters, peaks };
     updateTransport (audio.getNumSamples());
     if (! chain || audio.getNumSamples() == 0)
     {
@@ -500,6 +513,11 @@ void DeReverbProcessor::process (juce::AudioBuffer<float>& audio, bool bypassed)
                 zero = zero && audio.getSample (ch, i) == 0;
             silentInputSamples = zero ? std::min (silentInputSamples + 1, drain) : 0;
         }
+        // Stopped transport can still carry live input. Wait through the
+        // neural tail as well, even in a host without playhead information.
+        if (cpuSharing && preparedRuntime.load() == dereverb::CpuRuntime::openVino
+            && (isNonRealtime() || silentInputSamples < drain || silentInputSamples < audio.getNumSamples()))
+            cpuSharing->markActive();
         int offset = 0;
 #if DEREVERB_LOCAL_MODEL_SET
         engine->setRoomLearning (autoLearn->load() >= 0.5f);
@@ -611,9 +629,12 @@ std::optional<DeReverbProcessor::ProcessingInfo> DeReverbProcessor::processingIn
     const bool neural = prepared ? engine != nullptr : neuralBypass->load() < 0.5f;
     const auto modelId = prepared && neural ? dereverb::modelChoiceForSlot (preparedModel.load()) + 1
                                            : static_cast<int> (mode->load()) + 1;
+    auto failure = preparationError;
+    if (prepared && engine && engine->hasFailed())
+        failure = "Inference stopped: " + juce::String (engine->error()) + ". Using aligned dry before level controls.";
     return ProcessingInfo { modelId, neural,
                             prepared && neural ? gpu->route() : dereverb::GpuController::Route::cpu,
-                            prepared ? getLatencySamples() : -1, prepared ? preparedSampleRate : 0.0 };
+                            prepared ? getLatencySamples() : -1, prepared ? preparedSampleRate : 0.0, failure };
 }
 #endif
 
@@ -639,6 +660,16 @@ juce::String DeReverbProcessor::statusText() const
     const int count = preparedThreads.load();
     route += " / " + juce::String (count) + (count == 1 ? " thread" : " threads");
     if (didRuntimeFallback()) route += " (fallback)";
+    if (cpuSharing)
+    {
+        route += " / Shared";
+        if (preparedRuntime.load() == dereverb::CpuRuntime::openVino)
+        {
+            const auto streams = cpuSharing->streams.load();
+            route += " / " + juce::String (streams) + (streams == 1 ? " stream" : " streams");
+            if (cpuSharing->resizeFailed.load()) route += " (resize failed, kept previous model)";
+        }
+    }
 #endif
     if (spectralBypass->load() < 0.5f)
         route = preparedPost.load() ? route + " / Spectral" : "Spectral / " + route;

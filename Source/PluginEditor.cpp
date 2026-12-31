@@ -18,11 +18,15 @@ namespace palette = dereverb::signalColours;
 const auto background = juce::Colour::fromRGB (36, 16, 58);
 const auto surface = juce::Colour::fromRGB (47, 23, 71);
 const auto primary = juce::Colour::fromRGB (138, 43, 226);
+const auto faceplate = juce::Colour (0xff2a163e);
+const auto ink = juce::Colour (0xfff3eafd);
+const auto engraving = juce::Colour (0xffd0bce8);
+const auto hairline = juce::Colour (0x21ffffff);
 const auto& accent = palette::violet;
 const auto text = juce::Colours::white;
 using palette::secondary;
 const auto& amber = palette::monitor;
-const auto teal = juce::Colour::fromRGB (113, 227, 203);
+const auto teal = juce::Colour (0xff7cddc6);
 const auto red = juce::Colour::fromRGB (255, 121, 131);
 using palette::muted;
 const auto border = juce::Colours::white.withAlpha (0.10f);
@@ -65,7 +69,7 @@ const juce::Identifier powerIcon { "powerIcon" };
 const juce::Identifier monitorIcon { "monitorIcon" };
 const juce::Identifier stageTab { "stageTab" };
 constexpr int openVinoItem = 1, onnxItem = 2;
-const auto saveTooltip = "Use this view, scale, model, Auto Learn, room filter, CPU runtime, CPU threads, Async, Safe and GPU for new instances on this computer. The learned room and signal levels stay with this project.";
+const auto saveTooltip = "Use this view, scale, model, Auto Learn, room filter, CPU runtime, CPU threads, both Save RAM preferences, Async, Safe and GPU for new instances on this computer. The learned room and signal levels stay with this project.";
 
 void drawCheck (juce::Graphics& g, juce::Point<float> centre, juce::Colour colour)
 {
@@ -159,6 +163,18 @@ juce::NormalisableRange<double> dialRange()
 
 struct DeReverbEditor::LookAndFeel final : juce::LookAndFeel_V4
 {
+    bool keyboardNavigation = false;
+
+    void showKeyboardFocus (bool show)
+    {
+        // JUCE can give a button focus when a popup closes, even when the
+        // button itself never grabs focus on click. Only highlight keyboard use.
+        if (keyboardNavigation == show) return;
+        keyboardNavigation = show;
+        if (auto* focused = juce::Component::getCurrentlyFocusedComponent())
+            if (editor.isParentOf (focused)) focused->repaint();
+    }
+
     explicit LookAndFeel (DeReverbEditor& parent) : editor (parent)
     {
         setColour (juce::PopupMenu::backgroundColourId, background);
@@ -198,13 +214,14 @@ struct DeReverbEditor::LookAndFeel final : juce::LookAndFeel_V4
     {
         if (dynamic_cast<juce::Slider*> (label.getParentComponent()) != nullptr && ! label.isBeingEdited())
         {
-            auto r = label.getLocalBounds().toFloat().reduced (0.5f);
-            g.setColour (juce::Colours::black.withAlpha (0.22f));
-            g.fillRoundedRectangle (r, 6);
-            g.setColour (label.isEnabled() && label.isMouseOver() ? accent : secondary.withAlpha (0.28f));
-            g.drawRoundedRectangle (r, 6, 1);
-            g.setColour (text);
-            g.setFont (juce::FontOptions { 14.5f });
+            const auto r = label.getLocalBounds().toFloat().reduced (0.5f);
+            const bool hot = label.isEnabled() && label.isMouseOver();
+            g.setColour (juce::Colour (0xff20102f));
+            g.fillRoundedRectangle (r, 4);
+            g.setColour (hot ? primary : hairline);
+            g.drawRoundedRectangle (r, 4, 1);
+            g.setColour (ink);
+            g.setFont (juce::FontOptions { 17.0f });
             g.drawFittedText (label.getText(), label.getLocalBounds().reduced (3, 0), juce::Justification::centred, 1);
             return;
         }
@@ -217,33 +234,60 @@ struct DeReverbEditor::LookAndFeel final : juce::LookAndFeel_V4
         const auto bounds = juce::Rectangle<float> (static_cast<float> (x), static_cast<float> (y),
                                                    static_cast<float> (width), static_cast<float> (height));
         const auto centre = bounds.getCentre();
-        const auto radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f - 26.0f;
+        const float radius = 32.f;
         const auto angle = start + position * (end - start);
-        g.setColour (juce::Colours::black.withAlpha (0.18f));
-        g.fillEllipse (juce::Rectangle<float> (2 * radius, 2 * radius).withCentre (centre).translated (0, 3));
-        g.setGradientFill (juce::ColourGradient (surface.brighter (0.1f), centre.x, centre.y - radius,
-                                                background, centre.x, centre.y + radius, false));
-        g.fillEllipse (juce::Rectangle<float> (2 * radius, 2 * radius).withCentre (centre));
-        g.setColour (border);
-        g.drawEllipse (juce::Rectangle<float> (2 * radius, 2 * radius).withCentre (centre), 1.0f);
+        const auto disc = [centre] (float r) { return juce::Rectangle<float> (2 * r, 2 * r).withCentre (centre); };
+        const auto pointAt = [centre] (float a, float r)
+        {
+            return centre + juce::Point<float> (std::sin (a) * r, -std::cos (a) * r);
+        };
+        // Engraved graduations follow the actual angular taper.
+        const int divisions = 32;
+        for (int i = 1; i < divisions; ++i)
+        {
+            if (i == divisions / 2) continue;
+            const auto a = start + (end - start) * float (i) / float (divisions);
+            const bool major = i % 4 == 0;
+            g.setColour (engraving.withAlpha (major ? 0.84f : 0.45f));
+            g.drawLine ({ pointAt (a, 42), pointAt (a, major ? 47 : 44.5f) }, major ? 1.3f : 1.0f);
+        }
         juce::Path track, value;
-        track.addCentredArc (centre.x, centre.y, radius + 6, radius + 6, 0, start, end, true);
-        value.addCentredArc (centre.x, centre.y, radius + 6, radius + 6, 0, start, angle, true);
-        g.setColour (juce::Colours::white.withAlpha (0.12f));
-        g.strokePath (track, juce::PathStrokeType (4, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        g.setColour (slider.isEnabled() ? accent : muted);
-        g.strokePath (value, juce::PathStrokeType (4, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        juce::Path pointer;
-        pointer.addRoundedRectangle (-1.5f, -radius + 10.0f, 3.0f, radius * 0.35f, 1.5f);
-        pointer.applyTransform (juce::AffineTransform::rotation (angle).translated (centre.x, centre.y));
+        track.addCentredArc (centre.x, centre.y, 37.5f, 37.5f, 0, start, end, true);
+        value.addCentredArc (centre.x, centre.y, 37.5f, 37.5f, 0, start, angle, true);
+        const auto stroke = juce::PathStrokeType (4.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+        g.setColour (juce::Colour (0xff52396a));
+        g.strokePath (track, stroke);
+        if (slider.isEnabled())
+        {
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xff9138ff), centre.x, centre.y + radius,
+                                                    juce::Colour (0xffdb9bff), centre.x, centre.y - radius, false));
+        }
+        else g.setColour (engraving.withAlpha (0.65f));
+        g.strokePath (value, stroke);
+
+        g.setColour (juce::Colours::black.withAlpha (0.32f));
+        g.fillEllipse (disc (radius + 1).translated (0, 2.0f));
+        g.setColour (juce::Colour (0xff140922));
+        g.fillEllipse (disc (radius + 1));
+        juce::ColourGradient rim (juce::Colour (0xffa480d0), centre.x, centre.y - radius,
+                                  juce::Colour (0xff291639), centre.x, centre.y + radius, false);
+        rim.addColour (0.24, juce::Colour (0xff6a4990));
+        rim.addColour (0.78, juce::Colour (0xff46276a));
+        g.setGradientFill (rim);
+        g.fillEllipse (disc (radius));
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff5a337f), centre.x, centre.y - radius,
+                                                juce::Colour (0xff29103f), centre.x, centre.y + radius, false));
+        g.fillEllipse (disc (radius - 3.0f));
+        g.setColour (juce::Colours::black.withAlpha (0.36f));
+        g.drawEllipse (disc (radius - 3.0f), 1.0f);
         g.setColour (text);
-        g.fillPath (pointer);
-        g.setFont (juce::FontOptions { 13.0f });
+        g.drawLine ({ pointAt (angle, 13), pointAt (angle, 30) }, 3.0f);
+        g.setFont (juce::FontOptions { 12.5f });
         const auto drawMark = [&] (float tickAngle, const juce::String& label)
         {
-            const auto r = radius + 21.0f;
+            const auto r = radius + 18.0f;
             const auto point = centre + juce::Point<float> (std::sin (tickAngle) * r, -std::cos (tickAngle) * r);
-            g.setColour (secondary);
+            g.setColour (engraving);
             g.drawText (label, juce::Rectangle<float> (42, 16).withCentre (point), juce::Justification::centred);
         };
         const auto percent = slider.getName() == "Spectral Strength";
@@ -257,18 +301,48 @@ struct DeReverbEditor::LookAndFeel final : juce::LookAndFeel_V4
     {
         const auto on = button.getToggleState();
         auto bounds = button.getLocalBounds().toFloat().reduced (1);
-        g.setColour (on ? amber.withAlpha (hover ? 0.26f : 0.16f) : hover ? surface.brighter (0.15f) : surface);
-        g.fillRoundedRectangle (bounds, 6);
-        g.setColour (on ? amber : secondary.withAlpha (0.34f));
-        g.drawRoundedRectangle (bounds, 6, 1);
+        if (button.getName() == "Save RAM")
+        {
+            const auto tick = juce::Rectangle<float> (10, bounds.getCentreY() - 7, 14, 14);
+            g.setColour (on ? accent : hover ? secondary : engraving);
+            if (on) g.fillRoundedRectangle (tick, 3);
+            else g.drawRoundedRectangle (tick, 3, 1.25f);
+            if (on)
+            {
+                juce::Path check;
+                check.startNewSubPath (tick.getX() + 3, tick.getY() + 7);
+                check.lineTo (tick.getX() + 6, tick.getY() + 10);
+                check.lineTo (tick.getX() + 11, tick.getY() + 4);
+                g.setColour (juce::Colour (0xff21132d));
+                g.strokePath (check, juce::PathStrokeType (1.8f));
+            }
+            if (keyboardNavigation && button.hasKeyboardFocus (false))
+            {
+                g.setColour (accent);
+                g.drawRoundedRectangle (bounds, 4, 1);
+            }
+            g.setColour (on || hover ? text : secondary);
+            g.setFont (juce::FontOptions { 13.5f });
+            g.drawText (button.getButtonText(), bounds.withTrimmedLeft (31), juce::Justification::centredLeft);
+            return;
+        }
+        g.setColour (on ? juce::Colour (0xff412933)
+                        : ink.withAlpha (hover ? 0.13f : 0.04f));
+        g.fillRoundedRectangle (bounds, 4);
+        g.setColour (keyboardNavigation && button.hasKeyboardFocus (false) ? accent
+                     : on ? amber.withAlpha (0.28f) : hover ? engraving : hairline);
+        g.drawRoundedRectangle (bounds, 4, 1);
+        const auto c = bounds.getCentre();
+        g.setColour (on ? amber : engraving.withAlpha (0.6f));
+        g.fillEllipse (c.x - 30, c.y - 3, 6, 6);
         g.setColour (on ? amber : secondary);
-        g.setFont (juce::FontOptions { 13.5f, juce::Font::bold });
-        g.drawText (on ? "Muted" : button.getButtonText(), bounds, juce::Justification::centred);
+        g.setFont (juce::FontOptions { 13.5f });
+        g.drawText (on ? "Muted" : button.getButtonText(), bounds.translated (6, 0), juce::Justification::centred);
     }
 
     juce::Font getTextButtonFont (juce::TextButton&, int) override
     {
-        return juce::Font (juce::FontOptions { 13.0f, juce::Font::bold });
+        return juce::Font (juce::FontOptions { 13.5f });
     }
 
     // Keep the entire hit area stationary while the icon moves up to make
@@ -302,7 +376,7 @@ struct DeReverbEditor::LookAndFeel final : juce::LookAndFeel_V4
         if (static_cast<bool> (button.getProperties().getWithDefault (powerIcon, false)))
         {
             const auto c = button.getLocalBounds().toFloat().getCentre();
-            g.setColour (button.getToggleState() ? muted : text);
+            g.setColour (button.getToggleState() ? muted.withAlpha (0.68f) : juce::Colour (0xffbe88ff));
             juce::Path power;
             power.addCentredArc (c.x, c.y + 0.8f, 7, 7, 0, 0.64f, 5.64f, true);
             power.startNewSubPath (c.x, c.y - 8);
@@ -313,6 +387,13 @@ struct DeReverbEditor::LookAndFeel final : juce::LookAndFeel_V4
         const int icon = button.getProperties().getWithDefault (headerIcon, noIcon);
         if (icon == noIcon)
         {
+            if (monitoring)
+            {
+                g.setColour (button.getToggleState() ? amber : ink.withMultipliedAlpha (button.isEnabled() ? 1.f : 0.6f));
+                g.setFont (juce::FontOptions { 13.5f });
+                g.drawText (button.getButtonText(), button.getLocalBounds(), juce::Justification::centred);
+                return;
+            }
             juce::LookAndFeel_V4::drawButtonText (g, button, hover, down);
             return;
         }
@@ -345,49 +426,45 @@ struct DeReverbEditor::LookAndFeel final : juce::LookAndFeel_V4
         const auto face = button.getProperties().contains (headerIcon) ? headerFace (button, hover || down)
                                                                       : button.getLocalBounds().toFloat();
         const auto bounds = face.reduced (0.5f);
-        const auto on = button.getToggleState();
-        if (static_cast<bool> (button.getProperties().getWithDefault (stageTab, false)))
+        const bool on = button.getToggleState();
+        const bool focus = keyboardNavigation && button.hasKeyboardFocus (false);
+        if (button.getProperties().contains (stageTab))
         {
             if (on || hover || down)
             {
-                g.setColour (surface.interpolatedWith (accent, down ? 0.24f : hover ? 0.14f : 0.07f));
-                g.fillRoundedRectangle (bounds, 7.0f);
+                g.setColour (accent.withAlpha (down ? 0.20f : 0.10f));
+                g.fillRect (bounds);
             }
             if (on)
             {
                 g.setColour (accent);
-                g.fillRoundedRectangle (bounds.withTop (bounds.getBottom() - 3.0f).reduced (8.0f, 0.0f), 1.5f);
+                g.fillRect (0, button.getHeight() - 2, button.getWidth(), 2);
             }
-            if (button.hasKeyboardFocus (false))
-            {
-                g.setColour (accent);
-                g.drawRoundedRectangle (bounds, 7.0f, 1.0f);
-            }
+            if (focus) { g.setColour (accent); g.drawRect (bounds); }
             return;
         }
-
-        const bool power = button.getProperties().getWithDefault (powerIcon, false);
-        const bool monitor = button.getProperties().getWithDefault (monitorIcon, false);
-        const bool active = power ? ! on : on;
-        auto fill = active ? surface.interpolatedWith (primary, 0.30f) : surface;
-        if (power && active) fill = primary.withAlpha (0.68f);
-        if (monitor && on) fill = surface.interpolatedWith (amber, 0.18f);
-        if (button.isEnabled() && (hover || down))
-            fill = fill.interpolatedWith (accent, down ? 0.24f : 0.13f);
-
+        const bool power = button.getProperties().contains (powerIcon);
+        const bool monitor = button.getProperties().contains (monitorIcon);
+        const bool comparison = monitor && ! button.getProperties().contains (headerIcon);
+        const bool tool = power || button.getProperties().contains (headerIcon) || button.getProperties().contains (lockIcon);
+        const bool active = on && ! power;
+        if (tool && ! active && ! focus && ! hover && ! down) return;
+        const auto lit = monitor && active;
+        auto fill = lit ? juce::Colour (0xff513423) : comparison ? ink.withAlpha (0.045f)
+                        : active ? primary.withAlpha (0.27f) : secondary.withAlpha (0.065f);
+        if (button.isEnabled() && (hover || down)) fill = fill.interpolatedWith (accent, down ? 0.35f : 0.16f);
         g.setColour (fill.withMultipliedAlpha (button.isEnabled() ? 1.0f : 0.55f));
-        g.fillRoundedRectangle (bounds, 7.0f);
-        const auto outline = active && button.isEnabled() ? (monitor ? amber : accent.withAlpha (0.78f)) : border;
-        g.setColour (button.hasKeyboardFocus (false) ? accent : outline);
-        g.drawRoundedRectangle (bounds, 7.0f, 1.0f);
+        g.fillRoundedRectangle (bounds, 4.0f);
+        g.setColour (focus ? accent : lit ? amber : active ? accent.withAlpha (0.45f) : comparison ? hairline : border);
+        g.drawRoundedRectangle (bounds, 4.0f, 1.0f);
     }
 
     void drawComboBox (juce::Graphics& g, int width, int height, bool, int, int, int, int,
                         juce::ComboBox&) override
     {
         const auto bounds = juce::Rectangle<float> (0, 0, static_cast<float> (width), static_cast<float> (height)).reduced (0.5f);
-        g.setColour (surface); g.fillRoundedRectangle (bounds, 7);
-        g.setColour (border); g.drawRoundedRectangle (bounds, 7, 1);
+        g.setColour (palette::plotBackground); g.fillRoundedRectangle (bounds, 4);
+        g.setColour (secondary.withAlpha (0.16f)); g.drawRoundedRectangle (bounds, 4, 1);
         juce::Path arrow;
         arrow.startNewSubPath (static_cast<float> (width) - 23, static_cast<float> (height) * 0.5f - 2);
         arrow.lineTo (static_cast<float> (width) - 18, static_cast<float> (height) * 0.5f + 3);
@@ -457,7 +534,7 @@ struct DeReverbEditor::SettingsPanel : juce::Component
     void paint (juce::Graphics& g) override
     {
         const auto bounds = getLocalBounds().toFloat().reduced (0.5f);
-        g.setColour (juce::Colour::fromRGB (39, 20, 57));
+        g.setColour (surface.darker (0.36f));
         g.fillRoundedRectangle (bounds, 9.0f);
         g.setColour (accent.withAlpha (0.45f));
         g.drawRoundedRectangle (bounds, 9.0f, 1.0f);
@@ -583,16 +660,8 @@ struct DeReverbEditor::LevelMeter final : juce::Component, juce::SettableTooltip
 {
     explicit LevelMeter (juce::Colour fill) : colour (fill) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
 
-    void setSignalColour (juce::Colour next)
-    {
-        if (next == colour) return;
-        colour = next;
-        repaint (0, 2, getWidth() - 66, 13);
-    }
-
     void mouseDown (const juce::MouseEvent&) override
     {
-        clipped = false;
         readout.clear();
         held = holdSeconds = 0;
         repaint();
@@ -602,7 +671,6 @@ struct DeReverbEditor::LevelMeter final : juce::Component, juce::SettableTooltip
     {
         const auto oldPeak = readout.value();
         const auto oldLevel = level, oldHeld = held;
-        const auto oldClip = clipped;
         readout.update (peak, nowMs);
         const auto seconds = static_cast<float> (elapsed);
         const auto fall = std::pow (10.0f, -24.0f * seconds / 20.0f);
@@ -610,12 +678,11 @@ struct DeReverbEditor::LevelMeter final : juce::Component, juce::SettableTooltip
         holdSeconds -= seconds;
         if (peak >= held) { held = peak; holdSeconds = 0.7f; }
         else if (holdSeconds <= 0) held = juce::jmax (level, held * fall);
-        clipped |= peak > 1.0f;
         if (level < 0.001f) level = 0;
         if (held < 0.001f) held = 0;
         // Keep the 30 Hz ballistics. The scale is static and the three-second
         // readout rarely changes. Settled meters need no paint at all.
-        if (oldClip != clipped || std::abs (oldPeak - readout.value()) > 0.f)
+        if (std::abs (oldPeak - readout.value()) > 0.f)
             repaint (getWidth() - 60, 0, 60, getHeight());
         if (std::abs (oldLevel - level) > 0.f || std::abs (oldHeld - held) > 0.f)
             repaint (0, 2, getWidth() - 66, 13);
@@ -631,22 +698,22 @@ struct DeReverbEditor::LevelMeter final : juce::Component, juce::SettableTooltip
         {
             return juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (gain, -60.0f) + 60.0f) / 66.0f);
         };
-        g.setColour (juce::Colours::white.withAlpha (0.16f));
-        g.fillRoundedRectangle (bar, 3);
+        g.setColour (juce::Colours::white.withAlpha (0.15f));
+        g.fillRoundedRectangle (bar, 1.5f);
         if (level > 0)
         {
             g.setColour (colour);
-            g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * proportion (level)), 3);
+            g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * proportion (level)), 1.5f);
         }
         g.setFont (juce::FontOptions { 11.5f });
         for (const int db : { -48, -36, -24, -12, 0 })
         {
-            const auto x = bar.getWidth() * (float (db) + 60) / 66;
+            const auto x = juce::roundToInt (bar.getWidth() * (float (db) + 60) / 66);
             g.setColour (juce::Colours::black.withAlpha (0.45f));
-            g.drawVerticalLine (juce::roundToInt (x), 4, 13);
+            g.drawVerticalLine (x, 4, 13);
             if (g.clipRegionIntersects ({ 0, 15, getWidth(), 15 }))
             {
-                g.setColour (muted);
+                g.setColour (engraving);
                 g.drawText (juce::String (db), x - 12, 15, 24, 14, juce::Justification::centred);
             }
         }
@@ -659,20 +726,19 @@ struct DeReverbEditor::LevelMeter final : juce::Component, juce::SettableTooltip
             g.fillRect (peakX - 1, 3.0f, 2.0f, 11.0f);
         }
         if (! g.clipRegionIntersects (number.toNearestInt())) return;
-        g.setColour (clipped ? red : secondary);
-        g.setFont (juce::FontOptions { 13.0f, juce::Font::bold });
+        g.setColour (ink);
+        g.setFont (juce::FontOptions { 13.5f });
         const auto maximum = readout.value();
         g.drawText (maximum > 0 ? juce::String (juce::Decibels::gainToDecibels (maximum), 1) : juce::String ("--"),
                     number.withHeight (16), juce::Justification::centred);
         g.setFont (juce::FontOptions { 11.5f });
-        if (! clipped) g.setColour (muted);
-        g.drawText (clipped ? "CLIP" : "dBFS", number.withTop (15), juce::Justification::centred);
+        g.setColour (engraving);
+        g.drawText ("dBFS", number.withTop (15), juce::Justification::centred);
     }
 
-    juce::Colour colour;
+    const juce::Colour colour;
     PeakHold readout;
     float level = 0, held = 0, holdSeconds = 0;
-    bool clipped = false;
 };
 
 void DeReverbEditor::DeltaButton::mouseDown (const juce::MouseEvent& e)
@@ -791,14 +857,16 @@ DeReverbEditor::DeReverbEditor (DeReverbProcessor& p)
         button->onClick = [this, button] { applyEdit (button->forwards); };
     }
     updateEditButtons();
-    for (auto* l : { &routeStatus, &cost, &flow, &outputLabel })
+    for (auto* l : { &routeStatus, &cost, &flow })
     {
         l->setFont (juce::FontOptions { 13.5f });
         l->setColour (juce::Label::textColourId, secondary);
         canvas.addAndMakeVisible (*l);
     }
-    outputLabel.setText ("Output", juce::dontSendNotification);
     routeStatus.setName ("Signal path");
+    routeStatus.setJustificationType (juce::Justification::centredRight);
+    routeStatus.setInterceptsMouseClicks (false, false);
+    flow.setColour (juce::Label::textColourId, engraving);
     cost.setName ("Model cost");
 #if DEREVERB_LOCAL_MODEL_SET
     latencyLabel.setName ("Plug-in latency");
@@ -901,6 +969,7 @@ void DeReverbEditor::setupModel()
     model.addSectionHeading ("Stop playback before switching");
     model.setTooltip ("Compare Quality A and B on your recording. Each model and filter recalls its own saved room. "
                       "The menu shows relative CPU demand and total latency with Neural active. Stop playback before switching.");
+    swapQuality.setMouseClickGrabsKeyboardFocus (false);
     swapQuality.setName ("Compare quality models");
     swapQuality.setTooltip ("Switch between Quality A and B. Stop playback first. Each recalls its own saved room when available.");
     swapQuality.onClick = [this]
@@ -983,7 +1052,7 @@ void DeReverbEditor::setupModel()
         updateRoutingLabels();
         // Only a deliberate selection in the editor should trigger the advice.
         // Session recall, saved defaults and host automation stay quiet.
-        if (model.getSelectedId() == bestModelId && ! owner.isGpuRequested())
+        if (model.getSelectedId() == bestModelId && ! owner.isGpuRequested() && ! neuralBypass.getToggleState())
         {
             modelNotice.setText (owner.hasGpuAcceleration() && ! owner.hasGpuFailed()
                                      ? "Render offline or use GPU."
@@ -1101,6 +1170,7 @@ void DeReverbEditor::setupRouting()
     presetSelector.setScrollWheelEnabled (false);
     presetSelector.setTooltip ("Presets change only Strength and Tail Time.");
     presetSelector.onChange = [this] { selectPreset(); };
+    savePresetButton.setMouseClickGrabsKeyboardFocus (false);
     savePresetButton.setTooltip ("Store only these two spectral values in a local slot. Other plug-in settings stay untouched.");
     savePresetButton.onClick = [this]
     {
@@ -1206,6 +1276,14 @@ void DeReverbEditor::setupSettings()
     };
     settingsPanel->addAndMakeVisible (cpuThreadsLabel);
     settingsPanel->addAndMakeVisible (threadSelector);
+    saveRam.setName ("Save RAM");
+    saveRam.setMouseClickGrabsKeyboardFocus (false);
+    saveRam.onClick = [this]
+    {
+        owner.setSaveRam (saveRam.getToggleState());
+        updateRuntime();
+    };
+    settingsPanel->addAndMakeVisible (saveRam);
 #endif
     settingsHint.setFont (juce::FontOptions { 13.0f });
     settingsHint.setJustificationType (juce::Justification::centred);
@@ -1213,6 +1291,7 @@ void DeReverbEditor::setupSettings()
     settingsPanel->addAndMakeVisible (settingsHint);
     clearCounts.setName ("Reset processing counters");
     clearCounts.setTooltip ("Real-time misses and dropped input since opening this instance or the last reset. Click to reset the counts.");
+    clearCounts.setMouseClickGrabsKeyboardFocus (false);
     clearCounts.onClick = [this] { owner.clearProcessingCounts(); updateDiagnostics(); };
     settingsPanel->addChildComponent (clearCounts);
     saveSettings.setTooltip (saveTooltip);
@@ -1317,13 +1396,10 @@ void DeReverbEditor::setupMeters()
     reverbMeter = std::make_unique<LevelMeter> (accent);
     cleanMeter->setName ("Clean level meter");
     reverbMeter->setName ("Reverb level meter");
-    outputMeter = std::make_unique<LevelMeter> (palette::processed);
-    outputMeter->setName ("Output level meter");
-    const juce::String meterHint = " Click to clear the 3-second peak and clipping indicator.";
-    outputMeter->setTooltip ("Final output including Delta and bypass." + meterHint);
+    const juce::String meterHint = " Click to clear the 3-second peak.";
     cleanMeter->setTooltip ("Clean Voice before gain and mute." + meterHint);
     reverbMeter->setTooltip ("Extracted Reverb before gain and mute." + meterHint);
-    for (auto* meter : { cleanMeter.get(), reverbMeter.get(), outputMeter.get() }) canvas.addAndMakeVisible (*meter);
+    for (auto* meter : { cleanMeter.get(), reverbMeter.get() }) canvas.addAndMakeVisible (*meter);
 }
 
 DeReverbEditor::~DeReverbEditor()
@@ -1373,6 +1449,7 @@ void DeReverbEditor::updateRuntime()
     displayedRuntime = owner.cpuRuntime();
     displayedFallback = owner.didRuntimeFallback();
 #if DEREVERB_FASTENHANCER_PROTOTYPE
+    updateSharing();
     threadSelector.setSelectedId (owner.cpuThreads(), juce::dontSendNotification);
     runtimeSelector.setSelectedId (displayedRuntime == dereverb::CpuRuntime::openVino ? openVinoItem : onnxItem,
                                    juce::dontSendNotification);
@@ -1415,7 +1492,6 @@ void DeReverbEditor::timerCallback()
     const auto peaks = owner.levelMeters.readAndReset();
     cleanMeter->update (peaks.clean, elapsed, now);
     reverbMeter->update (peaks.reverb, elapsed, now);
-    outputMeter->update (peaks.output, elapsed, now);
     if (settingsPanel->isVisible()) updateDiagnostics();
     if (presetSelector.isVisible()) updatePresetName();
 }
@@ -1557,12 +1633,30 @@ void DeReverbEditor::updatePresetName()
     presetSelector.setSelectedId (id, juce::dontSendNotification);
 }
 
+void DeReverbEditor::updateSharing()
+{
+    const bool gpu = owner.isGpuRequested();
+    // JUCE ignores setToggleState on disabled buttons. Clear before
+    // disabling and restore only after enabling the control again.
+    if (! gpu) saveRam.setEnabled (true);
+    saveRam.setToggleState (! gpu && owner.saveRam(), juce::dontSendNotification);
+    if (gpu) saveRam.setEnabled (false);
+    saveRam.setAlpha (gpu ? 0.5f : 1.f);
+    saveRam.setTooltip (gpu ? "Turn off GPU acceleration to edit Save RAM. Your CPU preferences are retained."
+        : owner.cpuRuntime() == dereverb::CpuRuntime::openVino
+        ? "Share OpenVINO models with matching CPU thread counts. Streams adjust when idle. Stop playback before toggling. Sharing may slow playback."
+        : "Share one ONNX Runtime session per model and CPU thread count. Stop playback before toggling. Sharing may slow playback.");
+}
+
 void DeReverbEditor::updateDiagnostics()
 {
     gpuEnable.setToggleState (owner.isGpuRequested(), juce::dontSendNotification);
     gpuEnable.setButtonText (owner.hasGpuFailed() ? "Retry GPU" : owner.isGpuLoading() ? "Loading GPU" : "GPU acceleration");
     gpuEnable.setTooltip (owner.gpuStatus());
 #if DEREVERB_FASTENHANCER_PROTOTYPE
+    if (saveRam.isEnabled() == owner.isGpuRequested()
+        || saveRam.getToggleState() != (! owner.isGpuRequested() && owner.saveRam()))
+        updateSharing();
     const bool gpuActive = owner.isGpuRequested() && ! owner.hasGpuFailed();
     const bool canSelect = ! gpuActive && threadSelector.getNumItems() > 1;
     if (threadSelector.isEnabled() != canSelect || cpuThreadsLabel.getTooltip().isEmpty())
@@ -1611,6 +1705,15 @@ void DeReverbEditor::updateModelInfo()
     const auto info = owner.processingInfo();
     if (! info || info == displayedInfo) return;
     displayedInfo = info;
+    if (info->failure.isNotEmpty())
+    {
+        cost.setColour (juce::Label::textColourId, red);
+        cost.setText (info->samples < 0 ? "Setup failed" : "Neural error", juce::dontSendNotification);
+        latencyLabel.setText (info->samples < 0 ? "Passing dry" : "Using dry", juce::dontSendNotification);
+        cost.setTooltip (info->failure);
+        latencyLabel.setTooltip (info->failure);
+        return;
+    }
     using Route = dereverb::GpuController::Route;
     const juce::String cpu = modelCost (info->modelId);
     const auto label = ! info->neural ? "Neural off" : info->route == Route::gpu ? "GPU"
@@ -1705,17 +1808,15 @@ void DeReverbEditor::updateRoutingLabels()
     spectralLiveBypass.setEnabled (spectral);
     for (auto* button : { &neuralLiveBypass, &spectralLiveBypass })
         button->setButtonText (button->getToggleState() ? "Bypassed" : "Bypass");
-    const auto route = ! neural && ! spectral ? "Both stages off" : ! neural ? "Spectral only"
-                     : ! spectral ? "Neural" : spectralAfter.getToggleState() ? "Neural then Spectral" : "Spectral then Neural";
     const bool bypassN = neural && neuralLiveBypass.getToggleState();
     const bool bypassS = spectral && spectralLiveBypass.getToggleState();
-    juce::String summary (route);
+    juce::String summary;
     if (bypassN || bypassS)
-        summary += bypassN && bypassS ? "   /   Both bypassed" : bypassN ? "   /   Neural bypassed" : "   /   Spectral bypassed";
-#if DEREVERB_LOCAL_MODEL_SET
-    if (neural)
-        summary += autoLearn.getToggleState() ? "   /   " + roomQuality.getText() + " filter" : "   /   Auto Learn off";
-#endif
+        summary = bypassN && bypassS ? "Both stages bypassed" : bypassN ? "Neural bypassed" : "Spectral bypassed";
+    else if (! neural)
+        summary = spectral ? "Spectral only" : "Both stages off";
+    else if (spectral)
+        summary = spectralAfter.getToggleState() ? "Neural then Spectral" : "Spectral then Neural";
     routeStatus.setColour (juce::Label::textColourId, ! neural || bypassN || bypassS ? amber : secondary);
     flow.setText (! spectral ? "Spectral off"
                    : bypassS && bypassN ? "Both stages bypassed"
@@ -1726,8 +1827,6 @@ void DeReverbEditor::updateRoutingLabels()
                                                     : "Spectral   >   Neural", juce::dontSendNotification);
     flow.setJustificationType (juce::Justification::centred);
     delta.setAlpha (bypass ? 0.56f : 1.0f);
-    if (outputMeter)
-        outputMeter->setSignalColour (bypass ? palette::original : monitoring ? amber : palette::processed);
     if (monitoring != wasMonitoring || bypass != wasBypassed)
     {
         wasMonitoring = monitoring;
@@ -1743,7 +1842,7 @@ void DeReverbEditor::updateRoutingLabels()
         return false;
     }();
     bandsButton.setButtonText (bandsChanged ? "Bands *" : "Bands");
-    if (bandsChanged) summary += "   /   Bands";
+    if (bandsChanged) summary += (summary.isEmpty() ? "Bands" : "   /   Bands");
     routeStatus.setText (summary, juce::dontSendNotification);
     neuralTab.setButtonText (! neural ? "Neural (off)" : bypassN && showingSpectral ? "Neural (bypassed)" : "Neural");
     spectralTab.setButtonText (! spectral ? "Spectral (off)" : bypassS && ! showingSpectral ? "Spectral (bypassed)" : "Spectral");
@@ -1825,6 +1924,7 @@ void DeReverbEditor::closeSettings()
 
 void DeReverbEditor::mouseDown (const juce::MouseEvent& event)
 {
+    theme->showKeyboardFocus (false);
     auto* panel = settingsPanel.get();
 #if DEREVERB_LOCAL_MODEL_SET
     if (licensePanel && licensePanel->isVisible()) panel = licensePanel.get();
@@ -1837,6 +1937,8 @@ void DeReverbEditor::mouseDown (const juce::MouseEvent& event)
 
 bool DeReverbEditor::keyPressed (const juce::KeyPress& key)
 {
+    if (key.isKeyCode (juce::KeyPress::tabKey) || key.isKeyCode (juce::KeyPress::escapeKey))
+        theme->showKeyboardFocus (true);
 #if DEREVERB_LOCAL_MODEL_SET
     if (licensePanel && licensePanel->isVisible() && key == juce::KeyPress::escapeKey)
     {
@@ -1864,7 +1966,8 @@ void DeReverbEditor::updateProcessingWarning()
     warningText.setVisible (state.message);
 #if DEREVERB_LOCAL_MODEL_SET
     // A real overload takes priority over the temporary CPU cost advisory.
-    if (modelNoticeUntil > 0 && (state.message || model.getSelectedId() != bestModelId
+    if (modelNoticeUntil > 0 && (state.message || model.getSelectedId() != bestModelId || neuralBypass.getToggleState()
+                                 || (displayedInfo && displayedInfo->failure.isNotEmpty())
                                  || owner.isGpuRequested() || juce::Time::getMillisecondCounterHiRes() >= modelNoticeUntil))
         modelNoticeUntil = 0;
     const bool showNotice = modelNoticeUntil > 0 && ! delta.getToggleState() && ! globalBypass.getToggleState();
@@ -1900,8 +2003,8 @@ void DeReverbEditor::configureDial (Dial& slider, juce::Label& label, const juce
     slider.onDragEnd = [&slider] { slider.edit.reset(); };
     label.setText (name, juce::dontSendNotification);
     const bool stem = &slider == &clean || &slider == &reverb;
-    label.setFont (juce::FontOptions { stem ? 15.0f : 17.0f, juce::Font::bold });
-    label.setColour (juce::Label::textColourId, text);
+    label.setFont (juce::FontOptions { stem ? 15.0f : 16.0f, juce::Font::bold });
+    label.setColour (juce::Label::textColourId, ink);
     label.setJustificationType (juce::Justification::centred);
     canvas.addAndMakeVisible (slider); canvas.addAndMakeVisible (label);
 }
@@ -1921,17 +2024,19 @@ void DeReverbEditor::paint (juce::Graphics& g)
     g.fillAll();
     if (g.clipRegionIntersects ({ 0, 0, canvas.getWidth(), 56 })) paintHeader (g);
     if (! g.clipRegionIntersects ({ 0, dialTop, editorWidth, advancedHeight - dialTop })) return;
-    const juce::Rectangle<float> card { 16, dialTop, 608, dialHeight };
-    g.setColour (juce::Colours::white.withAlpha (0.045f)); g.fillRoundedRectangle (card, 10);
-    g.setColour (border); g.drawRoundedRectangle (card.reduced (0.5f), 10, 1);
+    g.setColour (faceplate);
+    g.fillRect (0, dialTop, editorWidth, dialHeight);
+    g.setColour (hairline);
+    g.drawHorizontalLine (dialTop, 0, editorWidth);
+    g.drawHorizontalLine (dialTop + dialHeight - 1, 0, editorWidth);
     if (owner.isAdvancedView())
     {
-        if (hasFooter()) g.drawHorizontalLine (simpleHeight - 6, 16, 624);
         g.drawVerticalLine (320, dialTop + 12, dialTop + 36);
         g.drawVerticalLine (320, dialTop + 88, dialTop + (showingSpectral ? 113 : dialHeight - 12));
+        g.setColour (border);
+        if (hasFooter()) g.drawHorizontalLine (simpleHeight - 6, 16, 624);
     }
-    else
-        g.drawVerticalLine (320, dialTop + 12, dialTop + dialHeight - 12);
+    else g.drawVerticalLine (320, dialTop + 12, dialTop + dialHeight - 12);
 }
 
 void DeReverbEditor::paintHeader (juce::Graphics& g)
@@ -1988,7 +2093,7 @@ void DeReverbEditor::layoutSettings (int right)
 {
     // Spend the available height on whitespace. Only the compact GPU
     // layout needs the tightest spacing when Diagnostics is expanded.
-    const bool compact = ! owner.isAdvancedView() && gpuEnable.isVisible();
+    const bool compact = ! owner.isAdvancedView() && (gpuEnable.isVisible() || saveRam.isVisible());
     const int rowGap = showDiagnostics ? (compact ? 4 : 8) : 12;
     const int sectionGap = rowGap + rowGap / 2;
     const int verticalPadding = 8 + rowGap;
@@ -2009,9 +2114,10 @@ void DeReverbEditor::layoutSettings (int right)
     threadSelector.setBounds (fieldX, settingY, fieldWidth, controlHeight);
     settingY += settingStep;
 #endif
-    if (gpuEnable.isVisible())
+    if (saveRam.isVisible() || gpuEnable.isVisible())
     {
-        gpuEnable.setBounds (panelPadding, settingY, contentWidth, controlHeight);
+        saveRam.setBounds (panelPadding, settingY, settingWidth, controlHeight);
+        gpuEnable.setBounds (panelPadding + settingWidth + controlGap, settingY, settingWidth, controlHeight);
         settingY += settingStep;
     }
     scaleLabel.setBounds (panelPadding, settingY, labelWidth, 30);
@@ -2050,15 +2156,13 @@ void DeReverbEditor::resized()
     reverb.setBounds (368, dialTop + 6, 244, 112);
     cleanMeter->setBounds (34, dialTop + 121, 238, 30);
     reverbMeter->setBounds (368, dialTop + 121, 238, 30);
-    cleanMute.setBounds (32, dialTop + 81, 114, 32);
-    reverbMute.setBounds (494, dialTop + 81, 114, 32);
+    cleanMute.setBounds (32, dialTop + 80, 114, 32);
+    reverbMute.setBounds (494, dialTop + 80, 114, 32);
     neuralLiveBypass.setBounds (276, dialTop + 46, 88, controlHeight);
     spectralLiveBypass.setBounds (neuralLiveBypass.getBounds());
-    routeStatus.setBounds (16, 64, 568, 32);
+    routeStatus.setBounds (244, 62, 303, 32);
     undoButton.setBounds (201, 12, 32, 32);
     redoButton.setBounds (235, 12, 32, 32);
-    outputLabel.setBounds (267, 12, 57, 32);
-    outputMeter->setBounds (325, 13, 176, 30);
     warningLamp.setBounds (16, 17, 18, 22);
     warningText.setBounds (38, 8, 162, 40);
 #if DEREVERB_LOCAL_MODEL_SET
@@ -2081,7 +2185,8 @@ void DeReverbEditor::resized()
     resetMemory.setBounds (510, toolsY, 114, controlHeight);
     if (owner.isAdvancedView()) roomStatus.setBounds (254, toolsY, 192, controlHeight);
     else roomStatus.setBounds (390, modelY, 126, controlHeight);
-    if (historyPanel) historyPanel->setBounds (margin, historyTop, editorWidth - 2 * margin, historySpace - 8);
+    const int extra = owner.isAdvancedView() ? 0 : 36;
+    if (historyPanel) historyPanel->setBounds (margin, historyTop - extra, editorWidth - 2 * margin, historySpace - 8 + extra);
     if (bandsPanel) bandsPanel->setBounds (editorWidth, 0, bandsWidth, canvas.getHeight());
 
     spectralStrengthLabel.setBounds (cleanLabel.getBounds().withSizeKeepingCentre (144, 23).translated (0, 19));

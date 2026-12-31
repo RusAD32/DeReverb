@@ -63,6 +63,7 @@ private:
     std::unique_ptr<juce::ParameterAttachment> bindToggle (juce::TextButton&, const char* id, const char* name, bool rebuild = false);
     void updateAsyncMode (float syncValue);
     void updateRuntime();
+    void updateSharing();
     void clearSaveMessage();
     void updateStemAppearance();
     void updateProcessingWarning();
@@ -76,7 +77,7 @@ private:
     void updateCanvasSize();
     juce::Component canvas { "Controls" };
     float scale = 1.0f;
-    juce::Label routeStatus, cost, latencyLabel, outputLabel, scaleLabel, flow;
+    juce::Label routeStatus, cost, latencyLabel, scaleLabel, flow;
     struct Preset { double strength = -1, tail = 0; };
     std::array<Preset, 4> presets {};
     juce::ComboBox zoom, presetSelector;
@@ -115,6 +116,7 @@ private:
     juce::TextButton settingsButton { "Settings" };
     juce::Label cpuRuntimeLabel, cpuThreadsLabel, settingsHint;
     juce::ComboBox runtimeSelector, threadSelector;
+    juce::ToggleButton saveRam { "Save RAM" };
     juce::TextButton saveSettings { "Save settings" };
     double saveMessageUntil = 0;
     dereverb::CpuRuntime displayedRuntime = dereverb::defaultCpuRuntime;
@@ -142,7 +144,7 @@ private:
     juce::Label modelNoticeTitle, modelNotice;
     double modelNoticeUntil = 0;
 #endif
-    std::unique_ptr<LevelMeter> cleanMeter, reverbMeter, outputMeter;
+    std::unique_ptr<LevelMeter> cleanMeter, reverbMeter;
     double lastMeterUpdate = 0;
     bool refreshHistory = false;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> cleanAttachment, reverbAttachment;

@@ -19,7 +19,7 @@ public:
     void publish (const SignalPeaks& peaks) noexcept
     {
         if (! isActive()) return;
-        const std::array<float, 4> values { peaks.input, peaks.clean, peaks.reverb, peaks.output };
+        const std::array<float, 3> values { peaks.input, peaks.clean, peaks.reverb };
         for (std::size_t i = 0; i < values.size(); ++i)
         {
             const auto value = std::isfinite (values[i]) ? std::max (0.0f, values[i]) : 0.0f;
@@ -31,12 +31,11 @@ public:
     {
         return { pending[0].exchange (0, std::memory_order_relaxed),
                  pending[1].exchange (0, std::memory_order_relaxed),
-                 pending[2].exchange (0, std::memory_order_relaxed),
-                 pending[3].exchange (0, std::memory_order_relaxed) };
+                 pending[2].exchange (0, std::memory_order_relaxed) };
     }
 private:
     static_assert (std::atomic<float>::is_always_lock_free);
     std::atomic<bool> active { false };
-    std::array<std::atomic<float>, 4> pending {};
+    std::array<std::atomic<float>, 3> pending {};
 };
 }

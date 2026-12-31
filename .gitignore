@@ -36,3 +36,7 @@ CMakeUserPresets.json
 !Models/mcrsn_wide_120000.onnx
 !Models/mcrsn_wide_alt_115000.onnx
 !Models/mcrsn_large_joint_75000.onnx
+!Models/mcrsn_compact_140000.onnx
+!Models/mcrsn_wide_127500.onnx
+!Models/mcrsn_wide_alt_122500.onnx
+!Models/mcrsn_large_rir_77500.onnx

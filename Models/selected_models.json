@@ -1,35 +1,35 @@
 {
   "a_fast": {
-    "file": "mcrsn_compact_130000.onnx",
-    "sha256": "059f212fc0015259f7e2e14db555d6aac639bdffe558e761813d9ac5827cb717",
-    "checkpoint": "Compact MCRNet 130k",
-    "checkpoint_path": "../FastEnhancerTraining/runs/compact-fast-20261217/stable/checkpoints/step-015000.pt",
-    "checkpoint_sha256": "9f0b95db0e90967c5a1216036b0db15430f9d053fcdc64f16e19415e78d603dc",
+    "file": "mcrsn_compact_140000.onnx",
+    "sha256": "3f9475d0e60a6f08e9cfc8c3b578a776246051bc9d6773ea2928a72e985629b8",
+    "checkpoint": "Compact MCRNet RIR 140k",
+    "checkpoint_path": "../FastEnhancerTraining/runs/fast-grid-20261231/checkpoints/step-140000.pt",
+    "checkpoint_sha256": "e6e429a6b3c753ccb375fc590c5ec27fa8c6c8d399ff68694c6ba69a8b85963b",
     "precision": "FP32",
     "arm": "long"
   },
   "b_quality": {
-    "file": "mcrsn_wide_120000.onnx",
-    "sha256": "217a129149b1c832aee7b424de960b471487e1c5f6fb265c49a2a3b01897c012",
-    "checkpoint": "Wide MCRNet 120k",
-    "checkpoint_path": "../FastEnhancerTraining/runs/mel-long-context-20261205/mel_envelope_120k/checkpoints/step-120000.pt",
-    "checkpoint_sha256": "b5a58ccae28d82fdafbd436e202b91244eaf03809f552c755899be224b2826b9",
+    "file": "mcrsn_wide_127500.onnx",
+    "sha256": "a0bd5900a05e63c0e6c12bc97476a6cd98fa0df5692d290e3567d8fc42eb6b74",
+    "checkpoint": "Wide MCRNet RIR 127.5k",
+    "checkpoint_path": "../FastEnhancerTraining/runs/quality-grid-20261230/quality_a/step-127500.pt",
+    "checkpoint_sha256": "9d75bdeedec732abe5c4c5992edfc2b1d9106e3d10534963e8afcea17f61a978",
     "precision": "FP32"
   },
   "c_alternate": {
-    "file": "mcrsn_wide_alt_115000.onnx",
-    "sha256": "0d62e916f3abe191e4bfdbe24c3f17506548f49cfae1ba1910e917d4b16ee43b",
-    "checkpoint": "Wide MCRNet 144/256 115k",
-    "checkpoint_path": "../FastEnhancerTraining/runs/wide-objectives-20261212/extension/mel_wide_width_balance_125k/checkpoints/step-115000.pt",
-    "checkpoint_sha256": "de06b0110433a39624a6b2f5ef633a49b44b47f210b5054f1625c43bfdfd63a5",
+    "file": "mcrsn_wide_alt_122500.onnx",
+    "sha256": "39ade921b47a02c1c2a0b7dcd7045c9e49b8d441ece0b91e556ce8d92df8f74a",
+    "checkpoint": "Wide MCRNet RIR 144/256 122.5k",
+    "checkpoint_path": "../FastEnhancerTraining/runs/quality-grid-20261230/quality_b/step-122500.pt",
+    "checkpoint_sha256": "78c6600d494ff711a7883554d05c5d88ffca3c6cb3b32fef8203e58738d694e0",
     "precision": "FP32"
   },
   "d_large": {
-    "file": "mcrsn_large_joint_75000.onnx",
-    "sha256": "ca6a221734596178b11f5aed41ac8649efcd131d814e201e300d2ab23f6f0679",
-    "checkpoint": "Large MCRNet Joint 75k",
-    "checkpoint_path": "../FastEnhancerTraining/runs/large-dense-20261214/joint/large_70k_joint_gain/checkpoints/step-075000.pt",
-    "checkpoint_sha256": "c6230d5ee1491d34a9ebdc3410afc27fdb09a0aaf827f89db06b7d0142febf9b",
+    "file": "mcrsn_large_rir_77500.onnx",
+    "sha256": "b75484a44e1c5ffacf593dfd5606f72736cee180004ac7b1cf0cb9b2c1d6f2a5",
+    "checkpoint": "Large MCRNet RIR 77.5k",
+    "checkpoint_path": "../FastEnhancerTraining/runs/large-room-high-20261231/room_high/validated-077500.pt",
+    "checkpoint_sha256": "fa7f1682cfcdeef7347d8e93ed582fefc2c5eab2ba6bd189f6ec4a6b143b72c2",
     "precision": "FP32"
   },
   "room_broad": {
@@ -58,5 +58,23 @@
     "checkpoint_sha256": "27001fba81226e001ccf5e8573a864156470d9904176ebc7389516a1e1d7cb80",
     "precision": "FP32",
     "arm": "long_fit"
+  },
+  "room_delay_quality_a": {
+    "file": "room_delay_quality_a.bin",
+    "sha256": "cc0996cffd5af08ff1987e98abbd1825e9db798ed9b009a45cc043a40687cc2f",
+    "checkpoint": "Full RAIF · Quality A +10k",
+    "checkpoint_path": "../FastEnhancerTraining/runs/quality-raif-20261231/quality_a/extend_filter/step-10000.pt",
+    "checkpoint_sha256": "837b4a99f27fc7425ec8b7300716fe3d63051cec9fb23f38bddc2ab200e14155",
+    "precision": "FP32",
+    "arm": "extend_filter"
+  },
+  "room_delay_quality_b": {
+    "file": "room_delay_quality_b.bin",
+    "sha256": "74a222d9d2025597955024c8593402067e480b5ff8818b4ce5598074bb5ce93c",
+    "checkpoint": "Full RAIF · Quality B +10k",
+    "checkpoint_path": "../FastEnhancerTraining/runs/quality-raif-20261231/quality_b/extend_filter/step-10000.pt",
+    "checkpoint_sha256": "bcaa471aa47b5cfd98233fa46e66bd174cca603ff7abea537bfd9e64519953db",
+    "precision": "FP32",
+    "arm": "extend_filter"
   }
 }

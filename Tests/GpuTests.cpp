@@ -6,6 +6,7 @@
 #include "WindowsHost.h"
 #endif
 #if DEREVERB_FASTENHANCER_PROTOTYPE
+#include "OnnxRuntime.h"
 #include <DeReverbFastModel.h>
 #include "FastEnhancerModelFactory.h"
 #endif
@@ -202,7 +203,7 @@ void historyTests()
         push(source,i);
         if(i%11==0)push(backup,-i); // both paths wrote a frame during a fade
         backup.copyFrom(source);
-        if(i%19==0 || i==352 || i==353)compare();
+        if(i%19==0 || i==LargeHistory::preview+192 || i==LargeHistory::preview+193)compare();
     }
     // Equal write positions do not imply shared history.
     backup.reset();
@@ -229,6 +230,31 @@ void initializationFailureTest()
     require(output[9]==9,"Initialization failure interrupted CPU");
     controller->setEnabled(true);waitFor([&]{return controller->hasFailed();});
     require(attempts==2,"Explicit retry did not retry initialization");
+    controller->setEnabled(false);
+    require(!controller->hasFailed() && controller->route()==GpuController::Route::cpu,
+            "Explicit CPU selection kept the GPU failure indicator");
+}
+void cancelledLoadTest(bool replace)
+{
+    // Hold device compilation open while the user changes models or disables GPU.
+    std::atomic<bool> started{false},finish{false};
+    auto controller=std::make_shared<GpuController>(GpuProvider::directML);
+    auto old=controller->add([&]()->std::unique_ptr<EnhancementBackend>{
+        started=true;
+        waitFor([&]{return finish.load();});
+        throw std::runtime_error("retired model failed to compile");
+    });
+    std::weak_ptr<GpuController::Slot> retired=old;
+    controller->setEnabled(true);
+    waitFor([&]{return started.load();});
+    auto next=controller->add([]{return std::make_unique<Fake>();});
+    if(!replace)controller->setEnabled(false);
+    old.reset();
+    finish=true;
+    waitFor([&]{return retired.expired();});
+    require(!controller->hasFailed() && controller->isRequested()==replace,
+            "Old GPU compilation failure overrode a newer selection");
+    if(replace)waitFor([&]{return controller->route()==GpuController::Route::gpu;});
 }
 #if DEREVERB_FASTENHANCER_PROTOTYPE
 GpuProvider providerOverride=GpuProvider::none;
@@ -338,7 +364,7 @@ void concurrencyStress(bool compareStockCuda=false)
     for(int model=0;model<gpuModels;++model)
     {
         auto factory=makeEmbeddedGpuTcnFactory(model,provider);
-        const int frames=64+(gpuModelLabels[model]=='D'?165:0);
+        const int frames=64+(gpuModelLabels[model]=='D'?LargeHistory::preview+5:0);
         TcnGpuOptions stockOptions;
         stockOptions.cudaBlockingWait=false;
         auto stockFactory=compareStockCuda?makeEmbeddedGpuTcnFactory(model,provider,1,{},stockOptions):FastEnhancerFactory{};
@@ -435,12 +461,21 @@ int main(int argc,char** argv)
 {
     try
     {
-        switchingTests(false);switchingTests(true);readyAtStartTest();finalHopTest();initializationFailureTest();historyTests();
+        switchingTests(false);switchingTests(true);readyAtStartTest();finalHopTest();
+        cancelledLoadTest(true);cancelledLoadTest(false);initializationFailureTest();historyTests();
 #if DEREVERB_FASTENHANCER_PROTOTYPE
+        auto environment=makeOnnxEnvironment(ORT_LOGGING_LEVEL_ERROR,"GpuTest");
+        environment.DisableTelemetryEvents();
+        std::cout<<"ORT providers:";
+        for(const auto& provider:Ort::GetAvailableProviders())std::cout<<" "<<provider;
+        const auto detected=availableGpuProvider();
+        std::cout<<"\nDetected route: "<<gpuProviderName(detected)<<std::endl;
 #if defined(_WIN32)
+        const int adapter=directMLAdapterIndex();
+        std::cout<<"DX12 hardware adapter index (-1 if unavailable): "<<adapter<<std::endl;
+        require(detected!=GpuProvider::directML || adapter>=0,"DirectML selected without a hardware DX12 adapter");
         if(isRunningUnderWine())
         {
-            const auto detected=availableGpuProvider();
             std::cout<<"Wine provider: "<<gpuProviderName(detected)<<std::endl;
             require(detected!=GpuProvider::openVino,"Wine's OpenCL bridge is unsafe for OpenVINO GPU inference");
         }

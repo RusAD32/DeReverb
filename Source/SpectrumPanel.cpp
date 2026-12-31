@@ -14,7 +14,7 @@ const auto text = juce::Colours::white;
 using palette::muted;
 const auto& border = palette::grid;
 const auto& strengthColour = palette::spectral;
-const auto handleFill = juce::Colour::fromRGB (53, 26, 76);
+const auto handleFill = juce::Colour (0xff331d48);
 constexpr std::array<const char*, 5> parameterIds { "bandLow", "bandMid", "bandHigh", "bandLowHz", "bandHighHz" };
 constexpr std::array<const char*, 3> bandNames { "Low", "Mid", "High" };
 
@@ -85,8 +85,8 @@ SpectrumPanel::SpectrumPanel (DeReverbProcessor& p) : processor (p)
         field.setJustificationType (juce::Justification::centred);
         field.setEditable (true, true);
         field.setColour (juce::Label::textColourId, text);
-        field.setColour (juce::Label::backgroundColourId, handleFill.withAlpha (0.65f));
-        field.setColour (juce::Label::outlineColourId, palette::violet.withAlpha (0.65f));
+        field.setColour (juce::Label::backgroundColourId, palette::plotBackground);
+        field.setColour (juce::Label::outlineColourId, palette::grid);
         field.setColour (juce::Label::outlineWhenEditingColourId, palette::violet);
         field.setColour (juce::TextEditor::textColourId, text);
         field.setColour (juce::TextEditor::backgroundColourId, handleFill);
@@ -181,9 +181,14 @@ juce::Path SpectrumPanel::makeSpectrumPath (const Trace& values, juce::Rectangle
 void SpectrumPanel::prepareBins()
 {
     mappedRate = frame.sampleRate;
+    inputDb.fill (floorDb);
+    outputDb.fill (floorDb);
     const auto multiplier = static_cast<float> (window.size() / frame.sampleRate);
     const auto spread = std::log (lastHz() / firstHz) / static_cast<float> (bins - 1);
     const auto powerEnd = static_cast<int> (power.size()) - 1;
+    // Adjacent display bins share a geometric boundary. At high frequencies
+    // each covers many FFT lines, including those below its centre.
+    int first = std::max (0, int (std::ceil (firstHz * multiplier * std::exp (-0.5f * spread))));
     for (std::size_t i = 0; i < binMap.size(); ++i)
     {
         const auto at = static_cast<float> (i);
@@ -191,9 +196,10 @@ void SpectrumPanel::prepareBins()
         const auto centre = std::clamp (frequency * multiplier, 0.0f, static_cast<float> (powerEnd));
         const auto lo = static_cast<int> (centre);
         const auto hi = std::min (powerEnd, lo + 1);
-        const auto radius = (std::exp (0.5f * spread) - 1.0f) * centre;
-        binMap[i] = { lo, hi, std::max (lo, 1 + static_cast<int> (centre - radius)),
-                      std::min (powerEnd, static_cast<int> (centre + radius)), centre - static_cast<float> (lo) };
+        const auto next = i + 1 == binMap.size() ? std::min (powerEnd, int (lastHz() * multiplier)) + 1
+            : int (std::ceil (firstHz * std::exp ((at + 0.5f) * spread) * multiplier));
+        binMap[i] = { lo, hi, first, std::min (powerEnd, next - 1), centre - static_cast<float> (lo) };
+        first = next;
     }
 }
 
@@ -224,6 +230,13 @@ void SpectrumPanel::updateTrace (Trace& trace, int lane)
     }
 }
 
+void SpectrumPanel::visibilityChanged()
+{
+    if (isVisible()) return;
+    inputDb.fill (floorDb);
+    outputDb.fill (floorDb);
+}
+
 void SpectrumPanel::updateSpectrum()
 {
     // Parameter automation must still redraw the handles without input.
@@ -240,7 +253,10 @@ void SpectrumPanel::updateSpectrum()
     if (rateChanged) prepareBins();
     float redrawPeak = floorDb;
     bool changed = false;
-    if (fresh || now - lastFrame > 150.0)
+    // A complete 4096-sample frame takes 256 ms at 16 kHz. Decaying
+    // mid-frame makes steady signals pulse at low host sample rates.
+    const auto staleMs = std::max (150.0, 1000.0 * dereverb::SpectrumFeed::fftSize / frame.sampleRate + 65.0);
+    if (fresh || now - lastFrame > staleMs)
     {
         for (int lane = 0; lane < 2; ++lane)
         {
@@ -335,7 +351,7 @@ void SpectrumPanel::paint (juce::Graphics& g)
     if (g.clipRegionIntersects ({ 0, 0, getWidth(), 58 }))
     {
         g.setColour (text);
-        g.setFont (juce::FontOptions { 18.0f, juce::Font::bold });
+        g.setFont (juce::FontOptions { 17.0f, juce::Font::bold });
         g.drawText ("Per-band strength", 16, 11, 172, 26, juce::Justification::centredLeft);
         const bool adjusted = value (*parameters[0]) < 100 || value (*parameters[1]) < 100 || value (*parameters[2]) < 100;
         g.setColour (adjusted ? strengthColour : muted);
@@ -346,7 +362,7 @@ void SpectrumPanel::paint (juce::Graphics& g)
     g.setFont (juce::FontOptions { 14.0f });
     const auto bounds = plot();
     g.setColour (palette::plotBackground);
-    g.fillRoundedRectangle (bounds, 7.0f);
+    g.fillRect (bounds);
     for (const auto db : { 0, -12, -24, -36, -48, -60, -72 })
     {
         const auto y = dbToY (static_cast<float> (db), bounds);
@@ -422,10 +438,10 @@ void SpectrumPanel::paint (juce::Graphics& g)
         const auto label = width >= 91.0f ? juce::String (bandNames[index]) + "  " + percent : percent;
         const auto badge = juce::Rectangle<float> (std::min (width - 6.0f, 96.0f), 23.0f).withCentre ({ centre, y });
         g.setColour (handleFill);
-        g.fillRoundedRectangle (badge, 4.0f);
-        g.setColour (strengthColour.withAlpha (active ? 1.0f : 0.64f));
+        g.fillRoundedRectangle (badge, 3.0f);
+        g.setColour (strengthColour.withAlpha (active ? 1.0f : 0.35f));
         g.drawRoundedRectangle (badge, 4.0f, 1.0f);
-        g.setColour (text);
+        g.setColour (active ? text : strengthColour);
         g.drawFittedText (label, badge.toNearestInt().reduced (2, 0), juce::Justification::centred, 1);
     }
 

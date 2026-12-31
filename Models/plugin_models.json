@@ -1,13 +1,13 @@
 {
   "version": "0.9.0",
-  "model_set_version": 6,
+  "model_set_version": 7,
   "models": [
     {
       "label": "Fast",
       "parameter_choice_index": 3,
-      "file": "mcrsn_compact_130000.onnx",
-      "sha256": "059f212fc0015259f7e2e14db555d6aac639bdffe558e761813d9ac5827cb717",
-      "checkpoint": "Compact MCRNet 130k",
+      "file": "mcrsn_compact_140000.onnx",
+      "sha256": "3f9475d0e60a6f08e9cfc8c3b578a776246051bc9d6773ea2928a72e985629b8",
+      "checkpoint": "Compact MCRNet RIR 140k",
       "precision": "FP32",
       "runtime": "OpenVINO (default) or ONNX Runtime on Linux and Windows, ONNX Runtime on macOS",
       "gpu_runtime": "Optional, depends on the bundled runtime and device. ONNX Runtime CUDA builds are available for Linux and Windows.",
@@ -27,14 +27,17 @@
         "Full"
       ],
       "adaptive_full": false,
-      "room_filter_default": "Light"
+      "room_filter_default": "Light",
+      "band_layout": "rir_room_high",
+      "default_filter_weights": "room_broad",
+      "default_filter_calibration": "gentle"
     },
     {
       "label": "Quality A",
       "parameter_choice_index": 0,
-      "file": "mcrsn_wide_120000.onnx",
-      "sha256": "217a129149b1c832aee7b424de960b471487e1c5f6fb265c49a2a3b01897c012",
-      "checkpoint": "Wide MCRNet 120k",
+      "file": "mcrsn_wide_127500.onnx",
+      "sha256": "a0bd5900a05e63c0e6c12bc97476a6cd98fa0df5692d290e3567d8fc42eb6b74",
+      "checkpoint": "Wide MCRNet RIR 127.5k",
       "precision": "FP32",
       "runtime": "OpenVINO (default) or ONNX Runtime on Linux and Windows, ONNX Runtime on macOS",
       "gpu_runtime": "Optional, depends on the bundled runtime and device. ONNX Runtime CUDA builds are available for Linux and Windows.",
@@ -54,14 +57,17 @@
         "Full"
       ],
       "adaptive_full": false,
-      "room_filter_default": "Full"
+      "room_filter_default": "Full",
+      "band_layout": "rir_room_high",
+      "default_filter_weights": "room_delay_quality_a",
+      "default_filter_calibration": "high"
     },
     {
       "label": "Quality B",
       "parameter_choice_index": 2,
-      "file": "mcrsn_wide_alt_115000.onnx",
-      "sha256": "0d62e916f3abe191e4bfdbe24c3f17506548f49cfae1ba1910e917d4b16ee43b",
-      "checkpoint": "Wide MCRNet 144/256 115k",
+      "file": "mcrsn_wide_alt_122500.onnx",
+      "sha256": "39ade921b47a02c1c2a0b7dcd7045c9e49b8d441ece0b91e556ce8d92df8f74a",
+      "checkpoint": "Wide MCRNet RIR 144/256 122.5k",
       "precision": "FP32",
       "runtime": "OpenVINO (default) or ONNX Runtime on Linux and Windows, ONNX Runtime on macOS",
       "gpu_runtime": "Optional, depends on the bundled runtime and device. ONNX Runtime CUDA builds are available for Linux and Windows.",
@@ -81,24 +87,27 @@
         "Full"
       ],
       "adaptive_full": false,
-      "room_filter_default": "Full"
+      "room_filter_default": "Full",
+      "band_layout": "rir_room_high",
+      "default_filter_weights": "room_delay_quality_b",
+      "default_filter_calibration": "high"
     },
     {
       "label": "Maximum (very slow)",
       "parameter_choice_index": 1,
-      "file": "mcrsn_large_joint_75000.onnx",
-      "sha256": "ca6a221734596178b11f5aed41ac8649efcd131d814e201e300d2ab23f6f0679",
-      "checkpoint": "Large MCRNet Joint 75k",
+      "file": "mcrsn_large_rir_77500.onnx",
+      "sha256": "b75484a44e1c5ffacf593dfd5606f72736cee180004ac7b1cf0cb9b2c1d6f2a5",
+      "checkpoint": "Large MCRNet RIR 77.5k",
       "precision": "FP32",
       "runtime": "OpenVINO (default) or ONNX Runtime on Linux and Windows, ONNX Runtime on macOS",
       "gpu_runtime": "Optional, depends on the bundled runtime and device. ONNX Runtime CUDA builds are available for Linux and Windows.",
       "hidden_channels": 448,
       "internal_hop": 512,
-      "lookahead_samples_48000": 81920,
+      "lookahead_samples_48000": 48128,
       "latency_samples_48000": {
-        "sync": 84992,
-        "async_mode": 86528,
-        "async_safe": 96768
+        "sync": 51200,
+        "async_mode": 52736,
+        "async_safe": 62976
       },
       "default": false,
       "global_channels": 1024,
@@ -108,7 +117,12 @@
         "Full"
       ],
       "adaptive_full": true,
-      "room_filter_default": "Full"
+      "room_filter_default": "Full",
+      "band_layout": "rir_room_high",
+      "default_filter_weights": "room_adaptive",
+      "default_filter_calibration": "adaptive-94",
+      "room_filter_preview_hops": 48,
+      "room_detector_future_hops": 80
     }
   ],
   "host_model_order": [

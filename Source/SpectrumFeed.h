@@ -18,17 +18,23 @@ public:
         int channels = 0;
     };
 
-    void setEnabled (bool active) noexcept { enabled.store (active, std::memory_order_relaxed); }
+    // A close/reopen may happen while a block is being written. Tag the
+    // frame so neither a partial frame nor a pending one can reappear.
+    void setEnabled (bool active) noexcept
+    {
+        const auto old = requested.load (std::memory_order_relaxed);
+        if (active == bool (old & 1u)) return;
+        requested.store (old + 1, std::memory_order_release);
+        if (! active) ready.store (false, std::memory_order_release);
+    }
 
     bool beginBlock (double rate, int channelCount, bool reset) noexcept
     {
-        if (reset || frame.sampleRate != rate || frame.channels != channelCount) offset = 0;
-        if (! enabled.load (std::memory_order_relaxed))
-        {
-            offset = 0;
-            return false;
-        }
+        const auto session = requested.load (std::memory_order_acquire);
+        if (! (session & 1u)) return false;
         if (ready.load (std::memory_order_acquire)) return false;
+        if (reset || session != writing || frame.sampleRate != rate || frame.channels != channelCount) offset = 0;
+        writing = session;
         frame.sampleRate = rate;
         frame.channels = channelCount;
         return true;
@@ -52,14 +58,17 @@ public:
     bool take (Frame& destination) noexcept
     {
         if (! ready.load (std::memory_order_acquire)) return false;
-        destination = frame;
+        const bool current = writing == requested.load (std::memory_order_relaxed);
+        if (current) destination = frame;
         ready.store (false, std::memory_order_release);
-        return true;
+        return current;
     }
 
 private:
     Frame frame;
-    std::atomic<bool> enabled { false }, ready { false };
+    std::atomic<unsigned> requested { 0 };
+    unsigned writing = 0;
+    std::atomic<bool> ready { false };
     std::size_t offset = 0;
 };
 }

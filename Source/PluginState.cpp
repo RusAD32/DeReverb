@@ -3,7 +3,7 @@
 namespace
 {
 #if DEREVERB_LOCAL_MODEL_SET
-constexpr int modelSetVersion = 6;
+constexpr int modelSetVersion = 7;
 // Stable identifiers in host parameter order. The editor lists A, B, C, D
 // and the inference engine has its own slot order.
 const auto defaultModelIds = []
@@ -159,6 +159,8 @@ void DeReverbProcessor::loadSettings()
         choice->setValueNotifyingHost (choice->convertTo0to1 (float (model)));
     }
     requestedRuntime.store (runtimeFromId (id));
+    saveRamOpenVino.store (settings["saveRamOpenVino"].isBool() && bool (settings["saveRamOpenVino"]));
+    saveRamOnnx.store (settings["saveRamOnnx"].isBool() && bool (settings["saveRamOnnx"]));
     if (settings["cpuThreads"].isInt())
         requestedThreads.store (juce::jlimit (1, maxCpuThreads(), int (settings["cpuThreads"])));
     parameters.getParameter ("syncMode")->setValueNotifyingHost (bool (settings["async"]) ? 0.f : 1.f);
@@ -183,6 +185,8 @@ juce::Result DeReverbProcessor::saveSettings() const
     object.setProperty ("advanced", isAdvancedView());
     object.setProperty ("cpuRuntime", runtimeId (cpuRuntime()));
     object.setProperty ("cpuThreads", cpuThreads());
+    object.setProperty ("saveRamOpenVino", saveRamOpenVino.load());
+    object.setProperty ("saveRamOnnx", saveRamOnnx.load());
     object.setProperty ("async", ! syncRequestedForModel());
     object.setProperty ("safe", safeMode->load() >= 0.5f);
     object.setProperty ("gpu", isGpuRequested());
@@ -225,6 +229,8 @@ void DeReverbProcessor::getStateInformation (juce::MemoryBlock& data)
     state.setProperty ("modelSetVersion", modelSetVersion, nullptr);
     state.setProperty ("cpuRuntime", runtimeId (cpuRuntime()), nullptr);
     state.setProperty ("cpuThreads", cpuThreads(), nullptr);
+    state.setProperty ("saveRamOpenVino", saveRamOpenVino.load(), nullptr);
+    state.setProperty ("saveRamOnnx", saveRamOnnx.load(), nullptr);
     state.setProperty ("advancedView", isAdvancedView(), nullptr);
     bool frozen = false;
     const auto seed = roomMonitor.save (&frozen);
@@ -247,6 +253,10 @@ void DeReverbProcessor::setStateInformation (const void* data, int bytes)
         state.removeProperty ("cpuRuntime", nullptr);
         requestedThreads.store (juce::jlimit (1, maxCpuThreads(), int (state.getProperty ("cpuThreads", 1))));
         state.removeProperty ("cpuThreads", nullptr);
+        saveRamOpenVino.store (bool (state.getProperty ("saveRamOpenVino", false)));
+        saveRamOnnx.store (bool (state.getProperty ("saveRamOnnx", false)));
+        state.removeProperty ("saveRamOpenVino", nullptr);
+        state.removeProperty ("saveRamOnnx", nullptr);
         const bool multiple = state.hasProperty ("roomProfilesV3");
         const auto encoded = state.getProperty ("roomProfilesV3", state.getProperty ("roomProfileV2", state.getProperty ("wideRoomV1"))).toString();
         state.removeProperty ("roomProfilesV3", nullptr);
@@ -259,7 +269,11 @@ void DeReverbProcessor::setStateInformation (const void* data, int bytes)
         if (replaceRoom)
         {
             juce::MemoryOutputStream decoded;
-            if (encoded.isNotEmpty() && encoded.length() <= (multiple ? 8388608 : 1400000) && juce::Base64::convertFromBase64 (decoded, encoded))
+            // Version 7 changed the frequency grid and every recurrent network.
+            // A previous profile has the same length but incompatible GRU states.
+            const bool compatible = int (state.getProperty ("modelSetVersion", 0)) == modelSetVersion;
+            if (compatible && encoded.isNotEmpty() && encoded.length() <= (multiple ? 8388608 : 1400000)
+                && juce::Base64::convertFromBase64 (decoded, encoded))
                 roomMonitor.restore (decoded.getData(), decoded.getDataSize(), frozen);
             else
                 roomMonitor.forgetAll();

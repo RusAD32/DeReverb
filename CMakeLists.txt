@@ -29,9 +29,12 @@ option(DEREVERB_TCN_INT8 "Embed calibrated INT8 TCN pointwise layers; retain FP3
 option(DEREVERB_UVR_PROTOTYPE "Build the UVR context comparison prototype" ON)
 if(DEREVERB_FASTENHANCER_PROTOTYPE)
     set(DEREVERB_UVR_PROTOTYPE OFF)
-    set(MODEL_SET a_fast b_quality c_alternate d_large room_broad room_delay room_adaptive)
+    set(MODEL_SET a_fast b_quality c_alternate d_large room_broad room_delay room_adaptive
+        room_delay_quality_a room_delay_quality_b)
     set(MODEL_MANIFEST selected_models.json)
     set(DEREVERB_LOCAL_MODEL_SET ON)
+    # The temporal decoder and its host-side delay rings form a single model.
+    set(MCRNET_LARGE_PREVIEW_HOPS 94 CACHE STRING "Preview of the embedded Large export" FORCE)
     set(MODEL_MANIFEST_PATH "${CMAKE_CURRENT_SOURCE_DIR}/Models/${MODEL_MANIFEST}")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${MODEL_MANIFEST_PATH}")
     file(READ "${MODEL_MANIFEST_PATH}" SELECTED_MODELS)
