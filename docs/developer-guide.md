@@ -10,10 +10,10 @@ are **Quality A** (internal model B) with **Auto Learn** on. Fast defaults to
 
 | Menu | Saved ID | Checkpoint | Added neural lookahead |
 | --- | --- | --- | ---: |
-| Fast | A | Compact 130k | 1,024 samples |
-| Quality A | B | Wide 120k, 128 per-band and 384 global units | 4,096 samples |
-| Quality B | C | Wide 115k, 144 per-band and 256 global units | 4,096 samples |
-| Maximum (very slow) | D | Large Joint 75k | 81,920 samples |
+| Fast | A | Compact 140k | 1,024 samples |
+| Quality A | B | Wide 127.5k, 128 per-band and 384 global units | 4,096 samples |
+| Quality B | C | Wide 122.5k, 144 per-band and 256 global units | 4,096 samples |
+| Maximum (very slow) | D | Large 77.5k with 94 hops of preview | 48,128 samples |
 
 **Try B** switches from Quality A to Quality B. **Try A** switches back.
 Compare the same recording with both. Their overall quality is similar and
@@ -21,18 +21,28 @@ individual voices can favor either layout. Stop playback before switching
 models. A different model needs its own room estimate. Single model letters
 in older measurements and project data refer to the saved IDs above.
 
-All four models use FP32 and 512-sample hops. A uses its existing alignment
-delay for the extra two hops. The paired-room TCN previously in C has been
-replaced. Saved selections retain their letters, so older sessions using A
-or C will sound different. C also has a longer delay than the previous C.
-Keep a copy of the previous plug-in to reproduce older renders.
+Model set 7 uses FP32, 512-sample hops and a 96-band frequency grid based on
+room impulse responses. The grid allocates 57 bands below 3 kHz, 21 from
+3 to 8 kHz and 18 above 8 kHz. All four checkpoints changed. Model IDs,
+controls and automation are preserved. Earlier profiles contain recurrent
+states trained for different bands, so project recall skips those profiles
+and their locks. Keep the previous plug-in to reproduce older renders.
+
+Fast Light uses a gentler phase correction than Quality Full. Each Quality
+network uses its own Full estimator after 10,000 additional filter updates.
+Maximum uses the adaptive estimator with 48 hops of filter preview and an
+80-hop microphone comparison. Its 51,200-sample sync delay includes all of
+this processing. The CMake build selects the matching 94-hop inference
+engine. It requires the updated MCRNet-Inference source with support for
+the two additional delay estimators.
+
 Linux and Windows default to OpenVINO on the CPU and also offer ONNX Runtime.
 The macOS build uses ONNX Runtime on the CPU.
 The model files are hash-checked against
 [Models/selected_models.json](../Models/selected_models.json) during configuration.
 [Models/plugin_models.json](../Models/plugin_models.json) records the current model
 mapping and latency settings. Older exports and research scripts are retained
-for historical experiments; they are not the active model set.
+for historical experiments. The build embeds only the files in the selected manifest.
 
 No Python, model downloads or GPU are required during playback. PFFFT performs
 3,072-point MCRNet transforms. r8brain handles other supported host sample rates.
@@ -65,7 +75,7 @@ pins the Git revision. Use a fresh build directory when changing source mode.
 
 ## Build
 
-Use CMake 3.22+, Ninja and a C++20 compiler. Linux also needs the usual JUCE
+Use CMake 3.25+ for the checked-in presets, Python 3.12, Ninja and a C++20 compiler. Linux also needs the usual JUCE
 system dependencies (ALSA, X11 extensions, fontconfig). From this repository:
 
 ```sh
@@ -95,36 +105,61 @@ build/linux-release-x64/DeReverbProcessorTests --settings-only
 build/linux-release-x64/DeReverbProcessorTests --safe-mode-only
 ```
 
-The checked-in CMake version remains 0.9.0. Training data, checkpoints, local
+Training data, checkpoints, local
 listening renders and binary build archives are not required to build the plugin.
 See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) and [Licenses](../Licenses).
 
 ## GitHub release builds
 
-The **Release VST3 binaries** workflow runs on creation of a tag (any name)
-and on publication of a GitHub release, including a prerelease. Branch pushes,
-pull requests, tag updates and deletions do not build binaries. Tag creation
-and release publication are separate events, so doing both can produce two runs.
-The workflow uses GitHub-hosted runners and keeps the packaged plug-ins and
-validation logs under **Actions → Release VST3 binaries → Artifacts** for 30 days.
-It does not create releases or change release assets.
+[Release VST3 binaries](../.github/workflows/release.yml) starts a build
+when a new Git tag is pushed. Branch pushes, pull requests, moves or deletions
+of tags and publishing a release for an existing tag do not trigger builds.
+For a rehearsal, open [Actions → Release VST3 binaries](https://github.com/RusAD32/DeReverb/actions/workflows/release.yml),
+choose **Run workflow** and select `main`. This leaves the tags and releases untouched.
 
-The build matrix packages Windows x64, Linux x64 and macOS arm64. These are
-the standard ONNX Runtime builds with OpenVINO on Windows and Linux. They
-exclude the optional NVIDIA CUDA package. The macOS build is ad-hoc signed.
-The VST3 factory check, Steinberg extended validator and pluginval level 10
-must pass on each platform before its bundle is uploaded. Keep the complete
-bundle and the accompanying model terms together.
+| GitHub-hosted runner | Target | Archive inside the artifact |
+| --- | --- | --- |
+| `ubuntu-24.04` | Linux x64 | `DeReverb-Linux-x64.tar.gz` |
+| `windows-2025` | Windows x64, ClangCL | `DeReverb-Windows-x64.zip` |
+| `macos-15` | Apple Silicon, macOS 14+ | `DeReverb-macOS-arm64.zip` |
+
+Each job checks out the engine commit from [cmake/MCRNet.cmake](../cmake/MCRNet.cmake).
+CMake verifies all four networks and five filter files. The factory test,
+Steinberg extended validator and pluginval level 10 must pass before packaging.
+The packager checks the runtime libraries and notices. macOS uses an ad-hoc
+signature. All builds include ONNX Runtime. Windows and Linux also include
+OpenVINO. NVIDIA CUDA requires a [separate build](../gpu-acceleration.md).
+
+Download the `DeReverb-VST3-…` artifacts and the corresponding
+`DeReverb-validation-…` logs from the workflow run within 30 days.
+A successful job only uploads an Actions artifact. The workflow has read-only
+repository permissions and never publishes a release or changes its assets.
+Keep the complete plug-in bundle and model terms together.
 
 ### Engine access
 
-Once **RusAD32/MCRNet-Inference** is public, GitHub's built-in token is enough.
-While the engine is private, even a public DeReverb repository needs a
-`MCRNET_READ_TOKEN` Actions secret to build. Set it in DeReverb using a
-fine-grained token limited to the engine repository with read-only **Contents**
-permission. The workflow checks out the exact revision in
-[cmake/MCRNet.cmake](../cmake/MCRNet.cmake) and disables credential persistence.
-Only trusted maintainers should be able to create release tags.
+While MCRNet-Inference is private, configure **one** of these credentials
+for the DeReverb repository before starting a build.
+
+- Register a dedicated [read-only deploy key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys)
+  on MCRNet-Inference. Store its private half in the DeReverb Actions secret
+  `MCRNET_DEPLOY_KEY`. Leave write access disabled.
+- Alternatively, set `MCRNET_READ_TOKEN` to a fine-grained token limited to
+  the engine repository with **Contents** read permission.
+
+The built-in token is sufficient if MCRNet-Inference is public.
+The workflow disables credential persistence. Restrict permission to modify
+workflows and push tags to trusted maintainers.
+
+### Before creating a release tag
+
+1. Check that the engine revision is available on GitHub and that the model
+   files match [the manifest](../Models/selected_models.json).
+2. Update the version in [CMakeLists.txt](../CMakeLists.txt) and
+   [Models/plugin_models.json](../Models/plugin_models.json) together.
+   A tag does not change the version reported to the host.
+3. Review the model terms, notices and project migration notes. Check all
+   three builds using the manual run before tagging the reviewed commit.
 
 ## Plug-in validation
 

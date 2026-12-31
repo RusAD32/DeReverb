@@ -1,9 +1,11 @@
 # Opt-in GPU inference
 
-The [current four-model build](validation/mcrsn-20261217/README.md) supports
-GPU inference on all four MCRNet models. The room estimator runs on the CPU.
-See the [current VST3 render and playback timings](validation/gpu-history-20261217/README.md)
-for all four models. The historical benchmarks below refer to earlier model sets.
+All four [current models](docs/developer-guide.md#model-versions-and-compatibility)
+support optional GPU inference. The room estimator runs on the CPU.
+The [December 17 playback measurements](validation/gpu-history-20261217/README.md)
+use the previous checkpoints. In particular, Maximum now has a shorter preview.
+Use the latency shown in the plug-in for the current model.
+
 CPU is the factory default. The GPU button applies to one instance.
 [Save settings](docs/user-guide.md#cpu-runtime-and-saved-defaults) can also make it
 the local default on this computer. This preference applies when creating
@@ -13,7 +15,7 @@ the implementation used during warm-up and fallback, independently of the GPU pr
 
 At plugin construction, DeReverb enumerates runtime providers and hardware. CUDA
 checks driver device enumeration without creating a CUDA context or allocating
-model memory; DirectML checks hardware DXGI adapters; OpenVINO enumerates GPU
+model memory. DirectML probes hardware DXGI adapters for Direct3D 12 support. OpenVINO enumerates GPU
 devices. On macOS, CoreML provider availability is checked. Discovery submits no
 inference work. The plug-in validates graph and driver support when GPU
 processing is requested by the button or a saved local preference. No runtime downloads occur.
@@ -41,8 +43,11 @@ Discovery prefers CUDA, then DirectML on Windows, MIGraphX on Linux, and native
 OpenVINO GPU if present. Under Wine, DeReverb skips the OpenVINO GPU provider
 because Wine can enumerate a device and then abort the host in an unimplemented
 OpenCL call. OpenVINO CPU remains available. Native Windows and Linux retain
-OpenVINO GPU detection. macOS uses CoreML. CUDA, MIGraphX and DirectML use
-device 0. OpenVINO uses its default GPU. The four MCRNet checkpoints use
+OpenVINO GPU detection. macOS uses CoreML. CUDA and MIGraphX use
+device 0. DirectML selects the first hardware adapter that passes the
+[Direct3D 12 device probe](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-d3d12createdevice)
+and passes its [DXGI index](https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html)
+to ONNX Runtime. OpenVINO uses its default GPU. The four MCRNet checkpoints use
 native execution providers. The older TensorRT and prepared CoreML files
 belong to earlier checkpoints and are incompatible with this model set.
 
@@ -60,6 +65,15 @@ with a different distribution. The pinned development API is 1.31.0. DirectML
 and CUDA distributions normally differ, so select the intended distribution at
 build time. Existing CPU OpenVINO dependencies remain necessary on Windows/Linux.
 macOS's current native ORT distribution already includes CoreML.
+
+The standard Linux build also detected an RTX 3060 through OpenVINO 2026.4.1.
+This exercised the OpenVINO GPU path independently of CUDA. On this path the
+two Wide models select the oldest cached frame with an equivalent Gather
+operation to avoid a GPU compiler error when adjacent slices are merged.
+Run `DeReverbGpuTests --correctness` to check the selected device against CPU
+output on both concurrent streams, including state transfer and reset.
+Check the detected route in the log before interpreting the result. Provider
+discovery alone does not establish that a model can compile or run correctly.
 
 For NVIDIA, fetch the pinned SDK without replacing CPU dependencies. The
 `--platform windows` option can also be used from a Linux cross-build machine;

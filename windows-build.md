@@ -1,6 +1,13 @@
 # Windows x64 build
 
-Build from Linux with the installed Clang/MSVC ABI environment:
+For a native Windows build, the [tag workflow](docs/developer-guide.md#github-release-builds)
+uses ClangCL on a GitHub-hosted Windows x64 runner. It packages the VST3 after
+validation. The instructions below describe the separate Linux cross-build,
+which can also produce a standalone application.
+
+## Cross-build from Linux
+
+Use the installed Clang/MSVC ABI environment.
 
 ```sh
 python3 scripts/fetch_windows_dependencies.py
@@ -58,6 +65,16 @@ and actual DLL unloading. Non-Windows runtime ownership is retained.
 Windows bundles delay-load the inference runtimes from their own module directory;
 no DAW-specific PATH or installation into the host's program folder is required.
 ONNX API initialization is explicit and synchronized before environment creation.
+
+When running the loose editor, processor or GPU test executables on a separate
+Windows machine, copy the DLLs from the matching bundle's
+`Contents\x86_64-win` directory alongside the executables. Putting that
+directory on PATH alone can select an older system copy of ONNX Runtime.
+The VST3 factory test should also be run with the intact bundle and no
+extra DLLs beside the test host to check module-relative loading.
+Run `DeReverbEditorWindowTests.exe <absolute-output-path.png>` on a signed-in
+desktop. A guest-agent service session can capture the component snapshot
+without delivering native Direct2D repaint events.
 
 Validated in the Windows-VST3 Tiny11 VM with REAPER 7.84, using a normal
 host launch without PATH changes. Native DSP/factory tests and the REAPER

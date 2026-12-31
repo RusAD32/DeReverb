@@ -4,11 +4,11 @@
 
 > **AI disclosure** — AI tools were used during the development of DeReverb.
 
-DeReverb by RusAD reduces room reflections and reverb tails in speech and singing. Put it on a mono or stereo voice track, listen to the cleaned voice, then blend back as much of the room as you want.
+DeReverb by RusAD is a VST3 plug-in for reducing early reflections and reverb tails in speech and singing. Put it on a mono or stereo voice track, listen to the cleaned voice, then blend back as much of the room as you want.
 
 The four MCRNet models run locally. You can process audio on the CPU without downloading models or sending recordings to a server. Please read the [model terms](#model-terms-and-training-credits) before use.
 
-<img src="validation/ui-20261218/simple.png" width="640" alt="DeReverb with Quality A selected, Clean Voice at 0 dB and Extracted Reverb muted">
+<img src="docs/images/history.png" width="640" alt="DeReverb with Quality A selected, Clean Voice at 0 dB and Extracted Reverb muted">
 
 ## Main features
 
@@ -16,18 +16,19 @@ The four MCRNet models run locally. You can process audio on the CPU without dow
 - **Auto Learn** adapts to the room during playback and remembers the room profile in your project.
 - **Delta** lets you hear what the plug-in takes out. Listen for quiet syllables, breaths and word endings.
 - **Advanced** offers separate control over low, mid and high frequencies and an optional spectral processor for lingering tails.
+- **Save RAM** lets several instances share a CPU model. Each track keeps its own audio and room profile.
 
 ## Download and install
 
-Check [Releases](https://github.com/RusAD32/DeReverb/releases) for a plug-in archive. If only source code is listed, sign in to GitHub and open a recent successful [VST3 build](https://github.com/RusAD32/DeReverb/actions/workflows/release.yml). Under **Artifacts**, choose `DeReverb-VST3-…` for your system. Build downloads expire after 30 days.
+Check [Releases](https://github.com/RusAD32/DeReverb/releases) for a packaged build. For a tagged test build, sign in to GitHub, open the matching [VST3 build](https://github.com/RusAD32/DeReverb/actions/workflows/release.yml) and select the artifact for your system. Actions downloads expire after 30 days.
 
-Unpack the download, including any archive inside it. Copy the entire **DeReverb.vst3** bundle into your VST3 folder.
+Unpack the download, including the archive inside it. Copy the entire **DeReverb.vst3** bundle into your VST3 folder.
 
-| System | VST3 folder |
-| --- | --- |
-| Windows x64 | `C:\Program Files\Common Files\VST3` |
-| macOS 14+ (Apple Silicon) | `~/Library/Audio/Plug-Ins/VST3` |
-| Linux x64 | `~/.vst3` |
+| System | Actions artifact | VST3 folder |
+| --- | --- | --- |
+| Windows x64 | `DeReverb-VST3-Windows-x64` | `C:\Program Files\Common Files\VST3` |
+| macOS 14+ (Apple Silicon) | `DeReverb-VST3-macOS-arm64` | `~/Library/Audio/Plug-Ins/VST3` |
+| Linux x64 | `DeReverb-VST3-Linux-x64` | `~/.vst3` |
 
 Restart your DAW or rescan its plug-ins. Keep the bundled licenses and `MODEL-TERMS.txt` with the plug-in.
 
@@ -41,16 +42,22 @@ Restart your DAW or rescan its plug-ins. Keep the bundled licenses and `MODEL-TE
 
 ## Choosing a model
 
-Stop playback before switching. The menu shows the expected latency for your session.
+Stop playback before switching. The [model menu](docs/images/menu.png) shows the expected delay for your project. You can leave a 44.1 kHz project at its original rate. The plug-in handles conversion to and from 48 kHz internally.
 
-| Model | When to try it | Delay at 48 kHz¹ |
-| --- | --- | ---: |
-| Fast | Several voice tracks or a limited CPU budget | 85 ms |
-| Quality A | Start here for dialogue and vocals | 171 ms |
-| Quality B | Compare the same phrase with **Try B** if A softens a word ending or leaves a tail | 171 ms |
-| Maximum (very slow) | Offline rendering when you can afford the extra processing time | 1.77 s |
+| Model | When to try it | 44.1 kHz¹ | 48 kHz¹ |
+| --- | --- | ---: | ---: |
+| Fast | Several voice tracks or a limited CPU budget | 130 ms | 85 ms |
+| Quality A | Start here for dialogue and vocals | 220 ms | 171 ms |
+| Quality B | Compare the same phrase with **Try B** if A softens a word ending or leaves a tail | 220 ms | 171 ms |
+| Maximum (very slow) | Offline rendering when you can afford the extra processing time | 1.11 s | 1.07 s |
 
-¹ Neural processing only, with the default buffering settings. Even Fast adds a noticeable delay when monitoring a microphone live.
+¹ Neural processing delay with default buffering. Hover over the latency display for the exact number of samples. Even Fast adds a noticeable delay when monitoring a microphone live.
+
+### Updating an existing project
+
+Model set 7 changes the frequency bands in all four models. Previous projects keep their controls and automation. Old room profiles and locks are cleared. Play a few seconds of representative audio with **Auto Learn** on, check the mix, then lock the room again if needed. Keep the previous build if you need to reproduce an earlier render.
+
+For a project with many tracks, try **Settings → Save RAM** on instances with the same model, CPU runtime and thread count. Sharing can affect playback headroom. The option starts off and is unavailable while GPU acceleration is on.
 
 [Advanced controls](docs/user-guide.md) cover room locking, bands, spectral processing, automation and CPU settings. If you're updating from an older build, check [model compatibility](docs/developer-guide.md#model-versions-and-compatibility) before reopening a mix.
 
