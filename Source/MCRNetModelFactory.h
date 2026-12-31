@@ -1,6 +1,6 @@
 #pragma once
 #include "CpuRuntime.h"
-#include "RoomLearning.h"
+#include "ModelOrder.h"
 #include <mcrnet/Inference.h>
 #include <mcrnet/MCRNetHistory.h>
 #include <DeReverbModels.h>
@@ -9,8 +9,6 @@
 
 namespace dereverb
 {
-inline constexpr int embeddedModelCount=4;
-
 static_assert (LargeHistory::preview == 94, "Maximum needs the 94-hop MCRNet streaming engine");
 inline RoomWeights embeddedRoomWeights()
 {
@@ -21,19 +19,20 @@ inline RoomWeights embeddedRoomWeights()
              { room_delay_quality_b_bin, room_delay_quality_b_binSize } };
 }
 
-inline mcrnet::Model embeddedModel(int index)
+inline mcrnet::Model embeddedModel (int index)
 {
     using namespace DeReverbModels;
-    switch(index)
+    const auto slot = static_cast<RoomModel> (index);
+    switch (slot)
     {
-        case 0: return { RoomModel::wide, { mcrsn_wide_127500_onnx, mcrsn_wide_127500_onnxSize },
-                         "Wide MCRNet RIR 127.5k" };
-        case 1: return { RoomModel::alternate, { mcrsn_wide_alt_122500_onnx, mcrsn_wide_alt_122500_onnxSize },
-                         "Wide MCRNet RIR 144/256 122.5k" };
-        case 2: return { RoomModel::fast, { mcrsn_compact_140000_onnx, mcrsn_compact_140000_onnxSize },
-                         "Compact MCRNet RIR 140k" };
-        case 3: return { RoomModel::large, { mcrsn_large_rir_77500_onnx, mcrsn_large_rir_77500_onnxSize },
-                         "Large MCRNet RIR 77.5k" };
+        case RoomModel::wide:
+            return { slot, { mcrsn_wide_127500_onnx, mcrsn_wide_127500_onnxSize }, "Wide MCRNet RIR 127.5k" };
+        case RoomModel::alternate:
+            return { slot, { mcrsn_wide_alt_122500_onnx, mcrsn_wide_alt_122500_onnxSize }, "Wide MCRNet RIR 144/256 122.5k" };
+        case RoomModel::fast:
+            return { slot, { mcrsn_compact_140000_onnx, mcrsn_compact_140000_onnxSize }, "Compact MCRNet RIR 140k" };
+        case RoomModel::large:
+            return { slot, { mcrsn_large_rir_77500_onnx, mcrsn_large_rir_77500_onnxSize }, "Large MCRNet RIR 77.5k" };
         default: throw std::runtime_error("Unknown embedded model");
     }
 }

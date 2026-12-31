@@ -28,8 +28,20 @@ juce::NormalisableRange<float> levelParameterRange()
 auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::ParameterLayout
 {
     juce::AudioProcessorValueTreeState::ParameterLayout result;
-    result.add (std::make_unique<juce::AudioParameterFloat> (
-        juce::ParameterID { "strength", 1 }, "Strength", juce::NormalisableRange<float> (0, 100, 0.1f), 100.0f));
+    const auto addSwitch = [&result] (const char* id, const char* name, bool initial,
+                                      juce::AudioParameterBoolAttributes attributes = {})
+    {
+        result.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id, 1 }, name, initial, attributes));
+    };
+    const auto addPercent = [&result] (const char* id, const char* name, float initial = 100.0f)
+    {
+        result.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { id, 1 }, name, juce::NormalisableRange<float> (0, 100, 0.1f), initial));
+    };
+    const auto routing = juce::AudioParameterBoolAttributes().withAutomatable (false);
+
+    // Registration order is part of the plug-in's host interface. Append new controls at the end.
+    addPercent ("strength", "Strength");
     result.add (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { "output", 1 }, "Output", juce::NormalisableRange<float> (-24, 12, 0.1f), 0.0f));
     result.add (std::make_unique<juce::AudioParameterChoice> (
@@ -55,36 +67,19 @@ auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::
     result.add (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { "silenceMode", 1 }, "Silence",
         juce::StringArray { "Continuous", "Pause after 1 s", "Pause after 2 s" }, 2));
-    result.add (std::make_unique<juce::AudioParameterBool> (
-        juce::ParameterID { "cleanEnabled", 1 }, "Clean Enable", true));
-    result.add (std::make_unique<juce::AudioParameterBool> (
-        juce::ParameterID { "reverbEnabled", 1 }, "Reverb Enable", false));
-    result.add (std::make_unique<juce::AudioParameterBool> (
-        juce::ParameterID { "safeMode", 1 }, "Safe mode", false,
-        juce::AudioParameterBoolAttributes().withAutomatable (false)));
-    result.add (std::make_unique<juce::AudioParameterBool> (
-        juce::ParameterID { "syncMode", 1 }, "Sync", true,
-        juce::AudioParameterBoolAttributes().withAutomatable (false)));
-    const auto routing = juce::AudioParameterBoolAttributes().withAutomatable (false);
-    result.add (std::make_unique<juce::AudioParameterBool> (
-        juce::ParameterID { "neuralBypass", 1 }, "Neural Power Off", false, routing));
-    result.add (std::make_unique<juce::AudioParameterBool> (
-        juce::ParameterID { "spectralBypass", 1 }, "Spectral Power Off", true, routing));
-    result.add (std::make_unique<juce::AudioParameterBool> (
-        juce::ParameterID { "spectralAfter", 1 }, "Spectral After Neural", true, routing));
-    result.add (std::make_unique<juce::AudioParameterFloat> (
-        juce::ParameterID { "spectralStrength", 1 }, "Spectral Strength",
-        juce::NormalisableRange<float> (0, 100, 0.1f), dereverb::SpectralTail::defaultStrengthPercent));
-    result.add (std::make_unique<juce::AudioParameterBool> (
-        juce::ParameterID { "chainDelta", 1 }, "Global Delta", false));
-    result.add (std::make_unique<juce::AudioParameterBool> (
-        juce::ParameterID { "chainBypass", 1 }, "Global Bypass", false));
-    for (const auto& band : { std::pair { "bandLow", "Low Strength" },
-                              std::pair { "bandMid", "Mid Strength" },
-                              std::pair { "bandHigh", "High Strength" } })
-        result.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { band.first, 1 }, band.second,
-            juce::NormalisableRange<float> (0, 100, 0.1f), 100.0f));
+    addSwitch ("cleanEnabled", "Clean Enable", true);
+    addSwitch ("reverbEnabled", "Reverb Enable", false);
+    addSwitch ("safeMode", "Safe mode", false, routing);
+    addSwitch ("syncMode", "Sync", true, routing);
+    addSwitch ("neuralBypass", "Neural Power Off", false, routing);
+    addSwitch ("spectralBypass", "Spectral Power Off", true, routing);
+    addSwitch ("spectralAfter", "Spectral After Neural", true, routing);
+    addPercent ("spectralStrength", "Spectral Strength", dereverb::SpectralTail::defaultStrengthPercent);
+    addSwitch ("chainDelta", "Global Delta", false);
+    addSwitch ("chainBypass", "Global Bypass", false);
+    addPercent ("bandLow", "Low Strength");
+    addPercent ("bandMid", "Mid Strength");
+    addPercent ("bandHigh", "High Strength");
     auto lowRange = juce::NormalisableRange<float> (80, 1500, 1);
     auto highRange = juce::NormalisableRange<float> (1600, 12000, 1);
     lowRange.setSkewForCentre (350);
@@ -98,8 +93,7 @@ auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::
     result.add (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { "spectralTailTime", 1 }, "Spectral Tail Time",
         tailTimeRange, dereverb::SpectralTail::defaultTailTimeMs));
-    result.add (std::make_unique<juce::AudioParameterBool> (
-        juce::ParameterID { "autoLearn", 1 }, "Auto Learn", true));
+    addSwitch ("autoLearn", "Auto Learn", true);
     result.add (std::make_unique<dereverb::RoomChangeParameter>());
     const auto addFilter = [&result] (const char* id, const char* name, dereverb::RoomQuality initial)
     {
@@ -108,12 +102,8 @@ auto DeReverbProcessor::makeParameters() -> juce::AudioProcessorValueTreeState::
             int (initial), juce::AudioParameterChoiceAttributes().withAutomatable (false)));
     };
     addFilter ("roomQuality", "Room filter", dereverb::RoomQuality::full);
-    // Append live audition parameters so existing power IDs and indices stay stable.
-    result.add (std::make_unique<juce::AudioParameterBool> (
-        juce::ParameterID { "neuralLiveBypass", 1 }, "Neural Bypass", false));
-    result.add (std::make_unique<juce::AudioParameterBool> (
-        juce::ParameterID { "spectralLiveBypass", 1 }, "Spectral Bypass", false));
-    // Keep every existing host parameter index stable.
+    addSwitch ("neuralLiveBypass", "Neural Bypass", false);
+    addSwitch ("spectralLiveBypass", "Spectral Bypass", false);
     addFilter ("fastRoomQuality", "Fast room filter", dereverb::RoomQuality::light);
     return result;
 }

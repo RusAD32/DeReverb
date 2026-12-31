@@ -26,7 +26,7 @@ set(room_callback [=[if (auto* param = comPluginInstance->getParamForVSTParamID 
                     {
                         if (auto* room = dynamic_cast<::dereverb::RoomChangeParameter*> (param))
                         {
-                            room->count = 0;
+                            room->clearPoints();
                             for (Steinberg::int32 point = 0; point < numPoints; ++point)
                                 if (const auto edge = getPointFromQueue (paramQueue, point))
                                     room->push (edge->offsetSamples, static_cast<float> (edge->value));

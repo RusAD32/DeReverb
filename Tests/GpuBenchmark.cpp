@@ -42,10 +42,13 @@ double cpuSeconds(){
 }
 double percentile(std::vector<double> values,double q){std::sort(values.begin(),values.end());return values[static_cast<size_t>((values.size()-1)*q)];}
 struct Model {
- char label;
- explicit Model(char value):label(value){}
+ int index;
+ explicit Model(std::string_view label) {
+  const auto choice=modelChoiceForId(label);
+  if(choice<0) throw std::runtime_error("Unknown benchmark model");
+  index=modelSlotForChoice(choice);
+ }
  BackendFactory factory(bool ov,GpuProvider gpu=GpuProvider::none,mcrnet::GpuOptions options={})const{
-  const auto index=label=='A'?2:label=='C'?1:label=='D'?3:0;
   if(gpu!=GpuProvider::none)return makeEmbeddedGpuFactory(index,gpu,1,{},std::move(options));
   return makeEmbeddedFactory(index,1,{},{},ov?CpuRuntime::openVino:CpuRuntime::onnxRuntime);
  }
@@ -57,7 +60,7 @@ std::vector<float> signal(){
   result[i]=static_cast<float>(.07*std::sin(2*3.141592653589793*137*t)+.04*std::sin(2*3.141592653589793*421*t)+.02*std::sin(2*3.141592653589793*2531*t))+noise;}
  return result;
 }
-void micro(char label,const std::string& device,int repeat){
+void micro(const std::string& label,const std::string& device,int repeat){
  Model model(label);std::shared_ptr<GpuController> control;
  std::unique_ptr<EnhancementBackend> backend;
  if(device=="cuda_wrapper" || device=="cuda_stock_wrapper") {
@@ -98,7 +101,7 @@ void micro(char label,const std::string& device,int repeat){
 #endif
  std::cout<<"}"<<std::endl;
 }
-void paced(char label,const std::string& device,int count,bool stereo,int repeat,double duration){
+void paced(const std::string& label,const std::string& device,int count,bool stereo,int repeat,double duration){
  Model model(label);const bool useGpu=device!="openvino" && device!="ort";
  const auto provider=device.rfind("coreml",0)==0?GpuProvider::coreML:GpuProvider::cuda;
  mcrnet::GpuOptions options;options.shareCoreMLSession=device=="coreml_shared";options.cudaGraph=device=="cuda_graph";
@@ -145,14 +148,12 @@ int main(int argc,char**argv){try{
  std::cout<<std::setprecision(9);
  if(argc<5)throw std::runtime_error("Usage: benchmark micro A|B|C|D openvino|ort|cuda|coreml repeat OR paced A|B|C|D provider instances stereo(0|1) repeat seconds");
  const std::string label=argv[2],kind=argv[1],device=argv[3];
- if(label!="A" && label!="B" && label!="C" && label!="D")
-  throw std::runtime_error("Unknown benchmark model");
  if(device!="openvino" && device!="ort" && device!="cuda" && device!="cuda_graph" &&
     device!="cuda_stock" && device!="coreml" && device!="coreml_shared" &&
     !(kind=="micro" && (device=="cuda_wrapper" || device=="cuda_stock_wrapper" || device=="cuda_legacy")))
   throw std::runtime_error("Unknown benchmark device");
- if(kind=="micro")micro(label.front(),device,std::stoi(argv[4]));
- else if(kind=="paced" && argc==8)paced(label.front(),device,std::stoi(argv[4]),std::stoi(argv[5])!=0,std::stoi(argv[6]),std::stod(argv[7]));
+ if(kind=="micro")micro(label,device,std::stoi(argv[4]));
+ else if(kind=="paced" && argc==8)paced(label,device,std::stoi(argv[4]),std::stoi(argv[5])!=0,std::stoi(argv[6]),std::stod(argv[7]));
  else throw std::runtime_error("Invalid benchmark arguments");
  return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

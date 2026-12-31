@@ -2,6 +2,8 @@
 
 #include <juce_audio_processors_headless/juce_audio_processors_headless.h>
 #include <array>
+#include <span>
+#include <utility>
 
 namespace dereverb
 {
@@ -16,15 +18,30 @@ public:
     bool isDiscrete() const override { return true; }
 
     struct Point { int offset = 0, token = 0; };
-    std::array<Point, 256> points {};
-    int count = 0;
+    void clearPoints() noexcept { count = 0; }
 
     void push (int offset, float normalized) noexcept
     {
         const auto token = juce::roundToInt (convertFrom0to1 (normalized));
-        if (count > 0 && points[static_cast<size_t> (count - 1)].token == token) return;
-        count = juce::jmin (count + 1, static_cast<int> (points.size()));
-        points[static_cast<size_t> (count - 1)] = { offset, token };
+        if (count > 0 && points[count - 1].token == token) return;
+        if (count < points.size()) ++count;
+        points[count - 1] = { offset, token };
     }
+
+    // Consume on the audio thread, before the next wrapper callback. Hosts
+    // without sample offsets supply a single value at the start of the block.
+    std::span<const Point> takePoints() noexcept
+    {
+        if (count == 0)
+        {
+            points[0] = { 0, get() };
+            return { points.data(), 1 };
+        }
+        return { points.data(), std::exchange (count, 0) };
+    }
+
+private:
+    std::array<Point, 256> points {};
+    std::size_t count = 0;
 };
 }

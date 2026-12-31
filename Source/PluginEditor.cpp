@@ -40,13 +40,12 @@ constexpr int controlHeight = 32;
 constexpr int controlGap = 8;
 constexpr int bandsWidth = 504;
 
-constexpr int qualityAId = dereverb::modelChoiceForSlot (int (dereverb::RoomModel::wide)) + 1;
-constexpr int qualityBId = dereverb::modelChoiceForSlot (int (dereverb::RoomModel::alternate)) + 1;
-constexpr int bestModelId = dereverb::modelChoiceForSlot (int (dereverb::RoomModel::large)) + 1;
+constexpr int qualityAId = dereverb::modelMenuId (dereverb::RoomModel::wide);
+constexpr int qualityBId = dereverb::modelMenuId (dereverb::RoomModel::alternate);
+constexpr int bestModelId = dereverb::modelMenuId (dereverb::RoomModel::large);
 const char* modelCost (int id)
 {
-    return id > 0 && id <= int (dereverb::hostModels.size())
-        ? dereverb::hostModels[static_cast<size_t> (id - 1)].cpuCost : "Medium";
+    return dereverb::modelForChoice (id - 1).cpuCost;
 }
 juce::String milliseconds (int ms)
 {
@@ -469,7 +468,7 @@ struct DeReverbEditor::LookAndFeel final : juce::LookAndFeel_V4
     }
 
     DeReverbEditor& editor;
-    std::array<int, 4> menuLatency {};
+    dereverb::ModelLatencies menuLatency {};
     using MenuOptions = juce::PopupMenu::Options;
     MenuOptions getOptionsForComboBoxPopupMenu (juce::ComboBox& box, juce::Label& label) override
     {
@@ -927,7 +926,7 @@ void DeReverbEditor::setupStems()
 
 void DeReverbEditor::bindRoomFilter()
 {
-    const bool fast = model.getSelectedId() == dereverb::modelChoiceForSlot (int (dereverb::RoomModel::fast)) + 1;
+    const bool fast = model.getSelectedId() == dereverb::modelMenuId (dereverb::RoomModel::fast);
     auto& quality = *owner.parameters.getParameter (fast ? "fastRoomQuality" : "roomQuality");
     roomQualityAttachment = std::make_unique<juce::ParameterAttachment> (quality, [this] (float value)
     {

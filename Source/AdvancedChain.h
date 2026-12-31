@@ -28,26 +28,33 @@ public:
 
     void requestReset() noexcept { resetPending.store (true, std::memory_order_release); }
 
+    struct Controls
+    {
+        float spectralAmount;
+        int tailTimeMs, pauseSeconds;
+        bool spectralBypass, delta, bypass, hostBypass;
+        BandSettings bands;
+    };
+
     template<typename Neural>
-    void process (float* const* audio, int count, float spectralAmount, int tailTimeMs,
-                  int pauseSeconds, bool spectralBypass, bool delta,
-                  bool bypass, bool hostBypass, BandSettings bandSettings,
+    void process (float* const* audio, int count, const Controls& controls,
                   SignalPeaks* peaks, SpectrumFeed& spectrum, HistoryFeed& history, Neural&& runNeural) noexcept
     {
+        const auto targetFade = controls.bypass ? 0.0f : 1.0f;
+        const auto targetDelta = ! controls.bypass && controls.delta ? 1.0f : 0.0f;
         const auto reset = resetPending.exchange (false, std::memory_order_acq_rel);
         if (reset)
         {
             for (auto& ring : dryRing) std::fill (ring.begin(), ring.end(), 0.0f);
             if (tail) tail->reset();
             position = 0;
-            bypassFade = bypass ? 0.0f : 1.0f;
-            currentDelta = ! bypass && delta ? 1.0f : 0.0f;
+            bypassFade = targetFade;
+            currentDelta = targetDelta;
         }
-        bands.set (bandSettings, reset);
+        bands.set (controls.bands, reset);
         const auto captureHistory = history.beginBlock (sampleRate, reset);
         auto captureSpectrum = spectrum.beginBlock (sampleRate, channels, reset);
-        const auto targetFade = bypass ? 0.0f : 1.0f;
-        const auto targetDelta = ! bypass && delta ? 1.0f : 0.0f;
+        const bool hostBypass = controls.hostBypass;
         for (int offset = 0; offset < count;)
         {
             const auto samples = std::min (count - offset, blockCapacity);
@@ -71,9 +78,14 @@ public:
                 }
                 if (delaySamples > 0 && ++position == delaySamples) position = 0;
             }
-            if (tail && ! afterNeural) tail->process (block, samples, spectralAmount, tailTimeMs, pauseSeconds, spectralBypass);
+            const auto runSpectral = [&]
+            {
+                tail->process (block, samples, controls.spectralAmount, controls.tailTimeMs,
+                               controls.pauseSeconds, controls.spectralBypass);
+            };
+            if (tail && ! afterNeural) runSpectral();
             runNeural (block, samples);
-            if (tail && afterNeural) tail->process (block, samples, spectralAmount, tailTimeMs, pauseSeconds, spectralBypass);
+            if (tail && afterNeural) runSpectral();
             const auto shapeBands = ! bands.unity();
             if (! captureHistory && ! captureSpectrum && ! shapeBands && ! hostBypass && bypassFade >= 1.0f && targetFade >= 1.0f
                              && currentDelta <= 0.0f && targetDelta <= 0.0f)

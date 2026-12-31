@@ -40,8 +40,9 @@ int main (int argc, char** argv)
         const std::string provider=argc>12?argv[12]:"cpu";
         if (! std::isfinite (clean) || ! std::isfinite (reverb) || clean < 0 || reverb < 0)
             throw std::runtime_error ("Stem gains must be finite and non-negative");
-        const int modelMode = variant == "A" ? 2 : variant == "B" ? 0 : variant == "C" ? 1 : variant == "D" ? 3 : -1;
-        if(modelMode<0) throw std::runtime_error("Unknown model for this build");
+        const int choice = dereverb::modelChoiceForId (variant);
+        if (choice < 0) throw std::runtime_error ("Unknown model for this build");
+        const int modelMode = dereverb::modelSlotForChoice (choice);
         if (blockSize < 1 || blockSize > 65536) throw std::runtime_error ("Invalid block size");
         juce::AudioFormatManager formats; formats.registerBasicFormats();
         const auto inputFile = juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]);

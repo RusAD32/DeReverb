@@ -256,15 +256,15 @@ void cancelledLoadTest(bool replace)
 }
 GpuProvider providerOverride=GpuProvider::none;
 GpuProvider testProvider(){return providerOverride==GpuProvider::none?availableGpuProvider():providerOverride;}
-constexpr int gpuModels=4;
-constexpr const char* gpuModelLabels="BCAD";
+
 void deviceTest(bool correctnessOnly)
 {
     const auto provider=testProvider();
     std::cout<<"Detected provider: "<<gpuProviderName(provider)<<std::endl;
     require(provider!=GpuProvider::none,"No compatible GPU/provider detected");
-    for(int model=0;model<gpuModels;++model)
+    for(const auto& info:hostModels)
     {
+        const auto model=int(info.slot);
         auto cpuFactory=makeEmbeddedFactory(model,1,{});
         auto cpu=cpuFactory();auto otherCpu=cpuFactory();
         auto factory=makeEmbeddedGpuFactory(model,provider);
@@ -318,9 +318,9 @@ void deviceTest(bool correctnessOnly)
         if(concurrent.joinable())concurrent.join();
         if(concurrentFailure)std::rethrow_exception(concurrentFailure);
         require(energy>1.e-10 && otherEnergy>1.e-10,"Device comparison contained no output");
-        std::cout<<"Model "<<gpuModelLabels[model]<<" independent stream relative RMS: "<<std::sqrt(otherError/std::max(otherEnergy,1.e-20))<<std::endl;
+        std::cout<<"Model "<<info.savedId<<" independent stream relative RMS: "<<std::sqrt(otherError/std::max(otherEnergy,1.e-20))<<std::endl;
         require(std::sqrt(otherError/std::max(otherEnergy,1.e-20))<.05,"Concurrent GPU streams differ excessively from independent CPU states");
-        std::cout<<"Model "<<gpuModelLabels[model]<<" GPU vs CPU relative RMS: "<<std::sqrt(error/std::max(energy,1.e-20))<<std::endl;
+        std::cout<<"Model "<<info.savedId<<" GPU vs CPU relative RMS: "<<std::sqrt(error/std::max(energy,1.e-20))<<std::endl;
         if(!correctnessOnly)std::cout<<"CPU "<<cpuSeconds<<" s, GPU "<<gpuSeconds<<" s for "<<(frames*512./48000)<<" s mono audio (FFT/OLA included)"<<std::endl;
         require(std::sqrt(error/std::max(energy,1.e-20))<.05,"GPU output differs excessively from CPU");
         // Check both packed checkpoint banks after device execution. A fork
@@ -353,10 +353,11 @@ void concurrencyStress(bool compareStockCuda=false)
     constexpr int clients=8,hop=512;
     const auto provider=testProvider();
     if(compareStockCuda)require(provider==GpuProvider::cuda,"Blocking wait parity requires CUDA");
-    for(int model=0;model<gpuModels;++model)
+    for(const auto& info:hostModels)
     {
+        const auto model=int(info.slot);
         auto factory=makeEmbeddedGpuFactory(model,provider);
-        const int frames=64+(gpuModelLabels[model]=='D'?LargeHistory::preview+5:0);
+        const int frames=64+(info.slot==RoomModel::large?LargeHistory::preview+5:0);
         mcrnet::GpuOptions stockOptions;
         stockOptions.cudaBlockingWait=false;
         auto stockFactory=compareStockCuda?makeEmbeddedGpuFactory(model,provider,1,{},stockOptions):BackendFactory{};
@@ -420,7 +421,7 @@ void concurrencyStress(bool compareStockCuda=false)
                 }
             }
         }
-        std::cout<<"Eight-stream "<<gpuModelLabels[model]<<" max relative RMS vs "
+        std::cout<<"Eight-stream "<<info.savedId<<" max relative RMS vs "
                  <<(compareStockCuda?"stock CUDA: ":"serial GPU: ")<<*std::max_element(errors.begin(),errors.end())<<std::endl;
     }
 }
@@ -437,7 +438,7 @@ void pluginFactoryTest()
     std::cout<<"Plugin initialized backends: "<<control->status()<<std::endl;
     process();
     require(!control->hasFailed(),"Model B could not switch to GPU");
-    selection=std::string(gpuModelLabels).find('A');
+    selection=int(RoomModel::fast);
     backend=makeEmbeddedFactory(selection,1,{},control)();
     waitFor([&]{return !control->isLoading();},180);
     process();

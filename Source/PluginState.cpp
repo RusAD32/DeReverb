@@ -3,14 +3,7 @@
 namespace
 {
 constexpr int modelSetVersion = 7;
-// Stable identifiers in host parameter order. The editor lists A, B, C, D
-// and the inference engine has its own slot order.
-const auto defaultModelIds = []
-{
-    juce::StringArray ids;
-    for (const auto& model : dereverb::hostModels) ids.add (model.savedId);
-    return ids;
-}();
+constexpr int fastChoice = dereverb::modelChoiceForSlot (int (dereverb::RoomModel::fast));
 const juce::StringArray defaultFilterIds { "standard", "light", "full" };
 
 const char* runtimeId (dereverb::CpuRuntime runtime) noexcept
@@ -86,7 +79,7 @@ void migrateParameters (juce::ValueTree& state)
     const int version = state.getProperty ("modelSetVersion", 0);
     if (version <= 0)
         selection.setProperty ("value", 0.f, nullptr);
-    else if (version < 5 && version < modelSetVersion)
+    else if (version < 5)
     {
         const int previous = juce::roundToInt (static_cast<float> (selection.getProperty ("value")));
         // Version 4 used B/C/A. Its A and C did not process the
@@ -101,11 +94,11 @@ void migrateParameters (juce::ValueTree& state)
         {
             // Version 2 used B/C/A. Versions 1 and 3 used B/A.
             const auto wasFast = previous == (version == 2 ? 2 : 1);
-            selection.setProperty ("value", wasFast ? (modelSetVersion >= 4 ? 3.f : 1.f) : 0.f, nullptr);
+            selection.setProperty ("value", wasFast ? float (fastChoice) : 0.f, nullptr);
         }
     }
     // Fast ignored Auto Learn in older sessions even when the switch was on.
-    if (version < 6 && int (selection.getProperty ("value")) == dereverb::modelChoiceForSlot (int (dereverb::RoomModel::fast)))
+    if (version < 6 && int (selection.getProperty ("value")) == fastChoice)
         state.getChildWithProperty ("id", "autoLearn").setProperty ("value", 0.0f, nullptr);
     state.setProperty ("modelSetVersion", modelSetVersion, nullptr);
     // Discard obsolete fields so re-saving a development preset cannot carry them forward.
@@ -131,19 +124,21 @@ void DeReverbProcessor::loadSettings()
     if (id != "openvino" && id != "onnxruntime") return;
     if (version == 2)
     {
-        const auto model = defaultModelIds.indexOf (settings["model"].toString());
+        const auto model = dereverb::modelChoiceForId (settings["model"].toString().toStdString());
         if (model < 0) return;
         const auto filter = defaultFilterIds.indexOf (settings["roomFilter"].toString());
         const int fastFilter = settings.hasProperty ("fastRoomFilter")
             ? defaultFilterIds.indexOf (settings["fastRoomFilter"].toString()) : int (dereverb::RoomQuality::light);
         if (filter < 0 || fastFilter < 0 || ! settings["autoLearn"].isBool()) return;
-        auto* fast = parameters.getParameter ("fastRoomQuality");
-        fast->setValueNotifyingHost (fast->convertTo0to1 (float (fastFilter)));
-        auto* quality = parameters.getParameter ("roomQuality");
-        quality->setValueNotifyingHost (quality->convertTo0to1 (float (filter)));
+        const auto setChoice = [this] (const char* name, int value)
+        {
+            auto* parameter = parameters.getParameter (name);
+            parameter->setValueNotifyingHost (parameter->convertTo0to1 (float (value)));
+        };
+        setChoice ("fastRoomQuality", fastFilter);
+        setChoice ("roomQuality", filter);
         parameters.getParameter ("autoLearn")->setValueNotifyingHost (bool (settings["autoLearn"]) ? 1.f : 0.f);
-        auto* choice = parameters.getParameter ("mode");
-        choice->setValueNotifyingHost (choice->convertTo0to1 (float (model)));
+        setChoice ("mode", model);
     }
     requestedRuntime.store (runtimeFromId (id));
     saveRamOpenVino.store (settings["saveRamOpenVino"].isBool() && bool (settings["saveRamOpenVino"]));
@@ -174,13 +169,13 @@ juce::Result DeReverbProcessor::saveSettings() const
     object.setProperty ("cpuThreads", cpuThreads());
     object.setProperty ("saveRamOpenVino", saveRamOpenVino.load());
     object.setProperty ("saveRamOnnx", saveRamOnnx.load());
-    object.setProperty ("async", ! syncRequestedForModel());
-    object.setProperty ("safe", safeMode->load() >= 0.5f);
+    object.setProperty ("async", ! syncRequested());
+    object.setProperty ("safe", safeMode.load() >= 0.5f);
     object.setProperty ("gpu", isGpuRequested());
-    object.setProperty ("model", defaultModelIds[juce::roundToInt (mode->load())]);
-    object.setProperty ("autoLearn", autoLearn->load() >= 0.5f);
-    object.setProperty ("roomFilter", defaultFilterIds[juce::roundToInt (roomQuality->load())]);
-    object.setProperty ("fastRoomFilter", defaultFilterIds[juce::roundToInt (fastRoomQuality->load())]);
+    object.setProperty ("model", dereverb::modelForChoice (juce::roundToInt (mode.load())).savedId);
+    object.setProperty ("autoLearn", autoLearn.load() >= 0.5f);
+    object.setProperty ("roomFilter", defaultFilterIds[juce::roundToInt (roomQuality.load())]);
+    object.setProperty ("fastRoomFilter", defaultFilterIds[juce::roundToInt (fastRoomQuality.load())]);
     // Verify the small temporary file before replacing the last good settings.
     // A buffered write can fail at close, for example when the disk is full.
     const auto contents = juce::JSON::toString (settings, true) + "\n";
@@ -203,8 +198,8 @@ bool DeReverbProcessor::saveSpectralPreset (int slot) const
     const auto file = spectralPresetFile (slot);
     if (file == juce::File{} || file.getParentDirectory().createDirectory().failed()) return false;
     juce::var data (new juce::DynamicObject());
-    data.getDynamicObject()->setProperty ("amount", juce::roundToInt (spectralStrength->load() * 10));
-    data.getDynamicObject()->setProperty ("ms", juce::roundToInt (spectralTailTime->load()));
+    data.getDynamicObject()->setProperty ("amount", juce::roundToInt (spectralStrength.load() * 10));
+    data.getDynamicObject()->setProperty ("ms", juce::roundToInt (spectralTailTime.load()));
     return file.replaceWithText (juce::JSON::toString (data, true));
 }
 
@@ -269,7 +264,7 @@ void DeReverbProcessor::setStateInformation (const void* data, int bytes)
         parameters.replaceState (state);
         // Loading a saved step value is not a new edit. Retain the profile
         // that was just restored even when a host reuses a prepared processor.
-        if (roomChange) restoredRoom.store (roomChange->get());
+        restoredRoom.store (roomChange.get());
         if (replaceRoom) pendingRoomRecall.store (true);
     }
 }

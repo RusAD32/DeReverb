@@ -920,8 +920,35 @@ void testRoomProfileFormat()
     require (! monitor.restore (bank.data(), bank.size() * sizeof (float)), "Duplicate profile accepted");
 }
 
+void testRoomChangePoints()
+{
+    dereverb::RoomChangeParameter change;
+    change.setValueNotifyingHost (change.convertTo0to1 (7.f));
+    change.push (12, change.convertTo0to1 (2.f));
+    change.push (19, change.convertTo0to1 (2.f));
+    change.push (37, change.convertTo0to1 (7.f));
+    const auto points = change.takePoints();
+    require (points.size() == 2 && points[0].offset == 12 && points[0].token == 2
+             && points[1].offset == 37 && points[1].token == 7, "Room edges lost their sample offsets");
+    const auto fallback = change.takePoints();
+    require (fallback.size() == 1 && fallback[0].offset == 0 && fallback[0].token == 7,
+             "A host block without automation must use the current room");
+    for (int i = 0; i < 300; ++i) change.push (i, change.convertTo0to1 (float (i % 256)));
+    const auto overflow = change.takePoints();
+    require (overflow.size() == 256 && overflow.back().offset == 299 && overflow.back().token == 43,
+             "A full room queue must retain the final edge");
+    change.push (55, 1.f);
+    change.clearPoints();
+    require (change.takePoints()[0].token == 7, "Discarded room edge leaked into the next block");
+}
+
 void testFourModelLatency()
 {
+    static_assert (dereverb::modelChoiceForId ("B") == 0 && dereverb::modelChoiceForId ("D") == 1
+                   && dereverb::modelChoiceForId ("C") == 2 && dereverb::modelChoiceForId ("A") == 3);
+    static_assert (dereverb::modelChoiceForId ("") == -1 && dereverb::modelChoiceForId ("AA") == -1);
+    for (const auto& model : dereverb::hostModels)
+        require (mcrnet::timing (model.slot).handlesSilenceInternally, "An embedded model needs external silence handling");
     DeReverbProcessor processor;
     require (! processor.parameters.getParameter ("mode")->isAutomatable(), "Model selection can change host latency");
     auto& fastQuality = *processor.parameters.getParameter ("fastRoomQuality");
@@ -1331,10 +1358,11 @@ void testRealModelStateFork()
 
 void testDigitalSilence()
 {
-    for (const int selection : { 0, 1, 2 })
+    for (int selection = 0; selection < dereverb::embeddedModelCount; ++selection)
     for (const double rate : { 48000.0, 44100.0 })
     {
-        const auto count = static_cast<int> (rate * 2.2);
+        // Leave enough output to observe even Maximum's delayed quiet sample.
+        const auto count = static_cast<int> (rate * (selection == int (dereverb::RoomModel::large) ? 3.0 : 2.2));
         const auto source = [rate] (int i, int channel)
         {
             const auto seconds = i / rate;
@@ -1362,7 +1390,6 @@ void testDigitalSilence()
             require (p.isReady(), p.statusText().toRawUTF8());
             juce::AudioBuffer<float> result (2, count);
             juce::MidiBuffer midi;
-            bool checkedSleep = false, checkedQuiet = false;
             for (int pos = 0; pos < count; pos += block)
             {
                 const auto n = std::min (block, count - pos);
@@ -1372,18 +1399,8 @@ void testDigitalSilence()
                 p.processBlock (audio, midi);
                 for (int ch = 0; ch < 2; ++ch)
                     result.copyFrom (ch, pos, audio, ch, 0, n);
-                if (! checkedSleep && pos + n >= rate * 0.9)
-                {
-                    require (! p.statusText().contains ("Sleeping"), "MCRNet reset its history during digital silence");
-                    checkedSleep = true;
-                }
-                if (! checkedQuiet && pos + n >= rate * 1.6)
-                {
-                    require (! p.statusText().contains ("Sleeping"), "Extremely quiet nonzero audio did not wake inference");
-                    checkedQuiet = true;
-                }
             }
-            require (! p.statusText().contains ("Sleeping"), "Final digital silence reset MCRNet");
+            require (p.isReady(), "Engine stopped while processing silence");
             if (! reconstruct)
             {
                 dereverb::HostRateEngine reference ([selection]
@@ -1730,6 +1747,7 @@ int main (int argc, char** argv)
         if (argc > 1 && juce::String (argv[1]) == "--models-only")
         {
             testRoomProfileFormat();
+            testRoomChangePoints();
             testFourModelLatency();
             std::cout << "PASS: four models, all scheduling modes, filter selection and pinned profiles\n";
             return 0;
@@ -1888,6 +1906,7 @@ int main (int argc, char** argv)
         }
         testProjectMigration();
         testRoomProfileFormat();
+        testRoomChangePoints();
         testFourModelLatency();
         testRoomLearning();
         testProcessingSettings();

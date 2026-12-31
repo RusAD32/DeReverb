@@ -59,7 +59,7 @@ public:
     };
     std::optional<ProcessingInfo> processingInfo() const;
     // Milliseconds in host parameter order. Unavailable before preparation or with Neural off.
-    std::array<int, 4> modelLatencyMs() const;
+    dereverb::ModelLatencies modelLatencyMs() const;
     bool setDebugLogging (bool enabled, juce::File directory = {}); // Message thread only.
     bool isDebugLogging() const noexcept { return debugLog.isEnabled(); }
     juce::File getDebugLogFile() const { return debugLogFile; }
@@ -101,10 +101,15 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout makeParameters();
     void loadSettings();
+    void commitCpuSettings();
     void process (juce::AudioBuffer<float>&, bool bypassed);
+    void processAudio (juce::AudioBuffer<float>&, bool bypassed, dereverb::SignalPeaks*);
+    void processSpan (juce::AudioBuffer<float>&, int offset, int samples, bool bypassed, dereverb::SignalPeaks*);
+    void clearEngine() noexcept;
+    dereverb::BackendFactory prepareBackend (int model, int threads, dereverb::CpuRuntime runtime);
     void prepareEngine (double rate, int blockSize); // lifecycleMutex held, callbacks stopped.
     bool processingOptionsChanged() const noexcept;
-    bool syncRequestedForModel() const noexcept;
+    bool syncRequested() const noexcept;
     void resetAudioPath() noexcept;
     void timerCallback() override;
     mutable std::mutex lifecycleMutex;
@@ -121,13 +126,9 @@ private:
     std::atomic<bool> runtimeFallback { false };
     std::shared_ptr<dereverb::GpuController> gpu;
     dereverb::RoomMonitor roomMonitor;
-    dereverb::RoomChangeParameter* roomChange = nullptr;
-    std::atomic<float>* autoLearn = nullptr;
-    std::atomic<float>* roomQuality = nullptr;
-    std::atomic<float>* fastRoomQuality = nullptr;
     int selectedFilter (int slot) const noexcept
     {
-        return int ((slot == int (dereverb::RoomModel::fast) ? fastRoomQuality : roomQuality)->load());
+        return int ((slot == int (dereverb::RoomModel::fast) ? fastRoomQuality : roomQuality).load());
     }
     int lastRoom = 0;
     std::atomic<int> restoredRoom { -1 };
@@ -136,28 +137,44 @@ private:
     juce::String preparationError;
     std::atomic<bool> ready { false };
     std::atomic<double> reportedTailSeconds { 0.0 };
-    std::atomic<float>* strength = nullptr;
-    std::atomic<float>* output = nullptr;
-    std::atomic<float>* mode = nullptr;
-    std::atomic<float>* silenceMode = nullptr;
-    std::atomic<float>* cleanLevel = nullptr;
-    std::atomic<float>* reverbLevel = nullptr;
-    std::atomic<float>* cleanEnabled = nullptr;
-    std::atomic<float>* reverbEnabled = nullptr;
-    std::atomic<float>* safeMode = nullptr;
-    std::atomic<float>* syncMode = nullptr;
-    std::atomic<float>* neuralBypass = nullptr;
-    std::atomic<float>* spectralBypass = nullptr;
-    std::atomic<float>* neuralLiveBypass = nullptr;
-    std::atomic<float>* spectralLiveBypass = nullptr;
-    std::atomic<float>* spectralAfter = nullptr;
-    std::atomic<float>* spectralStrength = nullptr;
-    std::atomic<float>* spectralTailTime = nullptr;
-    std::atomic<float>* chainDelta = nullptr;
-    std::atomic<float>* chainBypass = nullptr;
-    std::array<std::atomic<float>*, 3> bandAmount {};
-    std::atomic<float>* bandLowHz = nullptr;
-    std::atomic<float>* bandHighHz = nullptr;
+    // APVTS owns these parameters for the processor lifetime. Bind once so
+    // the audio thread never looks them up, including after state restores.
+    using Control = const std::atomic<float>&;
+    Control mode = *parameters.getRawParameterValue ("mode");
+    Control syncMode = *parameters.getRawParameterValue ("syncMode");
+    Control safeMode = *parameters.getRawParameterValue ("safeMode");
+    Control silenceMode = *parameters.getRawParameterValue ("silenceMode");
+
+    Control strength = *parameters.getRawParameterValue ("strength");
+    Control output = *parameters.getRawParameterValue ("output");
+    Control cleanLevel = *parameters.getRawParameterValue ("cleanLevel");
+    Control reverbLevel = *parameters.getRawParameterValue ("reverbLevel");
+    Control cleanEnabled = *parameters.getRawParameterValue ("cleanEnabled");
+    Control reverbEnabled = *parameters.getRawParameterValue ("reverbEnabled");
+
+    Control neuralBypass = *parameters.getRawParameterValue ("neuralBypass");
+    Control spectralBypass = *parameters.getRawParameterValue ("spectralBypass");
+    Control neuralLiveBypass = *parameters.getRawParameterValue ("neuralLiveBypass");
+    Control spectralLiveBypass = *parameters.getRawParameterValue ("spectralLiveBypass");
+    Control spectralAfter = *parameters.getRawParameterValue ("spectralAfter");
+    Control spectralStrength = *parameters.getRawParameterValue ("spectralStrength");
+    Control spectralTailTime = *parameters.getRawParameterValue ("spectralTailTime");
+    Control chainDelta = *parameters.getRawParameterValue ("chainDelta");
+    Control chainBypass = *parameters.getRawParameterValue ("chainBypass");
+
+    Control bandLow = *parameters.getRawParameterValue ("bandLow");
+    Control bandMid = *parameters.getRawParameterValue ("bandMid");
+    Control bandHigh = *parameters.getRawParameterValue ("bandHigh");
+    Control bandLowHz = *parameters.getRawParameterValue ("bandLowHz");
+    Control bandHighHz = *parameters.getRawParameterValue ("bandHighHz");
+
+    Control autoLearn = *parameters.getRawParameterValue ("autoLearn");
+    Control roomQuality = *parameters.getRawParameterValue ("roomQuality");
+    Control fastRoomQuality = *parameters.getRawParameterValue ("fastRoomQuality");
+
+    dereverb::RoomChangeParameter& roomChange =
+        static_cast<dereverb::RoomChangeParameter&> (*parameters.getParameter ("roomChange"));
+
     std::atomic<bool> advancedView { false };
     std::atomic<bool> preparedNeural { true }, preparedSpectral { false }, preparedPost { true };
     std::atomic<bool> preparedSyncMode { true };
@@ -171,9 +188,7 @@ private:
     dereverb::TransportClock transport;
     void updateTransport (int samples) noexcept;
     juce::int64 silentInputSamples = 0;
-    int silenceDrainSamples = 0;
     bool hostSilenceDrained = false;
-    std::atomic<bool> silenceSuspended { false };
     dereverb::RealtimeDebugLog debugLog;
     dereverb::ProcessingWarning<> processingWarning;
     juce::File debugLogFile;
