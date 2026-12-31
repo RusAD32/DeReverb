@@ -1,2 +1,6 @@
 # Preserve upstream license files exactly, including their original line endings.
 Licenses/TrainingData/* -text
+
+# These embedded files must match the manifest hashes on every runner.
+Models/*.onnx binary
+Models/*.bin binary

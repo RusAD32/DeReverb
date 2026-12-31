@@ -110,6 +110,7 @@ else()
     include(FetchContent)
     FetchContent_Declare(JUCE
         URL https://github.com/juce-framework/JUCE/archive/refs/tags/8.0.12.tar.gz
+        URL_HASH SHA256=dec1a8baee5aaec4502b717a421b850e257ab7e9c2efd03766185ec1957cf102
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
     FetchContent_MakeAvailable(JUCE)
 endif()

@@ -3,20 +3,21 @@ name: Release VST3 binaries
 on:
   push:
     tags: ['**']
-  release:
-    types: [published]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-# Serialize overlapping tag and release events without interrupting validation.
+# A release published for an existing tag must not duplicate the build.
 concurrency:
-  group: vst3-${{ github.ref }}
+  group: vst3-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
   vst3:
-    if: github.event_name == 'release' || (github.event.created && !github.event.deleted)
+    if: >-
+      (github.event_name == 'push' && github.event.created && !github.event.deleted) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     name: DeReverb ${{ matrix.platform }}
     strategy:
       fail-fast: false
@@ -25,14 +26,17 @@ jobs:
           - runner: ubuntu-24.04
             platform: Linux-x64
             pluginval: pluginval
+            pluginval_sha256: c01c49d8063965c4c2dea8324468336768f5c9139e0b1caebde14c2400b55352
             archive: tar.gz
           - runner: windows-2025
             platform: Windows-x64
             pluginval: pluginval.exe
+            pluginval_sha256: c08e61ce3b96db41636f8ec7e76f4c7e2c13ebdac7fa1b5a1f52b4f32ec715ab
             archive: zip
           - runner: macos-15
             platform: macOS-arm64
             pluginval: pluginval.app/Contents/MacOS/pluginval
+            pluginval_sha256: 3c4c533bda0c5059eea3ddaea752d757ee2025041f0f47e6bcb0e87f6082b29f
             archive: zip
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -45,13 +49,13 @@ jobs:
       # Keep the runtime and SDK builds out of the signed bundle.
       BUILD: build/release
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - name: Read the engine pin from the tagged source
+      - name: Read the engine pin from the source
         id: engine
         run: |
           python - <<'PY' >> "$GITHUB_OUTPUT"
@@ -63,13 +67,16 @@ jobs:
           print("revision=" + pin[1])
           PY
       - name: Check out pinned MCRNet-Inference
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: RusAD32/MCRNet-Inference
           ref: ${{ steps.engine.outputs.revision }}
+          ssh-key: ${{ secrets.MCRNET_DEPLOY_KEY }}
           token: ${{ secrets.MCRNET_READ_TOKEN || github.token }}
           path: engine
           persist-credentials: false
+      - name: Verify the inference revision
+        run: test "$(git -C engine rev-parse HEAD)" = "${{ steps.engine.outputs.revision }}"
 
       - name: Install Linux build and headless GUI dependencies
         if: runner.os == 'Linux'
@@ -86,7 +93,7 @@ jobs:
           fi
 
       - name: Check out Steinberg SDK 3.8.1 build 84
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: steinbergmedia/vst3sdk
           ref: 3cdf9ca5d1f5b1b21e0a86832aa4abe55607bd96
@@ -100,6 +107,12 @@ jobs:
             -DSMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF
           cmake --build sdk-build --config Release --target validator
           curl -fLsS --retry 3 "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_${RUNNER_OS}.zip" -o pv.zip
+          python - <<'PY'
+          import hashlib
+          with open('pv.zip', 'rb') as archive:
+              if hashlib.file_digest(archive, 'sha256').hexdigest() != '${{ matrix.pluginval_sha256 }}':
+                  raise SystemExit('Unexpected pluginval archive digest')
+          PY
           mkdir -p pv
           cmake -E chdir pv cmake -E tar xf ../pv.zip
           chmod +x "pv/${{ matrix.pluginval }}"
@@ -127,7 +140,7 @@ jobs:
           "${display[@]}" ctest --test-dir "$BUILD" -C Release -L VST3 --no-tests=error --output-on-failure
       - name: Check notices and package the complete VST3
         run: python scripts/package_vst3.py "$BUILD" "${{ matrix.platform }}"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: DeReverb-VST3-${{ matrix.platform }}
           path: dist/DeReverb-${{ matrix.platform }}.${{ matrix.archive }}
@@ -136,7 +149,7 @@ jobs:
           retention-days: 30
       - name: Upload validation log
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: DeReverb-validation-${{ matrix.platform }}
           path: build/release/Testing/Temporary/LastTest.log
